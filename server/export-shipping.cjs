@@ -1,5 +1,6 @@
 'use strict';
 const C=require('./control-common.cjs'),A=require('./allocations.cjs'),PL=require('./packing-list.cjs'),T=require('../dist/tonnes.js');
+const OperationAudit=require('./operation-audit.cjs');
 const returned=require('./copper-returns.cjs').applied('l.id');
 const posted=`NOT ${returned} AND l.status='DEPARTED' AND (l.workflow_state='OUTBOUND' AND l.manager_at IS NOT NULL OR l.workflow_state IS NULL AND EXISTS(SELECT 1 FROM outbound_orders oo WHERE oo.loading_id=l.id AND oo.status='DEPARTED' AND oo.reversal_status<>'CONFIRMED'))`;
 const logisticsReady="l.workflow_state='DEPARTED_PENDING' AND l.status NOT IN('CANCELLED','REVERSED') AND l.logistics_review_by IS NOT NULL AND l.logistics_review_at IS NOT NULL AND l.actual_departed_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM outbound_corrections cr WHERE cr.loading_id=l.id AND cr.status IN('REQUESTED','AUTHORIZED','RETURN_VERIFIED'))";
@@ -10,13 +11,14 @@ const requiredTransport={packing_list_no:'装箱单号',eb_license:'出口许可
 const transportFields={packing_list_no:80,shipment_batch_no:160,vehicle_no:80,trailer_one:80,trailer_two:80,driver_name:160,passport_no:80,container_no:40,container_seal_no:40,forwarder:160,destination:1000,buyer_information:1600,eb_license:160};
 const contact=l=>[l.customer_address||'',l.customer_email?'Email: '+l.customer_email:'',l.customer_phone?'Tel: '+l.customer_phone:''].filter(Boolean).join('\n');
 const format=n=>(n/1000000n)+'.'+String(n%1000000n).padStart(6,'0');
-async function load(c,req,id,formal=true){
+async function load(c,req,id,formal=true,stage){
  const l=(await c.query(`SELECT l.*,(${posted}) posted,(${packingEligible}) packing_eligible,cu.name customer_name,cu.code customer_code,cu.address customer_address,cu.email customer_email,cu.phone customer_phone,
  coalesce((SELECT o.code FROM outbound_orders o WHERE o.loading_id=l.id AND o.status='DEPARTED' ORDER BY o.created_at DESC LIMIT 1),l.code) outbound_no,
  coalesce(l.manager_at,(SELECT max(o.departed_at) FROM outbound_orders o WHERE o.loading_id=l.id AND o.status='DEPARTED')) outbound_at,
  wms_copper_outbound_date(l.id)::text outbound_date
  FROM loading_orders l JOIN copper_customers cu ON cu.id=l.customer_id WHERE l.id=$2 AND ${scope}`,[req.user.id,C.uuid(id)])).rows[0];
  if(!l)throw C.error(403,'装车记录不存在或超出授权范围');
+ if(stage)await OperationAudit.copperLoading(c,req,l.id,stage,l);
  if(formal&&!l.packing_eligible)throw C.error(409,'物流经理审批通过后方可生成、预览或下载Packing List；已取消、驳回或冲销单据不可使用');return l;
 }
 async function detail(c,req,id){
@@ -168,7 +170,7 @@ async function register({app,pool,permitted,csrf}){
   const row=(await c.query('INSERT INTO export_transport(loading_id,fields,updated_by) VALUES($1,$2,$3) ON CONFLICT(loading_id) DO UPDATE SET fields=excluded.fields,version=export_transport.version+1,updated_by=excluded.updated_by,updated_at=clock_timestamp() RETURNING loading_id,fields,version,updated_at',[l.id,fields,req.user.id])).rows[0];await C.audit(c,req,'export_transport_updated','loading_orders',l.id,old?{fields:old.fields,version:old.version}:null,{...row,reason});return row;
  }));
  app.post('/api/v1/shipping/:id/packing-list',{preHandler:[permitted('document:generate'),permitted('load:read'),permitted('inventory:export'),csrf]},req=>C.mutate(pool,req,async c=>{
-  const l=await load(c,req,req.params.id);await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['packing-list:'+l.id]);const b=req.body||{},d=await detail(c,req,l.id);
+  const l=await load(c,req,req.params.id,true,'GENERATE_SHIPPING_DOCUMENTS');await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['packing-list:'+l.id]);const b=req.body||{},d=await detail(c,req,l.id);
   if(b.expected_revision!==(d.document?.revision||0)||b.transport_version!==d.transport.version)throw C.error(409,'单证或运输资料版本已变化，请刷新后重新生成');
   if(d.loading_plan){const labels=requiredTransport,missing=Object.keys(labels).filter(k=>!d.transport.fields[k]?.trim());if(missing.length)throw C.error(409,'装车计划单缺少必需信息：'+missing.map(k=>labels[k]).join('、')+(d.posted?'；请使用授权更正流程核实补充':'；请编辑装车计划单补齐，并重新进行物流审核'));}
   if(b.source_signature!==undefined&&b.source_signature!==d.source_signature)throw C.error(409,'计划或装车资料已变化，请刷新核对后重新生成');

@@ -3,7 +3,6 @@
 const Zip=require('jszip'),E=require('exceljs'),T=require('../dist/tonnes.js');
 const freightPrice='50.00';
 function unitPrice(value){
- if(value===undefined)return null;
  if(typeof value!=='string'||!/^\d{1,9}(?:\.\d{1,2})?$/.test(value)||T.scaled(value,2)<=0n)throw require('./control-common.cjs').error(400,'商业发票单价须大于零，最多两位小数');
  return T.fixed(T.scaled(value,2),2);
 }

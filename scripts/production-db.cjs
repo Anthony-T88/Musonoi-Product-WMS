@@ -5,9 +5,19 @@ async function migrate(client,{apply=false,backupVerified=false,appPassword,envi
  if(!['production','test'].includes(environment))DB.fail('MIGRATION_INVALID_ENVIRONMENT');
  const files=Chain.load();
  await client.query('BEGIN');try{
+ const {rows:[identity]}=await client.query('SELECT current_user::text role');
+ if(identity.role!=='musonoi_owner')DB.fail('MIGRATION_OWNER_ROLE_REQUIRED');
  await client.query('SELECT pg_advisory_xact_lock(21001)');
  const existing=(await client.query("SELECT to_regclass('public.system_info') existing")).rows[0].existing;
  if(existing){if((await client.query('SELECT environment FROM system_info WHERE singleton')).rows[0]?.environment!==environment)DB.fail('MIGRATION_TEST_CONVERSION_FORBIDDEN');if(apply&&!backupVerified)DB.fail('MIGRATION_VERIFIED_BACKUP_REQUIRED');}
+ // Workflow triggers authorize changes made inside SECURITY DEFINER functions
+ // using current_user. An earlier migration under another owner breaks that check.
+ const {rowCount:wrongOwner}=await client.query(`SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE n.nspname='public' AND p.prosecdef AND p.proowner<>'musonoi_owner'::regrole
+  AND NOT EXISTS(SELECT 1 FROM pg_depend d
+   WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')
+  LIMIT 1`);
+ if(wrongOwner)DB.fail('MIGRATION_FUNCTION_OWNER_MISMATCH');
  const role=(await client.query("SELECT rolsuper,rolcreatedb,rolcreaterole,rolbypassrls FROM pg_roles WHERE rolname='musonoi_app'")).rows[0];
  if(role&&Object.values(role).some(Boolean))DB.fail('DB_APP_ROLE_PRIVILEGED');
  if(!role){if(typeof appPassword!=='string'||appPassword.length<24)DB.fail('DB_APP_SECRET_REQUIRED');await client.query('CREATE ROLE musonoi_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '+client.escapeLiteral(appPassword));}

@@ -28,7 +28,8 @@ function queryFilters(q,authority){
  const values=[authority.id,S.isAdmin(authority),q.action||'',q.entity||'',q.search||'',q.from||null,q.to||null,
   q.outcome==='SUCCESS'?'COMMITTED':q.outcome||'',q.request_id||'',q.category||''];
  const where=`${A.visible('a','$2')} AND($3='' OR a.action=$3) AND($4='' OR a.entity_id=$4)
-  AND($5='' OR strpos(lower(coalesce(a.entity_id,'')||' '||coalesce(a.actor_name_snapshot,u.display_name,'')||' '||a.action||' '||coalesce(a.entity_type,'')),lower($5))>0)
+  AND($5='' OR strpos(lower(concat_ws(' ',a.entity_id,coalesce(a.actor_name_snapshot,u.display_name),a.action,a.entity_type,
+   CASE WHEN a.action='operation_failed' THEN a.after_data->>'business_references' END)),lower($5))>0)
   AND($6::date IS NULL OR a.occurred_at>=($6::date::timestamp AT TIME ZONE 'Africa/Lubumbashi'))
   AND($7::date IS NULL OR a.occurred_at<(($7::date+1)::timestamp AT TIME ZONE 'Africa/Lubumbashi'))
   AND($8='' OR coalesce(a.outcome,'COMMITTED')=$8)
@@ -58,7 +59,10 @@ async function register({app,pool,permitted,csrf}){
   const rows=await S.read(pool,req,'audit:read',async(c,authority)=>{
    const {where,values}=queryFilters(req.body??{},authority);
    return (await c.query(
-    'SELECT a.id,a.occurred_at,a.actor_id,a.action,a.entity_type,a.entity_id,a.request_id,a.outcome,'+identity+','+category+' category'+
+    `SELECT a.id,a.occurred_at,a.actor_id,a.action,a.entity_type,a.entity_id,a.request_id,a.outcome,
+    CASE WHEN a.action='operation_failed' AND a.after_data?'stage' THEN jsonb_strip_nulls(jsonb_build_object(
+     'stage',a.after_data->'stage','business_references',a.after_data->'business_references',
+     'code',a.after_data->'code','sqlstate',a.after_data->'sqlstate','constraint',a.after_data->'constraint')) END failure_detail,`+identity+','+category+' category'+
     joined+' WHERE '+where+' ORDER BY a.id DESC LIMIT $11',[...values,maxExport+1])).rows;
   });
   if(rows.length>maxExport)throw C.error(409,'请缩小筛选范围，每次最多导出 2000 条日志');

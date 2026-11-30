@@ -1,11 +1,13 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),E=require('./environment.cjs');
 test('native cobalt match independence, cancellation, rematch, formal outbound and reports',async t=>{
- const {client:c,name}=await E.database();let app;const checks=[];
+ const {client:c,name}=await E.database(),browserApproval=process.env.WMS_COBALT_APPROVAL_BROWSER==='1';
+ let app;const checks=[];
  const check=(name,fn)=>t.test(name,async()=>{try{await fn();checks.push({name,status:'PASS'});}catch(e){checks.push({name,status:'FAIL'});throw e;}});
  try{
  await require('../../scripts/production-db.cjs').migrate(c,{apply:true,appPassword:process.env.WMS_TEST_APP_PASSWORD,environment:'test'});
  const f=await E.seed(c,name);
+ if(browserApproval)f.appCfg={...f.appCfg,port:4419,origin:'http://127.0.0.1:4419'};
  const password=crypto.randomBytes(18).toString('base64url'),username='audit_license_warehouse';
  const {rows:[scoped]}=await c.query("INSERT INTO users(username,display_name,password_hash,role_code) "+
   "VALUES($1,'Synthetic scoped logistics manager',$2,'logistics_manager') RETURNING id",
@@ -20,7 +22,7 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lubumbashi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),salt=crypto.randomBytes(4).toString('hex'),customer=f.customers.CO_HYDROXIDE;
  const trend=async preparation=>Number((await api('/cobalt/overview?'+new URLSearchParams({from:today,to:today,preparation_id:preparation}))).chart_trend.rows[0].stock_prepared_net_mt);
  const P=require('./preparation-fixture.cjs'),co='CO_HYDROXIDE',planApi=(role,product,url,body)=>api(url,role,body);
- let sales,prep,plan,matched,review,preview,licensePath;
+ let sales,prep,plan,matched,review,preview,licensePath,bagMatchRace;
  const intakeActor='admin';
  await check('two independent sales approvals and a dispatch arrival feed the loading plan',async()=>{
   sales=await api('/cobalt/sales/plans','sales_operator',{project_id:f.project,customer_id:customer.id,contract_id:customer.contract,target_weight:'100',shipment_month:today.slice(0,7),planned_vehicle_count:2,status:'OPEN',remark:'Synthetic rc2 flow'});
@@ -166,8 +168,22 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   },409);
   await api('/cobalt/loading/plans','logistics_manager',{sales_plan_id:sales.id,preparation_id:prep.id,arrival_id:a.id,
    planned_load_date:today,destination:'Synthetic destination',invoice_no:'DUPLICATE-'+salt,export_license_no:'RC2-LICENSE',remark:'',...preview.versions},409);
-  const match=async()=>{const d=await api('/cobalt/loading/plans/'+plan.id),p=await api('/cobalt/loading/preview?plan_id='+plan.id+'&sales_plan_id='+sales.id+'&preparation_id='+prep.id+'&arrival_id='+a.id);await api('/cobalt/loading/plans/'+plan.id+'/match','logistics_field_operator',{version:d.plan.version,preview_hash:p.preview_hash});return api('/cobalt/loading/plans/'+plan.id);};
-  f.rc2match=match;matched=await match();
+  const match=async(race=false)=>{
+   const path='/cobalt/loading/plans/'+plan.id,d=await api(path);
+   const p=await api('/cobalt/loading/preview?plan_id='+plan.id+'&sales_plan_id='+sales.id+'&preparation_id='+prep.id+'&arrival_id='+a.id);
+   const body={version:d.plan.version,preview_hash:p.preview_hash};
+   if(race){
+    const roles=['logistics_field_operator','admin'];
+    const responses=await Promise.all(roles.map(role=>request(path+'/match',role,body)));
+    assert.deepEqual(responses.map(r=>r.statusCode).sort(),[200,409]);
+    const totals=(await c.query(`SELECT (SELECT count(*)::int FROM co_loading_orders WHERE plan_id=$1) orders,
+     (SELECT count(*)::int FROM co_loading_bag_locks WHERE preparation_id=$2 AND released_at IS NULL) active_bag_locks`,[plan.id,prep.id])).rows[0];
+    assert.deepEqual(totals,{orders:1,active_bag_locks:1});
+    bagMatchRace={roles,http:responses.map(r=>r.statusCode),...totals};
+   }else await api(path+'/match','logistics_field_operator',body);
+   return api(path);
+  };
+  f.rc2match=match;matched=await match(true);
   const loadTask=(await api('/cobalt/ui461/tasks','logistics_field_operator')).pending.find(row=>row.kind==='CO_LOAD_START'&&row.id===matched.order.id);
   assert.equal(loadTask.business_batch_no,prep.preparation_batch_no);
   assert.equal(loadTask.document_no,matched.order.code);
@@ -259,7 +275,39 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.match((await request(bp+'/'+bpDoc.id+'/print')).body,/RAILWAY[\s\S]*Mokambo/);
   assert.equal(await trend(prep.id),0.647123);
   assert.equal((await c.query("SELECT count(*)::int n FROM co_inventory WHERE preparation_id=$1 AND status<>'OUTBOUND'",[prep.id])).rows[0].n,1);const d=await api(base),key=crypto.randomUUID(),body={version:d.execution.version,note:'Synthetic rc3 final approval'};
-  const approvals=await Promise.all([request(base+'/production-approve','production_manager',body,key),request(base+'/production-approve','production_manager',body,key)]);
+  await api(base+'/production-approve','production_manager',{...body,version:body.version-1},409);
+  const auditSearch='/v27/audit?'+new URLSearchParams({category:'FAILURE',search:prep.preparation_batch_no});
+  const failedApproval=(await api(auditSearch)).items.find(row=>row.entity_id===matched.order.id&&row.after_data?.stage==='FINAL_STOCK_ISSUE');
+  assert.equal(failedApproval?.entity_type,'co_loading_orders');
+  assert.equal(failedApproval.after_data.code,'CO_EXECUTION_STALE');
+  assert.equal((await api(base)).execution.state,'LOGISTICS_APPROVED');
+  let approvals;
+  if(browserApproval){
+   await app.listen({host:'127.0.0.1',port:f.appCfg.port});
+   const approver=f.accounts.find(user=>user.role==='production_manager');
+   const browser=await require('playwright').chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE||undefined});
+   const route='/api/v1'+base+'/production-approve';
+   try{
+    const page=await browser.newPage({viewport:{width:1440,height:900}});
+    await page.addInitScript(id=>localStorage.setItem('musonoi-product:'+id,'CO_HYDROXIDE'),approver.id);
+    await page.addLocatorHandler(page.locator('#task-notice[open]'),()=>page.evaluate(()=>document.querySelector('#task-notice [data-task-dismiss]')?.click()));
+    await page.goto(f.appCfg.origin+'/outbounds/'+matched.order.id);
+    await page.locator('#login-username').fill(approver.username);
+    await page.locator('#login-password').fill(approver.password);
+    await page.locator('#login-form button[type=submit]').click();
+    await page.locator('[data-execution-action=production-approve]').click();
+    const pending=page.waitForResponse(response=>response.url().endsWith(route)&&response.request().method()==='POST');
+    await page.locator('#operation-confirm-accept').click();
+    const posted=await pending;
+    assert.equal(posted.status(),200);
+    const headers=await posted.request().allHeaders(),payload=posted.request().postDataJSON(),original=await posted.json();
+    approvals=await Promise.all([1,2].map(()=>app.inject({method:'POST',url:route,headers,payload})));
+    for(const replay of approvals)assert.deepEqual(replay.json(),original);
+   }finally{await browser.close();}
+   await signIn(approver);
+  }else{
+   approvals=await Promise.all([request(base+'/production-approve','production_manager',body,key),request(base+'/production-approve','production_manager',body,key)]);
+  }
   assert.equal(approvals[0].statusCode,200,approvals[0].body);
   assert.equal(approvals[1].statusCode,200,approvals[1].body);
   assert.deepEqual(approvals[0].json(),approvals[1].json());
@@ -450,6 +498,10 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   const {rows:[executed]}=await c.query("SELECT (confirmed_at AT TIME ZONE 'Africa/Lubumbashi')::date::text date FROM co_load_executions WHERE order_id=$1",[matched.order.id]);
   assert.equal(pending.items.find(row=>row.order_id===matched.order.id)?.loading_date,executed.date);
   assert(pending.customer_options.some(row=>row.id===customer.id));
+  await api(base+'/generate','admin',{expected_revision:1,source_signature:details.source_signature,reason:'Stale synthetic packing generation'},409);
+  const packingAudit=await api('/v27/audit?'+new URLSearchParams({category:'FAILURE',search:details.source.document_no}));
+  assert(packingAudit.items.some(row=>row.entity_id===matched.order.id&&row.after_data?.stage==='GENERATE_SHIPPING_DOCUMENTS'&&
+   row.after_data.code==='CO_PACKING_STALE'));
   const generated=await api(base+'/generate','admin',{expected_revision:0,source_signature:details.source_signature,reason:'Synthetic rc3 integration evidence'});
   const listed=await api(packing+'?'+new URLSearchParams({...filter,document_status:'GENERATED'}));
   assert.equal(listed.items.find(row=>row.order_id===matched.order.id)?.packing_revision,1);
@@ -468,6 +520,16 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal(sheet.getCell('E30').value,'RC2-SEAL-'+salt);
   assert.equal(sheet.getCell('F30').value,647.123);
   assert.equal(sheet.getCell('G30').value,650.123);
+  const {rows:[customerAtIssue]}=await c.query('SELECT name FROM co_customer_profiles WHERE id=$1',[customer.id]);
+  await c.query('UPDATE co_customer_profiles SET name=$2,version=version+1 WHERE id=$1',[customer.id,'Synthetic renamed cobalt consignee']);
+  try{
+   assert.equal((await api(base)).source.customer.name,details.source.customer.name);
+   const archived=await request(base+'/revisions/1/file');
+   assert.equal(archived.statusCode,200);
+   assert.deepEqual(archived.rawPayload,downloaded.rawPayload);
+  }finally{
+   await c.query('UPDATE co_customer_profiles SET name=$2,version=version+1 WHERE id=$1',[customer.id,customerAtIssue.name]);
+  }
   const report=await api('/cobalt/reports');
   assert.equal(report.shippingSummary.arecoms_mt,'0.35641');
   const outbound=report.outbound.find(item=>item.document_no===generated.document_no);
@@ -499,6 +561,11 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    const reissued=await request(base+'/file');assert.equal(reissued.statusCode,200);
    const reissuedBook=new(require('exceljs').Workbook)();await reissuedBook.xlsx.load(reissued.rawPayload);
    assert.equal(reissuedBook.worksheets[0].getCell('E7').value.toISOString().slice(0,10),earlier);
+   if(browserApproval)E.save('v491-cobalt-issue-evidence.json',{status:'PASS',syntheticOnly:true,browserApproval:true,
+    lot:prep.preparation_batch_no,loading:matched.order.code,outbound:details.source.outbound_no,
+    packingList:generated.document_no,packingVersion1Sha256:generated.file_sha256,originalDate:today,correctedDate:earlier,
+    archivedFileUnchanged:true,bagMatchRace,finishedBags:1,grossKg:sheet.getCell('G30').value,netKg:sheet.getCell('F30').value,
+    estimatedMetalMt:'0.23296',confirmedMetalMt:report.shippingSummary.arecoms_mt});
  });
  await check('administrator completes sequential loading and outbound approvals and posts once without ARECOMS',async()=>{
   const role='logistics_field_operator',manager='logistics_manager';
@@ -560,8 +627,9 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   await require('./bp-lot-revision.cjs').verifyBatchRevision(api,request,
    (path,body,key=crypto.randomUUID())=>app.inject({method:'PATCH',url:'/api/v1'+path,payload:body,
     headers:{...sessions.admin,'x-product-code':'CO_HYDROXIDE','idempotency-key':key}}),bpBase,existingBP.id,order.id);
-  E.save('rc2-cobalt-browser-fixture.json',{database:name,account:f.accounts.find(account=>account.role==='admin'),
+  if(!browserApproval)E.save('rc2-cobalt-browser-fixture.json',{database:name,account:f.accounts.find(account=>account.role==='admin'),
    planId:sales.id,batchNo:intakePlan.batch_no});
  });
- }finally{await app?.close();await c.end();E.save('rc2-core-results.json',{checks,status:checks.every(x=>x.status==='PASS')?'PASS':'FAIL',syntheticOnly:true});}
+ }finally{await app?.close();await c.end();E.save(browserApproval?'v491-cobalt-browser-suite.json':'rc2-core-results.json',
+  {checks,status:checks.every(x=>x.status==='PASS')?'PASS':'FAIL',syntheticOnly:true});}
 });

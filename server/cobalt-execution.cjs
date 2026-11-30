@@ -2,6 +2,7 @@
 const B=require('./business-common.cjs'),C=require('./cobalt.cjs'),L=require('./cobalt-loading.cjs'),S=require('./cobalt-sales.cjs');
 const base='/api/v1/cobalt/execution',uuid='[0-9a-fA-F-]{36}',actions=['start','confirm','approve','reject','depart','correct-departure','submit-outbound','logistics-approve','logistics-reject','production-approve','production-reject','exceptions'];
 const Dates=require('./outbound-date-corrections.cjs');
+const OperationAudit=require('./operation-audit.cjs');
 const allowed=(p,m)=>Dates.allowed(p,m)||m==='GET'&&new RegExp('^'+base+'/(?:outbounds|orders/'+uuid+')$').test(p)||m==='POST'&&new RegExp('^'+base+'/(?:orders/'+uuid+'/(?:'+actions.join('|')+')|exceptions/'+uuid+'/resolve)$').test(p);
 const enabled=async c=>(await c.query("SELECT to_regclass('public.co_load_executions') IS NOT NULL ok")).rows[0].ok;
 const fail=(s,k)=>B.error(s,k),fields=(b,ks)=>{if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!ks.includes(k)))throw fail(400,'CO_EXECUTION_INPUT');},note=(v,required=false)=>{if(required)return B.text(v,'CO_EXECUTION_REASON',1000);if(v===undefined)return '';if(typeof v!=='string'||v.length>1000||/[\x00-\x1f]/.test(v))throw fail(400,'CO_EXECUTION_INPUT');return v.trim();},meta=d=>({project_id:d.project_id,warehouse_id:d.warehouse_id,customer_id:d.customer_id});
@@ -13,6 +14,9 @@ async function register({app,pool,permitted,csrf}){
  for(const a of actions)app.post(base+'/orders/:id/'+a,{preHandler:[permitted(permissions[a]),csrf]},req=>S.mutation(pool,req,permissions[a],async c=>{
   fields(req.body,a==='start'?['order_version','note']:a==='confirm'?['version','confirmation','note']:a==='depart'||a==='correct-departure'?['version','departed_at','outbound_date','actual_departure','note']:a==='exceptions'?['version','bag_id','reason']:['version','note']);
   const x=await access(c,req,req.params.id,true),l=x.order,e=x.execution,b=req.body,actor=req.user.id;let result;
+  if(a.startsWith('production-')||a.startsWith('logistics-')){
+   OperationAudit.cobaltLoading(req,x,a.startsWith('production-')?'FINAL_STOCK_ISSUE':'LOGISTICS_REVIEW');
+  }
   if(a==='start'){if(e||l.status!=='WAITING'||l.version!==B.version(b.order_version))throw fail(409,'CO_EXECUTION_STATE');result=(await c.query('INSERT INTO co_load_executions(order_id,preparation_id,started_by,updated_by,last_note) VALUES($1,$2,$3,$3,$4) RETURNING *',[l.id,l.preparation_id,actor,note(b.note)])).rows[0];}
   else{
    if(!e||e.version!==B.version(b.version))throw fail(409,'CO_EXECUTION_STALE');

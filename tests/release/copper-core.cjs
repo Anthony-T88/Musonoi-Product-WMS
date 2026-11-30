@@ -1,8 +1,20 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),{Client}=require('pg'),E=require('./environment.cjs');
 test('native copper receipt, preparation, sampling, weighing and formal outbound',async()=>{
- const f=E.fixture(),c=new Client(E.options(f.database));await c.connect();let app;const steps=[];
+ const separateFixture=process.env.WMS_COPPER_SEPARATE_FIXTURE==='1';
+ const database=separateFixture?await E.database():null;
+ let f=database?null:E.fixture(),app;const steps=[];
+ const c=database?.client||new Client(E.options(f.database));if(!database)await c.connect();
  try{
+ if(database){
+  await require('../../scripts/production-db.cjs').migrate(c,{apply:true,appPassword:process.env.WMS_TEST_APP_PASSWORD,environment:'test'});
+  f=await E.seed(c,database.name);
+  const reference=f.customers.CU_CATHODE,creator=f.accounts.find(account=>account.role==='admin');
+  await c.query(`INSERT INTO export_licenses (product_code,project_id,customer_id,cu_contract_id,
+   applied_on,proforma_no,license_no,quantity,unit_basis,unit,currency,valid_from,valid_until,state,created_by)
+   VALUES('CU_CATHODE',$1,$2,$3,current_date-1,'SYNTH-REFERENCE','SYNTH-REFERENCE',100,'PHYSICAL_MT','MT','USD',
+    current_date-1,current_date+365,'ISSUED',$4)`,[f.project,reference.id,reference.contract,creator.id]);
+ }
  for(const [role,permissions]of [['production_operator',['receipt:write','receipt:read']],['sales_manager',['plan:write']],['logistics_field_operator',['load:write','load:execute','allocation:write','allocation:read']]])for(const p of permissions)await c.query('INSERT INTO role_permissions VALUES($1,$2) ON CONFLICT DO NOTHING',[role,p]);
  app=await require('../../server/app.cjs').build({config:f.appCfg});const sessions={};let ip=1;
  const signIn=async account=>{
@@ -547,7 +559,11 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(packingRow?.loading_plan_id,document.id);
  assert.equal(packingRow?.loading_date,bpRows[0].loading_date);
  assert(pendingPacking.customer_options.some(row=>row.id===customer.id));
+ await api('/shipping/'+load.id+'/packing-list','admin',{...generate,unit_price_usd:undefined},400);
+ assert.equal((await api('/shipping/'+load.id)).document,null);
  await api('/shipping/'+load.id+'/packing-list','admin',{...generate,unit_price_usd:'-1'},400);
+ const packingAudit=await api('/v27/audit?'+new URLSearchParams({category:'FAILURE',search:document.packing_list_no}));
+ assert(packingAudit.items.some(row=>row.entity_id===load.id&&row.after_data?.stage==='GENERATE_SHIPPING_DOCUMENTS'));
  await api('/shipping/'+load.id+'/packing-list','admin',generate);
  assert.equal(await require('../../server/export-license-plans.cjs').hasInvoice(c,document.invoice_no,document.id),true);
  const generatedPacking=await api(packingPath+'?'+new URLSearchParams({...packingFilter,document_status:'GENERATED'}));
@@ -577,6 +593,23 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const invoicePreview=await api('/shipping/'+load.id+'/invoice/preview');
  assert.match(JSON.stringify(invoicePreview.layout),/SWIFT: TST1CD01/);
  assert.match(JSON.stringify(invoicePreview.layout),/SWIFT: TST2GB2L123/);
+ const shippingDoc='/shipping/'+load.id;
+ const {rows:[issuedCustomer]}=await c.query('SELECT name,address FROM customers WHERE id=$1',[customer.id]);
+ const changedName='Synthetic renamed copper consignee';
+ await c.query('UPDATE customers SET name=$2,address=$3 WHERE id=$1',[customer.id,changedName,'Synthetic revised address']);
+ try{
+  const changed=await api(shippingDoc);
+  assert.equal(changed.customer_name,changedName);
+  assert.equal(changed.document_stale,true);
+  const original=await api(shippingDoc+'/packing-list/preview?revision=1');
+  assert.equal(original.snapshot.customer_name,issuedCustomer.name);
+  const originalFile=await request(shippingDoc+'/packing-list.xlsx?revision=1');
+  assert.equal(originalFile.statusCode,200);
+  assert.deepEqual(originalFile.rawPayload,archive.rawPayload);
+ }finally{
+  await c.query('UPDATE customers SET name=$2,address=$3 WHERE id=$1',[customer.id,issuedCustomer.name,issuedCustomer.address]);
+ }
+ steps.push('customer master changes cannot rewrite issued copper packing or commercial invoice bytes');
  assert.equal(inv.getCell('F30').value,1234.56);
  assert.equal(inv.getCell('F31').value,50);
  assert.equal(inv.getCell('G30').result,2509.24);
@@ -740,7 +773,31 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    /只能新增已审核完成的备货批次/);
  }finally{await c.query('ROLLBACK');}
  await api('/v261/lots/'+pendingForLoading.id+'/approve','site_supervisor',{version:pendingForLoading.version,all_weighed_and_stored:true});
+ const tightPermit=await api('/export-permits','sales_operator',{contract_id:contract.id,applied_on:today,
+  proforma_no:'SYNTH-LAST-QUOTA-'+seq,quantity:'2.0325'});
+ const tightPath='/export-permits/'+tightPermit.id;
+ const issueTight=await api(tightPath+'/actions','sales_operator',{version:tightPermit.version,action:'ISSUE',
+  reason:'Synthetic last-balance race',payload:{license_no:'SYNTH-TIGHT-'+seq,valid_from:today,valid_until:today}});
+ await api(tightPath+'/actions/'+issueTight.id,'sales_manager',{decision:'APPROVED',note:'Synthetic last-balance race'});
+ const finalCapacity=await Promise.all(ready.map((id,i)=>request('/loading-plans/unified',
+  i===0?'admin':'logistics_manager',{...planBody,license_id:tightPermit.id,arrival_id:readyArrivals[i].id,allocation_ids:[id]})));
+ assert.deepEqual(finalCapacity.map(result=>result.statusCode).sort(),[200,409],finalCapacity.map(result=>result.body).join(' '));
+ const winner=finalCapacity.find(result=>result.statusCode===200).json();
+ assert.match(finalCapacity.find(result=>result.statusCode===409).json().error,/可分配额度不足/);
+ const exhausted=await api(tightPath);
+ assert.equal(Number(exhausted.reserved),2.0325);
+ assert.equal(Number(exhausted.available),0);
+ assert.deepEqual(exhausted.allocations.map(allocation=>allocation.plan_id),[winner.id]);
+ await api('/loading-plan-documents/'+winner.id+'/cancel','admin',{version:winner.version,reason:'Synthetic quota release after racing plans'});
+ const released=await api(tightPath);
+ assert.equal(Number(released.available),2.0325);
+ assert.equal(released.allocations[0].state,'RELEASED');
+ steps.push('two independent loading-plan operators cannot exceed the final licence balance; cancellation restores it once');
  const concurrent=await Promise.all(ready.map((id,i)=>request('/loading-plans/unified','admin',{...planBody,license_id:sameDay.id,arrival_id:readyArrivals[i].id,allocation_ids:[id]})));
+ E.save('v491-quota-race-results.json',{status:'PASS',syntheticOnly:true,roles:['admin','logistics_manager'],
+  responses:finalCapacity.map(r=>r.statusCode),limitMt:exhausted.quantity,reservedMt:exhausted.reserved,
+  availableAfterRaceMt:exhausted.available,availableAfterCancelMt:released.available,
+  keptInvoiceNo:winner.invoice_no,afterCancel:released.allocations[0].state});
  assert.deepEqual(concurrent.map(response=>response.statusCode),[200,200],concurrent.map(response=>response.body).join(' '));
  assert.deepEqual(concurrent.map(response=>response.json().invoice_no).sort(),[sameDay.proforma_no+'-100',sameDay.proforma_no+'-101']);
  assert.equal((await c.query('SELECT count(*)::int n FROM loading_plan_groups WHERE invoice_no=$1',[historical])).rows[0].n,1);
@@ -1134,7 +1191,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  steps.push('Copper BP reselects approved lots, releases removed assignments, and stores immutable outputs');
  const {rows:[uiLocation]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
   VALUES($1,$2,'P1-04','P1-04','FORMAL') RETURNING id`,[f.project,f.warehouse]);
- E.save('rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no,bpCase,
+ E.save(separateFixture?'v491-copper-snapshots-results.json':'rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no,bpCase,
   correctionCase:{id:keepApplied.id,reversed:nextLoad.id,active:preparedLoad.id,lot:lot.id,earlierPlan:nextDocument.id,sale:plan.id}});
  }finally{await app?.close();await c.end();}
 });

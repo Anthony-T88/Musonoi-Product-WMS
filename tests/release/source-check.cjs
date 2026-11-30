@@ -8,6 +8,8 @@ let count=0;for(const dir of ['server','scripts','tests/release','dist']){const 
 const source=require('../../server/release-integrity.cjs').verify(process.cwd());
 const release=require('../../server/release.cjs'),manifest=require('../../RELEASE_MANIFEST.json');
 assert.equal(manifest.version,release.version);
+assert.equal(manifest.status,'V'+release.frontendRevision);
+assert.equal(require('../../SOURCE_MANIFEST.json').revision,release.frontendRevision);
 const chain=require('../../scripts/migration-chain.cjs').load();
 assert.equal(manifest.runtimeRequiredMigrations,chain.length);
 assert.equal(release.requiredMigration,chain.at(-1).version);

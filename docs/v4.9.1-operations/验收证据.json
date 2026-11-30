@@ -1,0 +1,602 @@
+{
+  "status": "PASS",
+  "scope": "executed isolated TEST cases",
+  "releaseApproval": "PENDING",
+  "syntheticOnly": true,
+  "baselineCommit": "c9d2d8b56e2c62cf46ac9838aa9e32449dd5b595",
+  "checkedRevision": "4.9.1-ui5",
+  "suites": [
+    {
+      "name": "unit",
+      "tests": 60,
+      "passed": 60,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "integration",
+      "tests": 56,
+      "passed": 56,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "security",
+      "tests": 38,
+      "passed": 38,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "reliability",
+      "tests": 47,
+      "passed": 47,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "ui",
+      "tests": 81,
+      "passed": 81,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "passed": 282,
+  "baselineReproductions": [
+    {
+      "defect": "maintenance-role",
+      "observed": "Migration accepted wrong effective role; native receipt and count operations returned 409"
+    },
+    {
+      "defect": "outbound-audit",
+      "observed": "Final-approval 409 fully rolled back but search by preparation batch returned no matching log"
+    },
+    {
+      "defect": "missing-unit-price",
+      "observed": "An authorised request omitting unit price returned 200 and created an invoice revision"
+    },
+    {
+      "defect": "release-manifest",
+      "actualRevision": "4.9.1-ui4",
+      "oldManifestStatus": "V4.9.1-ui2",
+      "actualMigrations": 236,
+      "oldManifestMigrationCount": 233
+    }
+  ],
+  "copperFinalApproval": {
+    "status": "PASS",
+    "syntheticOnly": true,
+    "role": {
+      "runtime_role": "musonoi_app",
+      "function_owner": "musonoi_owner",
+      "security_definer": true,
+      "callable": true,
+      "can_rewrite_history": false
+    },
+    "lot": "RMM-CU-2026-90",
+    "loading": "LOAD-20261130-08",
+    "packingList": "SYNTH-SAME-DAY-1796053659262-104-PL",
+    "rollbackHttp": 409,
+    "successHttp": 200,
+    "sqlstate": "23505",
+    "unchangedAfterFailure": true,
+    "browserApproval": true,
+    "replays": [
+      200,
+      200
+    ],
+    "simultaneousApprovals": {
+      "roles": [
+        "admin",
+        "production_manager"
+      ],
+      "http": [
+        200,
+        409
+      ],
+      "issues": 1,
+      "approvals": 1
+    },
+    "physicalDeltaMt": 2.0325,
+    "stockIssueEvents": 1,
+    "approvals": 1
+  },
+  "cobaltShipment": {
+    "status": "PASS",
+    "syntheticOnly": true,
+    "browserApproval": true,
+    "lot": "RMM-CO-2026-5877875",
+    "loading": "LOAD-20261130-02",
+    "outbound": "CO-OUT-01",
+    "packingList": "RMM-CO-59ac8bd3-01-PL",
+    "packingVersion1Sha256": "2a1c722a9eda548b905897167e2b17aa74323dca60c6f8e3199e61b4247a8912",
+    "originalDate": "2026-11-30",
+    "correctedDate": "2026-11-29",
+    "archivedFileUnchanged": true,
+    "bagMatchRace": {
+      "roles": [
+        "logistics_field_operator",
+        "admin"
+      ],
+      "http": [
+        200,
+        409
+      ],
+      "orders": 1,
+      "active_bag_locks": 1
+    },
+    "finishedBags": 1,
+    "grossKg": 650.123,
+    "netKg": 647.123,
+    "estimatedMetalMt": "0.23296",
+    "confirmedMetalMt": "0.35641"
+  },
+  "quotaRace": {
+    "status": "PASS",
+    "syntheticOnly": true,
+    "roles": [
+      "admin",
+      "logistics_manager"
+    ],
+    "responses": [
+      200,
+      409
+    ],
+    "limitMt": "2.0325",
+    "reservedMt": "2.032500",
+    "availableAfterRaceMt": "0.000000",
+    "availableAfterCancelMt": "2.0325",
+    "keptInvoiceNo": "SYNTH-LAST-QUOTA-1796053659262-01",
+    "afterCancel": "RELEASED"
+  },
+  "settledReturnObservation": {
+    "syntheticOnly": true,
+    "rows": [
+      {
+        "loading": "LOAD-20261130-03",
+        "state": "SETTLED",
+        "used_quantity": "2.0319",
+        "valid_posting": false,
+        "retained_revisions": 2
+      }
+    ]
+  },
+  "calendar": {
+    "status": "PASS",
+    "syntheticOnly": true,
+    "ownerZone": "UTC",
+    "applicationZone": "Africa/Lubumbashi",
+    "timestamps": [
+      "2026-10-31T21:59:59Z",
+      "2026-10-31T22:00:00Z",
+      "2026-12-31T21:59:59Z",
+      "2026-12-31T22:00:00Z"
+    ],
+    "explicitBusinessDays": [
+      "2026-10-31",
+      "2026-11-01",
+      "2026-12-31",
+      "2027-01-01"
+    ]
+  },
+  "licenseLoad": {
+    "syntheticOnly": true,
+    "status": "PASS",
+    "readers": 12,
+    "iterations": 8,
+    "recordsPerProduct": 2500,
+    "tableBytes": 2875392,
+    "http": {
+      "count": 96,
+      "errors": 0,
+      "errorRate": 0,
+      "requestsPerSecond": 81.47,
+      "p50Ms": 131.34,
+      "p95Ms": 195.79,
+      "maxMs": 295.61
+    },
+    "postgres": {
+      "blks_read": 27,
+      "blks_hit": 4063050,
+      "temp_files": 0,
+      "temp_bytes": 0,
+      "deadlocks": 0,
+      "tup_returned": 2461297,
+      "tup_fetched": 584610
+    }
+  },
+  "browserPerformance": {
+    "status": "PASS",
+    "syntheticOnly": true,
+    "browser": "158.0.8127.88",
+    "samplesPerNetwork": 1,
+    "samples": [
+      {
+        "name": "loopback",
+        "rttMs": 0,
+        "loginMs": 800,
+        "products": {
+          "CU_CATHODE": {
+            "licensesMs": 165,
+            "mapMs": 448,
+            "reportMs": 84,
+            "exportMs": 142,
+            "exportBytes": 10213,
+            "sheetRows": [
+              9,
+              31
+            ]
+          },
+          "CO_HYDROXIDE": {
+            "licensesMs": 48,
+            "mapMs": 98,
+            "reportMs": 50,
+            "exportMs": 69,
+            "exportBytes": 9060,
+            "sheetRows": [
+              6,
+              10
+            ]
+          }
+        }
+      },
+      {
+        "name": "weak-network",
+        "rttMs": 180,
+        "downloadBytesPerSecond": 250000,
+        "uploadBytesPerSecond": 125000,
+        "loginMs": 12714,
+        "products": {
+          "CU_CATHODE": {
+            "licensesMs": 434,
+            "mapMs": 1012,
+            "reportMs": 865,
+            "exportMs": 382,
+            "exportBytes": 10213,
+            "sheetRows": [
+              9,
+              31
+            ]
+          },
+          "CO_HYDROXIDE": {
+            "licensesMs": 331,
+            "mapMs": 861,
+            "reportMs": 324,
+            "exportMs": 352,
+            "exportBytes": 9061,
+            "sheetRows": [
+              6,
+              10
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "upgrade": {
+    "finalMigrationCount": 236,
+    "prefixCases": [
+      {
+        "from": 172,
+        "to": 236,
+        "tablesChecked": 156,
+        "existingConstraintsAndTriggersChecked": 1410,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 173,
+        "to": 236,
+        "tablesChecked": 156,
+        "existingConstraintsAndTriggersChecked": 1416,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 174,
+        "to": 236,
+        "tablesChecked": 156,
+        "existingConstraintsAndTriggersChecked": 1416,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 175,
+        "to": 236,
+        "tablesChecked": 156,
+        "existingConstraintsAndTriggersChecked": 1420,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 176,
+        "to": 236,
+        "tablesChecked": 156,
+        "existingConstraintsAndTriggersChecked": 1420,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 177,
+        "to": 236,
+        "tablesChecked": 157,
+        "existingConstraintsAndTriggersChecked": 1425,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 178,
+        "to": 236,
+        "tablesChecked": 157,
+        "existingConstraintsAndTriggersChecked": 1426,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 179,
+        "to": 236,
+        "tablesChecked": 159,
+        "existingConstraintsAndTriggersChecked": 1441,
+        "unchangedSyntheticRows": 1074,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 180,
+        "to": 236,
+        "tablesChecked": 159,
+        "existingConstraintsAndTriggersChecked": 1441,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 181,
+        "to": 236,
+        "tablesChecked": 160,
+        "existingConstraintsAndTriggersChecked": 1445,
+        "unchangedSyntheticRows": 1072,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 182,
+        "to": 236,
+        "tablesChecked": 165,
+        "existingConstraintsAndTriggersChecked": 1500,
+        "unchangedSyntheticRows": 1075,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 184,
+        "to": 236,
+        "tablesChecked": 166,
+        "existingConstraintsAndTriggersChecked": 1506,
+        "unchangedSyntheticRows": 1075,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 185,
+        "to": 236,
+        "tablesChecked": 167,
+        "existingConstraintsAndTriggersChecked": 1515,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 186,
+        "to": 236,
+        "tablesChecked": 169,
+        "existingConstraintsAndTriggersChecked": 1534,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 190,
+        "to": 236,
+        "tablesChecked": 175,
+        "existingConstraintsAndTriggersChecked": 1575,
+        "unchangedSyntheticRows": 1078,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 193,
+        "to": 236,
+        "tablesChecked": 176,
+        "existingConstraintsAndTriggersChecked": 1581,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 194,
+        "to": 236,
+        "tablesChecked": 177,
+        "existingConstraintsAndTriggersChecked": 1591,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 195,
+        "to": 236,
+        "tablesChecked": 177,
+        "existingConstraintsAndTriggersChecked": 1592,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 198,
+        "to": 236,
+        "tablesChecked": 179,
+        "existingConstraintsAndTriggersChecked": 1609,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 199,
+        "to": 236,
+        "tablesChecked": 180,
+        "existingConstraintsAndTriggersChecked": 1617,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 200,
+        "to": 236,
+        "tablesChecked": 181,
+        "existingConstraintsAndTriggersChecked": 1640,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 201,
+        "to": 236,
+        "tablesChecked": 183,
+        "existingConstraintsAndTriggersChecked": 1651,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 203,
+        "to": 236,
+        "tablesChecked": 187,
+        "existingConstraintsAndTriggersChecked": 1672,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 204,
+        "to": 236,
+        "tablesChecked": 187,
+        "existingConstraintsAndTriggersChecked": 1672,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 205,
+        "to": 236,
+        "tablesChecked": 187,
+        "existingConstraintsAndTriggersChecked": 1672,
+        "unchangedSyntheticRows": 1076,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 207,
+        "to": 236,
+        "tablesChecked": 187,
+        "existingConstraintsAndTriggersChecked": 1672,
+        "unchangedSyntheticRows": 1081,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      },
+      {
+        "from": 209,
+        "to": 236,
+        "tablesChecked": 188,
+        "existingConstraintsAndTriggersChecked": 1682,
+        "unchangedSyntheticRows": 1075,
+        "accounts": 15,
+        "wrongEnvironmentRefused": true
+      }
+    ]
+  },
+  "recovery": {
+    "status": "PASS",
+    "stages": [
+      {
+        "name": "pg_dump",
+        "status": 0,
+        "milliseconds": 537
+      },
+      {
+        "name": "pg_restore",
+        "status": 0,
+        "milliseconds": 1007
+      },
+      {
+        "name": "pg_restore",
+        "status": 0,
+        "milliseconds": 2602
+      },
+      {
+        "name": "health-login-and-both-products",
+        "status": 0,
+        "milliseconds": 3803
+      }
+    ],
+    "syntheticOnly": true,
+    "pgServer": "16.14",
+    "pgClient": "pg_dump (PostgreSQL) 16.14",
+    "backup": {
+      "size": 2538150,
+      "sha256": "b262aa4f3d57fc98c38028d0be975ad58e0ee8c8a3709ffce7943996c000a74a",
+      "authenticated": true
+    },
+    "verifiedTables": 198,
+    "criticalCounts": {
+      "schema_migrations": 236,
+      "users": 20,
+      "loading_plan_documents": 10,
+      "co_loading_plans": 1,
+      "sales_invoice_confirmations": 1,
+      "audit_logs": 850,
+      "export_licenses": 9,
+      "export_license_allocations": 12,
+      "export_license_actions": 13,
+      "export_license_attachments": 1
+    }
+  },
+  "issuedCopperWorkbook": {
+    "quantityBundles": 1,
+    "grossKg": 2035,
+    "netKg": 2032.5,
+    "unitPriceUsd": 1234.56,
+    "freightPriceUsd": 50,
+    "goodsUsd": 2509.24,
+    "freightUsd": 101.75,
+    "totalUsd": 2610.99,
+    "archivedFileUnchangedAfterCustomerEdit": true
+  },
+  "printEvidence": [
+    {
+      "product": "CU_CATHODE",
+      "pages": 1,
+      "pageSizePt": [
+        684,
+        396
+      ],
+      "sha256": "6a694995be1e33e0ba7219f710b864304d8450bbba5aba960b7c954bb83da252"
+    },
+    {
+      "product": "CO_HYDROXIDE",
+      "pages": 1,
+      "pageSizePt": [
+        684,
+        396
+      ],
+      "sha256": "f68e5712af38f1a07d645d604dc6ca6fb560ef7be1664fb789393e1ab8c993b4"
+    }
+  ]
+}

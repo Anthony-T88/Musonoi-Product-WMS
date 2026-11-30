@@ -1,5 +1,6 @@
 'use strict';
 const B=require('./business-common.cjs'),I=require('./inventory.cjs'),A=require('./allocations.cjs'),L=require('./loading.cjs');
+const OperationAudit=require('./operation-audit.cjs');
 const BundleNumber=require('../dist/bundle-number.js');
 async function enabled(c){return !!(await c.query("SELECT to_regprocedure('v26_submit(uuid,uuid,text,jsonb)') IS NOT NULL AS enabled")).rows[0].enabled;}
 async function context(c,req,pid){return (await c.query('SELECT v26_production_context($1,$2) AS data',[req.user.id,B.uuid(pid)])).rows[0].data;}
@@ -48,6 +49,10 @@ module.exports={enabled,context,productionLines,stats,register:async function({a
    ['approve','reject'].includes(action)?'load:review':action==='depart'?'load:execute':'load:write';
   app.post('/api/v1/v26/loads/:id/'+action,{preHandler:[permitted(permission),csrf]},req=>B.mutate(pool,req,async c=>{
    const body=req.body,id=B.uuid(req.params.id);
+   if(action.startsWith('manager-')||action.startsWith('logistics-')){
+    const stage=action.startsWith('manager-')?'FINAL_STOCK_ISSUE':'LOGISTICS_REVIEW';
+    await OperationAudit.copperLoading(c,req,id,stage);
+   }
    const day=action==='depart'&&Object.hasOwn(body,'outbound_date')?Dates.businessDate(req,body.outbound_date):null;
    const payload=day?{...body,departed_at:(await c.query('SELECT clock_timestamp() AS stamp')).rows[0].stamp}:body;
    const row=await call(c,req,'v26_load_action',[req.user.id,id,B.version(body.version),action,JSON.stringify(payload)]);
