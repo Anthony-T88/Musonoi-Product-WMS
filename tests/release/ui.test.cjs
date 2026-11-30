@@ -560,7 +560,7 @@ test('real browser: current cobalt stock, independent permissions and both langu
  const historicalMetalPeriod='from=2020-03-05&to=2020-03-05';
  await go(page,'/reports?section=outbound&view=shipping&'+historicalMetalPeriod);
  await page.waitForFunction(()=>window.Reports463?.current?.data?.kind==='shipping'&&document.querySelector('.r463-stats'));
- const ship=await page.evaluate(()=>Object.fromEntries(Reports463.current.data.metrics.map(m=>[m.key,m.value])));assert.equal(ship.metal,0.24123);assert.equal(ship.metalPending,0);
+ const ship=await page.evaluate(()=>Object.fromEntries(Reports463.current.data.metrics.map(m=>[m.key,m.value])));assert.equal(ship.metal,Number(f.historicalMetalSource.confirmedMt));assert.equal(ship.metalPending,0);
  assert.match(await page.locator('.r463-stats').innerText(),/0\.24123/);
  await page.locator('#r481-filter details summary').click();assert(await page.locator('input[name=lot]').isVisible());
  await page.goto(origin+'/workbench/accounts');await ready(page);await page.locator('#account-filter').waitFor();assert.equal(await page.locator('#account-registration-requests').count(),1);

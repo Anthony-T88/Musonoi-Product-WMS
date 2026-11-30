@@ -3874,7 +3874,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "d7d659adf894fb1f78f173ba419c3672ca9a3c1b65067e7e57c50baa635e69f2",
+      "sha256": "eaa2ecc04aed32d301f845dddfab8b289aab6442dd7e262f1db09e77f67eaf57",
       "bytes": 111188
     },
     {
@@ -3999,8 +3999,8 @@
     },
     {
       "path": "tests/release/database.test.cjs",
-      "sha256": "3708352db77e524b233429ece6a62fc3ee76a0ad3c0394586e7409ae4612c4ab",
-      "bytes": 84423
+      "sha256": "8880cc40aaa86e67177e07f0594439fa90c4acf051bca7b29e4d4a9d47296e98",
+      "bytes": 84471
     },
     {
       "path": "tests/release/deployment.test.cjs",
@@ -4104,8 +4104,8 @@
     },
     {
       "path": "tests/release/ui.test.cjs",
-      "sha256": "661127e230bf557fe72be955002de20af09b96054dec79172756951177a5c021",
-      "bytes": 81843
+      "sha256": "1746722ffc07299d041d6eeba5c17c525034db06c622a4c21f4ea8f1eeb490d8",
+      "bytes": 81879
     },
     {
       "path": "tests/release/uiux-accessibility.json",
@@ -4354,8 +4354,8 @@
     },
     {
       "path": "tests/release/preparation-history-ui.cjs",
-      "sha256": "3afdc1c6c0c439fe063af5099f91cbdbafb6ea5978b7f86abc75a3eef5c8bbb5",
-      "bytes": 100541
+      "sha256": "c3780095d61366352040c525ed0b56f13cb18bde0bf329d49f22186f9f96ebb8",
+      "bytes": 100766
     },
     {
       "path": "docs/v4.8.3-release.md",

@@ -895,15 +895,20 @@ test('copper and cobalt preparation batches and historical navigation on indepen
    try{
     await page.goto(origin+'/workbench/historical-movements');
     await page.waitForFunction(()=>!document.querySelector('.workspace').inert&&!document.body.classList.contains('boot-pending'));
-    const filter=page.locator('#historical-filter'),state=filter.locator('[name=state]');
-    await filter.locator('[name=document_no]').fill('QA-PL-');
-    await state.selectOption('VOIDED');
-    await filter.locator('button[type="submit"]').click();
+    const filter=page.locator('#historical-filter'),state=filter.locator('[name=state]'),documentNo=filter.locator('[name=document_no]');
+    const apply=async value=>{
+     await state.selectOption(value);
+     await documentNo.click();
+     await documentNo.fill('QA-PL-');
+     assert.equal(await documentNo.inputValue(),'QA-PL-');
+     await filter.locator('button[type="submit"]').click();
+     await page.waitForURL(url=>url.searchParams.get('state')===value&&url.searchParams.get('document_no')==='QA-PL-');
+    };
+    await apply('VOIDED');
     await filter.locator('select[name=state] option[value=VOIDED][selected]').waitFor({state:'attached'});
     await page.locator('#historical-ledger [data-import-state="voided"]').first().waitFor();
     assert.equal(await page.locator('#historical-bulk-void').count(),0);
-    await state.selectOption('ACTIVE');
-    await filter.locator('button[type="submit"]').click();
+    await apply('ACTIVE');
     const selected=page.locator('#historical-ledger [data-historical-select]');
     await page.waitForFunction(()=>document.querySelectorAll('#historical-ledger [data-historical-select]').length===2);
     assert.equal(await selected.count(),2);
