@@ -32,8 +32,94 @@ window.UnifiedOutbound={
 };
 window.LoadCorrections={
  t:UnifiedOutbound.t,
- async mount(id,d){const {items:records}=await API.request('/outbound-workspace/orders/'+id+'/corrections');const t=this.t,active=records.find(x=>['REQUESTED','AUTHORIZED','RETURN_VERIFIED'].includes(x.status)),ended=['CANCELLED','REVERSED'].includes(d.status),types=d.workflow_state==='OUTBOUND'?['VEHICLE','RETURN_OUTBOUND']:['PENDING','READY','REJECTED','DEPARTED_PENDING','DEPARTED_CORRECTION'].includes(d.workflow_state)?['VEHICLE','CANCEL_LOAD']:[],section=document.createElement('section');section.id='ux11-load-corrections';section.className='ux11-corrections panel';section.innerHTML='<h2>'+t('更正与处理记录','Corrections and Resolution')+'</h2>'+(active?'<p class="dialog-notice">'+t('本单已有处理中更正，请先完成该申请。','This order already has an open correction. Complete it first.')+'</p>':'')+(!ended&&!active&&types.length&&Business.can('load:write')?'<button class="button secondary" id="ux11-correction-new">'+t('申请本单更正','Request Correction')+'</button>':'')+'<div id="ux11-correction-records">'+records.map(c=>'<details data-correction-record="'+c.id+'"><summary><span data-no-i18n>'+esc(c.code)+'</span> · '+I18n.translate(V27Reliability.kind(c.kind),true)+' · '+this.status(c)+'</summary><div data-correction-body="'+c.id+'"></div></details>').join('')+'</div>';$('page-content').append(section);const cancel=$('v32-cancel');if(cancel)section.prepend(cancel.closest('details')||cancel);if($('ux11-correction-new'))$('ux11-correction-new').onclick=()=>this.create(d,types);for(const el of section.querySelectorAll('[data-correction-record]'))el.ontoggle=()=>{if(el.open&&!el.dataset.loaded)this.show(el.dataset.correctionRecord).then(()=>el.dataset.loaded='1').catch(e=>notify(e.message));};const selected=new URLSearchParams(location.search).get('correction');if(selected){const el=section.querySelector('[data-correction-record="'+CSS.escape(selected)+'"]');if(el){el.dataset.loaded='1';el.open=true;await this.show(selected);}} },
- async create(load,types){const t=this.t,m=await Business.load();dialog(t('申请本单更正','Request Correction'),`<form id="ux11-correction-create" class="user-form"><p data-no-i18n>${esc(load.loading_plan?.packing_list_no||load.code)} · ${esc(load.vehicle_no)}</p><label>${t('处理类型','Correction Type')}<select name="kind">${types.map(k=>'<option value="'+k+'">'+I18n.translate(V27Reliability.kind(k),true)+'</option>').join('')}</select></label><label data-vehicle>${t('更正后车牌','Corrected Truck Plate')}<input name="vehicle_no" maxlength="80"></label><div data-return><label>${t('退回临时堆存区','Temporary Return Location')}<select name="return_location_id"><option value="">${t('请选择','Select')}</option>${Business.options(m.locations.filter(l=>l.active&&l.project_id===load.project_id&&l.map_usage==='TEMPORARY'),null,'code')}</select></label><label class="check-label"><input name="physical_return_verified" type="checkbox">${t('已核查实物退回，仍须复核','Physical Return Checked; Verification Required')}</label><label>${t('实物核查依据','Physical Evidence')}<textarea name="physical_evidence" minlength="5" maxlength="1000"></textarea></label></div><label>${t('更正原因及依据','Correction Reason and Evidence')}<textarea name="reason" required minlength="5" maxlength="2000"></textarea></label><p id="ux11-correction-error" class="error" role="alert"></p><button class="button primary">${t('提交更正申请','Submit Correction Request')}</button></form>`);const f=$('ux11-correction-create'),toggle=()=>{const vehicle=f.elements.kind.value==='VEHICLE';f.querySelector('[data-vehicle]').hidden=!vehicle;f.querySelector('[data-return]').hidden=vehicle;f.elements.vehicle_no.required=vehicle;for(const k of ['return_location_id','physical_return_verified','physical_evidence'])f.elements[k].required=!vehicle;};f.elements.kind.onchange=toggle;toggle();f.onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;try{const b=Object.fromEntries(new FormData(f)),details=b.kind==='VEHICLE'?{vehicle_no:b.vehicle_no}:{return_location_id:b.return_location_id,physical_return_verified:b.physical_return_verified==='on',physical_evidence:b.physical_evidence};const result=await API.request('/v27/corrections',{method:'POST',body:{loading_id:load.id,version:load.version,kind:b.kind,reason:b.reason,details}});$('dialog').close();ProductContext.dirty=false;await Router.go('/outbounds/loads/'+load.id+'?correction='+result.id);}catch(err){$('ux11-correction-error').textContent=err.message;e.submitter.disabled=false;}};},
+ async mount(id,load){
+  const path=location.pathname;
+  const {items:records,prepared_locations:locations,loading_plan_id:plan}=await API.request('/outbound-workspace/orders/'+id+'/corrections');
+  if(path!==location.pathname)return;
+  const t=this.t,active=records.find(r=>['REQUESTED','AUTHORIZED','RETURN_VERIFIED'].includes(r.status));
+  const returned=records.some(r=>r.kind!=='VEHICLE'&&r.status==='APPLIED');
+  const ended=returned||['CANCELLED','REVERSED'].includes(load.status);
+  const types=load.workflow_state==='OUTBOUND'?['VEHICLE','RETURN_OUTBOUND']:
+   ['PENDING','READY','REJECTED','DEPARTED_PENDING','DEPARTED_CORRECTION'].includes(load.workflow_state)?['VEHICLE','CANCEL_LOAD']:[];
+  const section=document.createElement('section');
+  section.id='ux11-load-corrections';
+  section.className='ux11-corrections panel';
+  section.innerHTML='<h2>'+t('更正与处理记录','Corrections and Resolution')+'</h2>'+
+   (active?'<p class="dialog-notice">'+t('本单已有处理中更正，请先完成该申请。','This order already has an open correction. Complete it first.')+'</p>':'')+
+   (!ended&&!active&&types.length&&Business.can('load:write')?'<button type="button" class="button secondary" id="ux11-correction-new">'+
+    t('申请本单更正','Request Correction')+'</button>':'')+
+   (plan&&returned&&Business.can('loading-plan:read')?'<a class="button secondary" href="/loading-plans/orders/'+esc(plan)+'">'+
+    t('查看原装车计划','View Original Loading Plan')+'</a>':'')+
+   '<div id="ux11-correction-records">'+records.map(c=>'<details data-correction-record="'+esc(c.id)+'"><summary><span data-no-i18n>'+
+    esc(c.code)+'</span> · '+I18n.translate(V27Reliability.kind(c.kind),true)+' · '+this.status(c)+
+    '</summary><div data-correction-body="'+esc(c.id)+'"></div></details>').join('')+'</div>';
+  $('page-content').append(section);
+  const cancel=$('v32-cancel'),create=$('ux11-correction-new');
+  if(cancel)section.prepend(cancel.closest('details')||cancel);
+  if(create)create.onclick=()=>this.create(load,types,locations);
+  for(const el of section.querySelectorAll('[data-correction-record]')){
+   el.ontoggle=()=>{
+    if(el.open&&!el.dataset.loaded)this.show(el.dataset.correctionRecord).then(()=>el.dataset.loaded='1').catch(e=>notify(e.message));
+   };
+  }
+  const selected=new URLSearchParams(location.search).get('correction');
+  const record=selected&&section.querySelector('[data-correction-record="'+CSS.escape(selected)+'"]');
+  if(record){record.dataset.loaded='1';record.open=true;await this.show(selected);}
+ },
+ locationNames(rows){
+  return rows.map(row=>row.code+' ('+row.bundle_count+' '+this.t('捆','bundles')+')').join(' / ');
+ },
+ async create(load,types,locations){
+  const t=this.t,path=location.pathname,m=await Business.load();
+  if(path!==location.pathname)return;
+  const temporary=m.locations.filter(l=>l.active&&l.project_id===load.project_id&&l.map_usage==='TEMPORARY');
+  const option=(value,zh,en)=>'<option value="'+value+'">'+t(zh,en)+'</option>';
+  dialog(t('申请本单更正','Request Correction'),'<form id="ux11-correction-create" class="user-form" data-wms-validation>'+
+   '<p data-no-i18n>'+esc(load.loading_plan?.packing_list_no||load.code)+' · '+esc(load.vehicle_no)+'</p>'+
+   '<label class="wms-field">'+t('处理类型','Correction Type')+'<select name="kind">'+
+    types.map(k=>'<option value="'+k+'">'+I18n.translate(V27Reliability.kind(k),true)+'</option>').join('')+'</select></label>'+
+   '<label class="wms-field" data-vehicle>'+t('更正后车牌','Corrected Truck Plate')+'<input name="vehicle_no" maxlength="80"></label>'+
+   '<div data-return><label class="wms-field">'+t('退回方式','Return To')+'<select name="return_target">'+option('','请选择','Select')+
+   (locations.length?option('PREPARED','已备货待装车','Prepared Stock Awaiting Loading'):'')+
+   option('TEMPORARY','新生产捆包堆存区','New Production Bundles Stock Area')+'</select></label>'+
+   '<p class="wms-feedback" data-prepared-location hidden>'+t('原备货货位','Original Preparation Locations')+' · <strong data-no-i18n>'+
+    esc(this.locationNames(locations))+'</strong><br>'+t('请将实物退回对应原货位，并核对净重和铅封。','Return each bundle to its original location and check the net weight and seal.')+'</p>'+
+   '<label class="wms-field" data-temporary-location hidden>'+t('退回货位','Return Location')+
+    '<select name="return_location_id">'+option('','请选择','Select')+Business.options(temporary,null,'code')+'</select></label>'+
+   '<label class="check-label"><input name="physical_return_verified" type="checkbox">'+
+    t('已核查实物退回，仍须复核','Physical Return Checked; Verification Required')+'</label>'+
+   '<label class="wms-field">'+t('实物核查依据','Physical Evidence')+'<textarea name="physical_evidence" minlength="5" maxlength="1000"></textarea></label></div>'+
+   '<label class="wms-field">'+t('更正原因及依据','Correction Reason and Evidence')+
+    '<textarea name="reason" required minlength="5" maxlength="2000"></textarea></label>'+
+   '<p id="ux11-correction-error" class="wms-feedback error" role="alert"></p><button class="button primary">'+
+   t('提交更正申请','Submit Correction Request')+'</button></form>');
+  const form=$('ux11-correction-create');
+  const toggle=()=>{
+   const fields=form.elements,vehicle=fields.kind.value==='VEHICLE',target=fields.return_target.value;
+   form.querySelector('[data-vehicle]').hidden=!vehicle;
+   form.querySelector('[data-return]').hidden=vehicle;
+   form.querySelector('[data-prepared-location]').hidden=target!=='PREPARED';
+   form.querySelector('[data-temporary-location]').hidden=target!=='TEMPORARY';
+   fields.vehicle_no.required=vehicle;
+   fields.return_location_id.required=!vehicle&&target==='TEMPORARY';
+   for(const k of ['return_target','physical_return_verified','physical_evidence'])fields[k].required=!vehicle;
+  };
+  form.elements.kind.onchange=form.elements.return_target.onchange=toggle;
+  toggle();
+  form.onsubmit=event=>UI46Pages.submit(event,async()=>{
+   const data=Object.fromEntries(new FormData(form));
+   const details=data.kind==='VEHICLE'?{vehicle_no:data.vehicle_no}:{
+    return_target:data.return_target,physical_return_verified:data.physical_return_verified==='on',
+    physical_evidence:data.physical_evidence,...(data.return_target==='TEMPORARY'?{return_location_id:data.return_location_id}:{})
+   };
+   const result=await API.request('/v27/corrections',{method:'POST',body:{
+    loading_id:load.id,version:load.version,kind:data.kind,reason:data.reason,details
+   }});
+   $('dialog').close();
+   ProductContext.dirty=false;
+   await Router.go('/outbounds/loads/'+load.id+'?correction='+result.id);
+  });
+ },
  status(c){
   if(c.kind==='RETURN_OUTBOUND'){
    const stage={AUTHORIZED:['已授权 · 待实物核验','Authorized · Awaiting Physical Verification'],
@@ -59,10 +145,11 @@ window.LoadCorrections={
    BUNDLE_DATA_CHANGED:['捆包资料或重量与退回记录不一致，请核对捆包档案。','The bundle details or weight differ from the return record. Check its inventory record.']};
   return this.t(...(messages[blocker]||['请核对返厂捆包和原备货单后再试。','Verify the returned bundles and original preparation, then try again.']));
  },
- blockedRecovery(recovery){
+ blockedRecovery(recovery,cancelled=false){
   const t=this.t,items=(recovery.stock_blockers||[]).filter(item=>item?.bundle_no&&item.reason);
   const detailed=recovery.return_area_unavailable||items.length>0;
-  const summary=t('出库已冲销，暂不能恢复原备货单。','Stock issue was reversed. The original preparation cannot be restored yet.');
+  const summary=cancelled?t('装车已取消，暂不能恢复原备货单。','Loading was cancelled. The original preparation cannot be restored yet.'):
+   t('出库已冲销，暂不能恢复原备货单。','Stock issue was reversed. The original preparation cannot be restored yet.');
   const reason=recovery.blocker==='RETURNED_STOCK_CHANGED'&&detailed?'':' '+this.recoveryMessage(recovery.blocker);
   const area=recovery.return_area_unavailable?'<p data-return-area-unavailable>'+esc(t('登记的退回临时堆存区不可用，请核对货位及仓库是否启用。',
    'The recorded temporary return location is unavailable. Check whether the location and warehouse are active.'))+'</p>':'';
@@ -142,22 +229,28 @@ window.LoadCorrections={
  async show(id,correction){
   const c=correction||await API.request('/v27/corrections/'+id),root=document.querySelector('[data-correction-body="'+CSS.escape(id)+'"]');
   if(!root)return;
-  const t=this.t,actions=[],recovery=c.preparation_recovery,recheck=c.preparation_recheck;
+  const t=this.t,actions=[],recovery=c.preparation_recovery,recheck=c.preparation_recheck,cancelled=c.kind==='CANCEL_LOAD';
+  const prepared=c.proposed_data.return_target==='PREPARED'||cancelled&&recovery?.state==='RESTORED';
   if(Business.can('outbound:approve')){
    if(c.status==='REQUESTED')actions.push(['authorize','授权更正','Authorize']);
    if(c.status==='RETURN_VERIFIED'||c.status==='AUTHORIZED'&&c.kind==='VEHICLE')
     actions.push(c.kind==='RETURN_OUTBOUND'?['apply','执行返厂冲销','Apply Return Reversal']:['apply','执行授权更正','Apply Correction']);
    if(['REQUESTED','AUTHORIZED','RETURN_VERIFIED'].includes(c.status))actions.push(['reject','驳回更正','Reject']);
-   if(recovery?.state==='READY')actions.push(['restore-preparation','恢复备货单','Restore Preparation']);
+   if(recovery?.state==='READY')actions.push(cancelled?
+    ['restore-preparation','核验并恢复备货待装车','Verify and Restore to Prepared Stock']:['restore-preparation','恢复备货单','Restore Preparation']);
   }
   if(Business.can('load:review')&&(CurrentUser.role_code==='admin'||c.requested_by!==CurrentUser.id)&&c.status==='AUTHORIZED'&&c.kind!=='VEHICLE')
    actions.push(['verify-return','核验实物退回','Verify Physical Return']);
   let notice='';
-  if(recovery?.state==='RESTORED')notice='<p class="dialog-notice">'+t('已恢复原备货单。','The original preparation was restored.')+' '+
+  if(['RESTORED','PRESERVED'].includes(recovery?.state))notice='<p class="dialog-notice">'+(prepared?
+   t('已退回原货位，保留已备货待装车状态。','The goods returned to their original locations and remain prepared for loading.'):
+   t('已恢复原备货单。','The original preparation was restored.'))+' '+
    (Business.can('allocation:read')?recovery.allocation_ids.map(id=>'<a href="/preparation/'+esc(id)+'">'+
     t('查看备货单','View Preparation')+'</a>').join(' · '):'')+'</p>';
-  if(recovery?.state==='READY')notice='<p class="dialog-notice">'+t('出库已冲销，原备货单待恢复。','Stock issue was reversed. The original preparation awaits restoration.')+'</p>';
-  if(recovery?.state==='BLOCKED')notice=this.blockedRecovery(recovery);
+  if(recovery?.state==='READY')notice='<p class="dialog-notice">'+(cancelled?
+   t('实物归回原货位并核对净重与铅封后，可恢复备货待装车。','Return the goods to their original locations and verify weights and seals before restoration.'):
+   t('出库已冲销，原备货单待恢复。','Stock issue was reversed. The original preparation awaits restoration.'))+'</p>';
+  if(recovery?.state==='BLOCKED')notice=this.blockedRecovery(recovery,cancelled);
   if(recheck?.offer)notice='<p class="dialog-notice">'+t('后续备货锁定已撤销，现场重新核验并审批后可恢复原备货单。',
    'The later preparation locks were revoked. Reverify the stock and obtain approval to restore the original preparation.')+'</p>';
   const recheckActions=(recheck?.offer?'<button type="button" class="button secondary" data-return-recheck-action="REQUEST">'+
@@ -165,11 +258,18 @@ window.LoadCorrections={
    (recheck?.can_review?(recheck.evidence_current?'<button type="button" class="button primary" data-return-recheck-action="APPROVED">'+
     t('批准并恢复原备货单','Approve and Restore Original Preparation')+'</button>':'')+
     '<button type="button" class="button secondary" data-return-recheck-action="REJECTED">'+t('驳回重新核验','Reject Reverification')+'</button>':'');
-  const steps={'request-preparation-recheck':['提交重新核验','Submit Reverification'],
+  const steps={REQUEST:['提出申请','Request Submitted'],authorize:['批准更正','Correction Authorized'],
+   'verify-return':['核验实物退回','Physical Return Verified'],apply:['更正生效','Correction Applied'],reject:['驳回更正','Correction Rejected'],
+   'return-prepared':['退回已备货待装车','Returned to Prepared Stock'],
+   'restore-prepared':['核验并恢复备货待装车','Verified and Restored to Prepared Stock'],
+   'request-preparation-recheck':['提交重新核验','Submit Reverification'],
    'approve-preparation-recheck':['批准重新核验','Approve Reverification'],
    'reject-preparation-recheck':['驳回重新核验','Reject Reverification'],
    'restore-preparation':['恢复备货单','Restore Preparation']};
-  root.innerHTML='<p data-no-i18n>'+esc(c.reason)+'</p>'+notice+'<div class="business-toolbar">'+actions.map(([a,z,e])=>
+  const locations=this.locationNames(c.prepared_locations||[]);
+  const destination=locations&&(prepared||cancelled&&recovery?.state==='READY')?
+   '<p>'+t('原备货货位','Original Preparation Locations')+' · <strong data-no-i18n>'+esc(locations)+'</strong></p>':'';
+  root.innerHTML='<p data-no-i18n>'+esc(c.reason)+'</p>'+notice+destination+'<div class="business-toolbar">'+actions.map(([a,z,e])=>
    '<button type="button" class="button secondary" data-ux11-correction-action="'+a+'">'+t(z,e)+'</button>').join('')+recheckActions+'</div>'+
    this.recheckRecords(recheck)+
    '<h3>'+t('审批与执行历史','Review and Execution History')+'</h3>'+c.steps.map(s=>'<p data-no-i18n>'+
@@ -178,16 +278,22 @@ window.LoadCorrections={
     esc(JSON.stringify({original:c.original_snapshot,proposed:c.proposed_data,bundles:c.bundle_snapshot},null,2))+'</pre></details>';
   for(const b of root.querySelectorAll('[data-return-recheck-action]'))b.onclick=()=>this.recheckForm(c,
    b.dataset.returnRecheckAction==='REQUEST'?null:b.dataset.returnRecheckAction);
-  for(const b of root.querySelectorAll('[data-ux11-correction-action]'))b.onclick=()=>V27Counts.reasonForm(b.textContent,async reason=>{
-   const result=await API.request('/v27/corrections/'+id+'/'+b.dataset.ux11CorrectionAction,{method:'POST',body:{version:c.version,reason}});
-   if(result.state==='BLOCKED'){
-    await this.show(id,{...c,preparation_recovery:result});
-    requestAnimationFrame(()=>root.querySelector('[data-return-preparation-notice]')?.focus());
-    return;
-   }
-   ProductContext.dirty=false;
-   await Router.go('/outbounds/loads/'+c.loading_id+'?correction='+c.id);
-  });
+  for(const button of root.querySelectorAll('[data-ux11-correction-action]'))button.onclick=async()=>{
+   const action=button.dataset.ux11CorrectionAction,confirm=cancelled&&action==='restore-preparation';
+   if(confirm&&!await OperationConfirm.ask({title:button.textContent,
+    note:t('请确认实物已退回原备货货位，且净重及铅封与原单一致。','Confirm that the goods are back in their original preparation locations with matching net weights and seals.')+' '+locations}))return;
+   V27Counts.reasonForm(button.textContent,async reason=>{
+    const result=await API.request('/v27/corrections/'+id+'/'+action,{method:'POST',
+     body:{version:c.version,reason,...(confirm?{confirm_prepared_return:true}:{})}});
+    if(result.state==='BLOCKED'){
+     await this.show(id,{...c,preparation_recovery:result});
+     requestAnimationFrame(()=>root.querySelector('[data-return-preparation-notice]')?.focus());
+     return;
+    }
+    ProductContext.dirty=false;
+    await Router.go('/outbounds/loads/'+c.loading_id+'?correction='+c.id);
+   });
+  };
  }
 };
 // Retire the standalone correction entry, preserving old deep links and all APIs.

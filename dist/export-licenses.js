@@ -521,6 +521,7 @@ window.ExportLicenses={
   slot.append(field);
   manual.type='hidden';
   select.name='license_id';
+  select.required=creating;
   select.setAttribute('aria-describedby',id+'-note');
   manual.before(select);
   const quantity=document.createElement('label');
@@ -595,7 +596,7 @@ window.ExportLicenses={
     },220);
    });
   }
-  const noLink=legacyNumber?
+  const noLink=creating?t('请选择出口许可证','Select an export license'):legacyNumber?
    t('原许可证号 ','Original License No. ')+legacyNumber:t('不关联出口许可证','No Export License');
   const show=()=>{
    const token=++previewRequest,licenseId=select.value,license=known.get(licenseId),reserved=!!license;
@@ -609,6 +610,7 @@ window.ExportLicenses={
    manual.value=license?.license_no||legacyNumber;
    quantity.hidden=!isCustom;
    amount.disabled=!isCustom;
+   amount.required=isCustom;
    unit.value=isCustom?license.unit:'';
    note.textContent=optionsMessage||(license?.available!=null?
     t('可分配 ','Allocatable ')+Tonnes.fixed(Tonnes.scaled(license.available,4),4)+' '+license.unit+
@@ -689,9 +691,13 @@ window.ExportLicenses={
    show();
   };
   form.addEventListener('submit',event=>{
-   if(!pending)return;
+   if(!pending&&(!creating||select.value))return;
    event.preventDefault();
    event.stopImmediatePropagation();
+   if(!pending){
+    note.textContent=optionsMessage||t('请选择有效的出口许可证后再创建装车计划','Select a valid export license before creating the loading plan');
+    if(!select.disabled)select.focus();
+   }
   },true);
   select.onchange=()=>{desired=select.value;show();};
   sales.addEventListener('change',refresh);

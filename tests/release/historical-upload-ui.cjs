@@ -60,6 +60,7 @@ test('historical import previews and confirms a batch above 3 MiB and explains f
   const confirmUrl='**/api/v1/historical-movements/batch/confirm';
   const proxyError=route=>route.fulfill({status:413,contentType:'text/html',body:'<h1>413 Request Entity Too Large</h1>'});
   await page.goto(origin+'/workbench/historical-movements');
+  await page.waitForFunction(()=>!document.querySelector('.workspace').inert&&!document.body.classList.contains('boot-pending'));
   const form=page.locator('#historical-upload');
   await form.locator('select').selectOption(fixture.warehouse);
   await page.evaluate(()=>I18n.set('zh-CN'));

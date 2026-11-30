@@ -269,6 +269,8 @@ Object.assign(TRANSLATIONS.en,{'库存明细':'Inventory Details','当前筛选�
 Object.assign(TRANSLATIONS.en,{'统计仅计在库；明细与导出按当前筛选条件显示，可包含已出库记录。':'Statistics include in-stock inventory only; details and exports follow the current filters and may include stock issue records.'});
 
 const returnRecheckErrors={
+ V27_RETURN_PREPARED_BLOCKED:['原备货货位、捆包重量、铅封或库存占用未通过核验，无法退回已备货待装车。','The original storage location, weights, seals or stock assignments could not be verified for a return to prepared stock.'],
+ V27_RETURN_PREPARED_CONFIRMATION:['请确认实物已退回原备货货位，且净重及铅封与原单一致。','Confirm that the goods are back in their original preparation locations with matching net weights and seals.'],
  V27_RETURN_RECHECK_PENDING:['已有重新核验待审批，请刷新更正记录。','A reverification is awaiting approval. Refresh the correction.'],
  V27_RETURN_RECHECK_STALE:['库存流水、货位或原备货单已变化，请刷新后重新核验。','The stock history, location or original preparation changed. Refresh and reverify.'],
  V27_RETURN_RECHECK_MEASUREMENTS:['请确认核验，并逐捆填写与退回记录一致的实物货位和净重。','Confirm the verification and enter the recorded return location and matching physical net weight for each bundle.'],
@@ -279,3 +281,7 @@ for(const [code,[zh,en]] of Object.entries(returnRecheckErrors)){
  TRANSLATIONS.errorKeys[code]=zh;
  TRANSLATIONS.en[zh]=en;
 }
+Object.assign(TRANSLATIONS.en,{
+ '请选择有效的出口许可证后再创建装车计划':'Select a valid export license before creating the loading plan',
+ '原装车计划尚未完成冲销或与当前销售计划不一致':'The original loading plan has not been reversed or belongs to a different sales plan'
+});

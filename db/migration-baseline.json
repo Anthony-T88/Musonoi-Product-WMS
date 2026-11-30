@@ -933,6 +933,10 @@
     {
       "version": "233_v491_returned_lot_reselection.sql",
       "checksum": "e1ca6ba91405f7e92c3127b9045ce27eff071231fd868d5a8d0aba8e5f3405cc"
+    },
+    {
+      "version": "234_v491_return_to_prepared.sql",
+      "checksum": "40bf4ea8d616d4a4f0cacc3613d3030b01f4078f2665b22ed8551d551f398560"
     }
   ]
 }

@@ -141,8 +141,9 @@ async function seed(){
     transporter:'Synthetic UI Carrier',container_no:'',exception_remark:''});
    const q=new URLSearchParams({sales_plan_id:coPlan.id,preparation_id:f.preparation,arrival_id:a.id});
    const pv=await request('admin',CO,'/cobalt/loading/preview?'+q);
+   const {items:licenses}=await request('logistics_manager',CO,'/cobalt/export-permits/options?sales_plan_id='+coPlan.id);
    await request('logistics_manager',CO,'/cobalt/loading/plans',{...Object.fromEntries(q),...pv.versions,
-    planned_load_date:day,destination:'Synthetic UI Destination',invoice_no:'UIUX-'+unique,export_license_no:'SYNTHETIC'});
+    planned_load_date:day,destination:'Synthetic UI Destination',invoice_no:'UIUX-'+unique,license_id:licenses[0]?.id});
   });
   await check('cu-awaiting-arrival',async()=>{
    const p=(await c.query("SELECT id FROM sales_plans WHERE remark='Synthetic rc2 copper' ORDER BY created_at DESC LIMIT 1")).rows[0];

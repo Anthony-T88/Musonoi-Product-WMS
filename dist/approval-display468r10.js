@@ -63,7 +63,7 @@ window.ApprovalDisplay={
   }
   for(const card of root.querySelectorAll('.p46-card,.loading465-history')){if(card.closest('.r10-owned')||card.querySelector('.r10-owned,form,input,select,textarea,a'))continue;const tables=[...card.querySelectorAll('table')];if(tables.length&&tables.every(n=>n.closest('.r10-native-hidden'))&&[...card.querySelectorAll('button')].every(b=>/上一页|下一页|较新|较早|Previous|Next|Newer|Older/.test(b.textContent)))hide(card);}
  },
- render(root,record,{preview=false,dialog=false}={}){
+ render(root,record,{preview=false}={}){
   const a=record.approval,signature=I18n.language+'|'+JSON.stringify(a),key=a.kind+'|'+a.id,owned=[...root.querySelectorAll('.r10-owned')].filter(n=>n.dataset.approvalKey===key);
   const preparationPlan=a.kind==='preparation-plan';
   const historyOnly=a.kind==='sales'||preparationPlan;
@@ -74,9 +74,9 @@ window.ApprovalDisplay={
   // Keep operation identities and native business controls in their original layout.
   if(!historyOnly)root.prepend(flow);
   const history=document.createElement('div');history.className='r10-owned r10-history-host';history.dataset.noI18n='';history.dataset.approvalKey=key;history.dataset.signature=signature;const loading=/^\/outbounds\/(?:loads\/)?[0-9a-f-]{36}$/.test(location.pathname);
-  history.innerHTML=(loading&&!a.history.total?'':this.history(a.history,{compact:preview,id:a.id}))+(preview?'':(a.related||[]).map(r=>'<section class="r10-related" data-related-id="'+esc(r.id)+'"><h2>'+this.t('更正审批','Correction Approval')+' · '+esc(r.code)+'</h2>'+r.workflows.map(w=>this.flow(w)).join('')+this.history(r.history,{id:r.id})+'</section>').join(''));expectedHistoryParent.append(history);
+  history.innerHTML=(loading&&!a.history.total?'':this.history(a.history,{compact:preview,id:a.id}))+(preview?'':(a.related||[]).map(r=>'<section class="r10-related" data-related-id="'+esc(r.id)+'"><h2>'+this.t('更正审批','Correction Approval')+' · '+(r.href?'<a href="'+esc(r.href)+'" data-no-i18n>'+esc(r.code)+'</a>':esc(r.code))+'</h2>'+r.workflows.map(w=>this.flow(w)).join('')+this.history(r.history,{id:r.id})+'</section>').join(''));expectedHistoryParent.append(history);
   history.hidden=!history.hasChildNodes();
-  history.onclick=async e=>{const button=e.target.closest('[data-approval-page]');if(!button||button.disabled)return;const relatedId=button.closest('[data-related-id]')?.dataset.relatedId,related=relatedId?(a.related||[]).find(r=>r.id===relatedId):null;button.disabled=true;try{const [path,query]=(related?.url||record.url).split('?'),q=new URLSearchParams(query);q.set('approval_page',button.dataset.approvalPage);const d=await API.request(path+'?'+q);if(!root.isConnected||!d._approval)return;if(related){related.history=d._approval.history;this.render(root,record,{preview,dialog});}else if(d._approval.id===a.id)this.render(root,{url:path+'?'+q,data:d,approval:d._approval},{preview,dialog});}catch(err){notify(err.message);}finally{if(button.isConnected)button.disabled=false;}};
+  history.onclick=async e=>{const button=e.target.closest('[data-approval-page]');if(!button||button.disabled)return;const relatedId=button.closest('[data-related-id]')?.dataset.relatedId,related=relatedId?(a.related||[]).find(r=>r.id===relatedId):null;button.disabled=true;try{const [path,query]=(related?.url||record.url).split('?'),q=new URLSearchParams(query);q.set('approval_page',button.dataset.approvalPage);const d=await API.request(path+'?'+q);if(!history.isConnected||ProductContext.code!==a.product||d._approval?.id!==(related?.id||a.id))return;if(related){related.history=d._approval.history;this.render(root,record,{preview});}else if(d._approval.id===a.id)this.render(root,{url:path+'?'+q,data:d,approval:d._approval},{preview});}catch(err){notify(err.message);}finally{if(button.isConnected)button.disabled=false;}};
   if(!preparationPlan)this.hideNative(root,a.kind);
  },
  draft(root){
@@ -102,8 +102,6 @@ window.ApprovalDisplay={
   const preview=window.OperationWorkspace?.active,previewRoot=preview?.node?.querySelector('.op-preview-content');if(previewRoot&&preview.selected){const r=this.record(preview.selected);if(r)this.render(previewRoot,r,{preview:true});}
   if(record&&!location.pathname.endsWith('/dispatch')){const gate=record.approval.kind==='gate'?document.querySelector('#gate-handling[open] .g468-dialog-body'):null;this.render(gate||root,record);}
   else if(!id)this.draft(root);
-  const dialog=document.querySelector('#dialog[open]'),title=document.getElementById('dialog-title')?.textContent||'';
-  if(dialog&&/调整|Adjustment|更正|Correction/.test(title)){const r=[...this.records.values()].reverse().find(r=>r.approval.product===ProductContext.code&&r.approval.kind===(/调整|Adjustment/.test(title)?'adjustment':'correction'));if(r)this.render(document.getElementById('dialog-content'),r,{dialog:true});}
   this.registrationHistory();
   this.registrationReviewFlow();
  }

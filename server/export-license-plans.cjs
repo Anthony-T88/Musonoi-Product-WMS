@@ -96,10 +96,7 @@ async function prepare(c,req,plan,old,body,batch,date){
  const previous=await link(c,req.productCode,old?.id);
  if(previous?.state==='RELEASED')throw B.error(409,'许可证关联计划已取消');
  if(!body.license_id&&!previous){
-  if(!old&&body.auto_invoice===true&&!body.invoice_no){
-   await c.query('SELECT pg_advisory_xact_lock(477189)');
-   return {invoice:await nextInvoice(c,{proforma_no:plan.code,next_serial:1})};
-  }
+  if(!old)throw B.error(409,'请选择有效的出口许可证后再创建装车计划');
   if(body.invoice_no!==old?.invoice_no)await invoiceConflict(c,body.invoice_no,old?.id);
   return null;
  }
@@ -108,7 +105,14 @@ async function prepare(c,req,plan,old,body,batch,date){
  const matched=old&&(req.productCode===CO?old.status!=='DRAFT':!!old.loading_id);
  if(matched&&(!previous||switching))throw B.error(409,'已经匹配或办理的装车计划不可变更许可证');
  if(old&&(!previous||switching)){
-  const history=req.productCode===CO?'SELECT 1 FROM co_loading_orders WHERE plan_id=$1 LIMIT 1':'SELECT 1 FROM loading_plan_match_history WHERE document_id=$1 LIMIT 1';
+  const history=req.productCode===CO?`SELECT 1 FROM co_loading_orders l WHERE l.plan_id=$1
+   AND NOT (l.status='CANCELLED' AND EXISTS(SELECT 1 FROM co_loading_reviews r
+    WHERE r.id=l.last_review_id AND r.order_id=l.id AND r.kind='CANCEL_MATCH' AND r.status='APPROVED')) LIMIT 1`:`
+   SELECT 1 FROM loading_plan_match_history h JOIN loading_orders l ON l.id=h.loading_id
+   WHERE h.document_id=$1 AND NOT (l.status='CANCELLED' AND l.workflow_state='REJECTED' AND EXISTS(
+    SELECT 1 FROM outbound_corrections q WHERE q.loading_id=l.id AND q.kind='CANCEL_LOAD'
+     AND q.status='APPLIED' AND q.verified_by IS NOT NULL AND q.verified_at IS NOT NULL AND q.applied_at IS NOT NULL))
+   LIMIT 1`;
   if((await c.query(history,[old.id])).rowCount)throw B.error(409,'已有装车历史的计划不可变更许可证');
  }
  if(previous&&previous.state!=='RESERVED')throw B.error(409,'已核销许可证关联不可修改');

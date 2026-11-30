@@ -216,26 +216,11 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert(!(await api('/export-permits?status=EXPIRING')).items.some(item=>item.id===sameDay.id));
 
  const {transporter,destination,...autoPlan}=planBody;
- const fallback=(await api('/export-permits/invoice-number?sales_plan_id='+plan.id)).invoice_preview;
- const unlinked={...autoPlan,license_id:undefined,auto_invoice:true};
- const numbered=await api('/loading-plans/unified','admin',unlinked);
- assert.equal(numbered.invoice_no,fallback);
- assert.equal(numbered.packing_list_no,fallback+'-PL');
- await api('/loading-plan-documents/'+numbered.id+'/cancel','admin',{version:numbered.version,reason:'Synthetic automatic invoice check'});
- const replacement='SYNTH-MANUAL-INV-'+seq;
- const manual=await api('/loading-plans/unified','admin',{...unlinked,invoice_no:replacement});
- assert.equal(manual.invoice_no,replacement);
+ const rejectedPlan=await api('/loading-plans/unified','admin',{...autoPlan,license_id:undefined,auto_invoice:true},409);
+ assert.match(rejectedPlan.error,/出口许可证/);
+ await api('/loading-plans/unified','admin',{...planBody,transporter:'  '},400);
+ await api('/loading-plans/unified','admin',{...planBody,destination:'  '},400);
  const invoiceTaken=async invoice_no=>(await api('/export-permits/invoice-number?'+new URLSearchParams({sales_plan_id:plan.id,invoice_no}))).duplicate;
- assert.equal(await invoiceTaken(replacement.toLowerCase()),true);
- await api('/loading-plan-documents/'+manual.id+'/cancel','admin',{version:manual.version,reason:'Synthetic manual invoice check'});
- assert.equal(await invoiceTaken(replacement),false);
- const reentered=await api('/loading-plans/unified','admin',{...unlinked,invoice_no:replacement});
- assert.notEqual(reentered.id,manual.id);
- assert.equal(reentered.invoice_no,replacement);
- const oldManual=await api('/loading-plan-documents/'+manual.id);
- assert.equal(oldManual.document.invoice_no,replacement);
- assert.equal(oldManual.document.status,'CANCELLED');
- await api('/loading-plan-documents/'+reentered.id+'/cancel','admin',{version:reentered.version,reason:'Synthetic reuse check complete'});
  const unlicensedContract=await api('/contracts','admin',{project_id:f.project,customer_id:customer.id,
   contract_no:'RC3-NO-LICENSE-'+seq,effective_date:today,end_date:'2099-12-31',active:true});
  const otherContract=await api('/plans','sales_operator',{project_id:f.project,customer_id:customer.id,contract_id:unlicensedContract.id,
@@ -243,6 +228,71 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const mismatched=await api('/export-permits/options?sales_plan_id='+otherContract.id);
  assert.equal(mismatched.unavailable_reason,'CONTRACT_MISMATCH');
  assert.deepEqual(mismatched.items,[]);
+ const repairLicense=await api('/export-permits','sales_operator',{contract_id:contract.id,applied_on:today,
+  proforma_no:'SYNTH-REPAIR-'+seq,quantity:'25',unit_basis:'PHYSICAL_MT',unit:'MT',currency:'USD'});
+ const repairPath='/export-permits/'+repairLicense.id+'/actions';
+ const issueRepair=await api(repairPath,'sales_operator',{version:repairLicense.version,action:'ISSUE',
+  reason:'Synthetic unlicensed plan repair',payload:{license_no:'SYNTH-REPAIR-'+seq,valid_from:today,valid_until:'2099-12-31'}});
+ await api(repairPath+'/'+issueRepair.id,'sales_manager',{decision:'APPROVED',note:'Synthetic license review'});
+ const adminId=f.accounts.find(account=>account.role==='admin').id,oldInvoice='SYNTH-NO-LICENSE-'+seq;
+ await c.query('BEGIN');
+ let missingLicense;
+ try{
+  const {rows:[oldGroup]}=await c.query(`INSERT INTO loading_plan_groups(sales_plan_id,name,created_by,invoice_no)
+   VALUES($1,'Existing unlicensed plan',$2,$3) RETURNING id`,[plan.id,adminId,oldInvoice]);
+  const {rows:[oldDoc]}=await c.query(`INSERT INTO loading_plan_documents(group_id,created_by,invoice_no,
+   packing_list_no,vehicle_no,planned_load_date,arrival_id,direct_entry) VALUES($1,$2,$3,$3||'-PL',$4,$5,$6,true) RETURNING *`,
+   [oldGroup.id,adminId,oldInvoice,plate,today,arrivals[0].id]);
+  missingLicense=oldDoc;
+  await c.query('INSERT INTO loading_plan_lots(document_id,allocation_id) VALUES($1,$2)',[missingLicense.id,lot.id]);
+  await c.query('INSERT INTO loading_plan_lot_locks(allocation_id,document_id,actor_id) VALUES($1,$2,$3)',[lot.id,missingLicense.id,adminId]);
+  await c.query('COMMIT');
+ }catch(error){await c.query('ROLLBACK');throw error;}
+ const changedLicense=async version=>app.inject({method:'PATCH',url:'/api/v1/loading-plans/unified/documents/'+missingLicense.id,
+  headers:{...sessions.admin,'x-product-code':'CU_CATHODE','idempotency-key':crypto.randomUUID()},
+  payload:{...planBody,license_id:repairLicense.id,version}});
+ const beginLoading=d=>api('/v31/loads','admin',{document_id:d.id,document_version:d.version,bundle_ids:[bundle.id,other.id]});
+ const verifyCancel=async(loading,details)=>{
+  const q=await api('/v27/corrections','admin',{loading_id:loading.id,version:loading.version,kind:'CANCEL_LOAD',
+   reason:'Synthetic missing export license',details:{physical_return_verified:true,physical_evidence:'Verified entire physical stock',...details}});
+  let current=q;
+  for(const action of ['authorize','verify-return','apply'])current=await api('/v27/corrections/'+q.id+'/'+action,'admin',
+   {version:current.version,reason:'Synthetic return independently checked'});
+  return api('/v27/corrections/'+current.id);
+ };
+ const originalBatch=await api('/v261/lots/'+lot.id);
+ const firstUnlicensedLoad=await beginLoading(missingLicense);
+ assert.equal((await changedLicense(missingLicense.version)).statusCode,409);
+ const kept=await verifyCancel(firstUnlicensedLoad,{return_target:'PREPARED'});
+ assert.equal(kept.preparation_recovery.state,'PRESERVED');
+ assert.equal((await api('/v261/lots/'+lot.id)).workflow_state,'PREPARED');
+ assert.deepEqual((await c.query('SELECT id FROM reservations WHERE allocation_id=$1 AND released_at IS NULL ORDER BY id',[lot.id])).rows.length,2);
+ const planAfterUnload=await api('/loading-plans/unified/documents/'+missingLicense.id);
+ assert(planAfterUnload._approval.related.some(r=>r.id===kept.id&&r.history.items.some(event=>event.action==='VERIFY_RETURN')));
+ const permitRepair=await changedLicense(planAfterUnload.version);
+ assert.equal(permitRepair.statusCode,200,permitRepair.body);
+ assert.equal(permitRepair.json().export_license.license_id,repairLicense.id);
+ assert.equal(permitRepair.json().id,missingLicense.id);
+ const secondUnlicensedLoad=await beginLoading(permitRepair.json());
+ const {rows:[p5Return]}=await c.query("SELECT id FROM locations WHERE project_id=$1 AND map_usage='TEMPORARY' AND active ORDER BY code LIMIT 1",[f.project]);
+ const oldUnload=await verifyCancel(secondUnlicensedLoad,{return_location_id:p5Return.id});
+ assert.equal((await api('/v261/lots/'+lot.id)).workflow_state,'CANCELLED');
+ assert.equal(oldUnload.preparation_recovery.state,'READY',JSON.stringify(oldUnload.preparation_recovery));
+ const recoverOld='/v27/corrections/'+oldUnload.id+'/restore-preparation';
+ await api(recoverOld,'admin',{version:oldUnload.version,reason:'Synthetic return without confirmation'},400);
+ const oldRecovery=await api(recoverOld,'admin',{version:oldUnload.version,reason:'Synthetic verification of original slot and seals',confirm_prepared_return:true});
+ assert.equal(oldRecovery.state,'RESTORED',JSON.stringify(oldRecovery));
+ const recoveredLot=await api('/v261/lots/'+lot.id);
+ assert.equal(recoveredLot.workflow_state,'PREPARED');
+ assert.equal(recoveredLot.reviewed_at,originalBatch.reviewed_at);
+ assert(recoveredLot.items.every(row=>row.location_id===lot.planned_location_id&&row.active_assignment));
+ const restoredHistory=recoveredLot._approval.related.find(row=>row.id===oldUnload.id);
+ assert(restoredHistory.history.items.some(event=>event.action==='RESTORE_PREPARED'));
+ assert.deepEqual((await c.query(`SELECT event_type,count(*)::int n FROM inventory_events WHERE after_data->>'correction_id'=$1
+  GROUP BY event_type ORDER BY event_type`,[oldUnload.id])).rows,[{event_type:'LOCK',n:2},{event_type:'MOVE',n:2},{event_type:'UNLOAD',n:2}]);
+ const readyAgain=await api('/loading-plans/unified/documents/'+missingLicense.id);
+ await api('/loading-plan-documents/'+readyAgain.id+'/cancel','admin',{version:readyAgain.version,reason:'Synthetic completed correction fixture'});
+ steps.push('unlicensed legacy plans accept a permit after a verified unload; both prepared return and safe recovery of an older unload retain approval history');
  const firstDocument=await api('/loading-plans/unified','admin',autoPlan);
  const byPlate=plate.toLowerCase().replaceAll('-',' ');
  const arrivalsByPlate=await api('/loading-plans/arrivals?'+new URLSearchParams({truck_no:byPlate,shipment_month}));
@@ -807,7 +857,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   const returnVehicle=(await api(dispatchPath)).vehicles.find(row=>row.truck_no===returnPlate);
   const nextArrival=await api('/loading-plans/arrivals/'+returnVehicle.id,'admin',{...arrivalBody,trailer_one:returnPlate+'-TR',
    driver_name:'Synthetic return shipment driver '+seq,passport_no:'Fresh return shipment passport '+seq});
-  const nextDocument=await api('/loading-plans/unified','admin',{...planBody,license_id:sameDay.id,arrival_id:nextArrival.id});
+  const nextDocument=await api('/loading-plans/unified','admin',{...planBody,license_id:sameDay.id,arrival_id:nextArrival.id,return_from:document.id});
   assert.notEqual(nextDocument.id,document.id);
   const nextLoad=await api('/v31/loads','admin',{document_id:nextDocument.id,document_version:nextDocument.version,bundle_ids:[bundle.id]});
   assert.notEqual(nextLoad.id,load.id);
@@ -818,6 +868,24 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   assert.deepEqual(await snapshotRemainder(),previousRemainder);
   assert.equal((await api(loadPath)).items.find(row=>row.id===bundle.id).seal_no,originalItem.seal_no_snapshot);
   steps.push('copper formal return preserves original outbound evidence, reopens only returned preparation stock and allows independent reapproval');
+  let postedAgain=nextLoad;
+  for(const [action,role,fields]of [['approve','site_supervisor',{}],['depart','logistics_field_operator',{actual_departure:true,outbound_date:today}],
+   ['logistics-approve','logistics_manager',{}],['manager-approve','production_manager',{}]])
+   postedAgain=await api('/v26/loads/'+nextLoad.id+'/'+action,role,{version:postedAgain.version,...fields});
+  const keepRequest=await api(correctionBase,'admin',{...returnRequest,loading_id:nextLoad.id,version:postedAgain.version,
+   details:{return_target:'PREPARED',physical_return_verified:true,physical_evidence:'Synthetic physical return to the original preparation slot'}});
+  const keepApplied=await stage(await stage(await stage(keepRequest,'authorize'),'verify-return'),'apply');
+  const savedPrepared=await api(lotPath);
+  assert.equal(savedPrepared.workflow_state,'PREPARED');
+  assert.equal(savedPrepared.items.find(row=>row.id===bundle.id).location_id,lot.planned_location_id);
+  assert.equal((await api(correctionBase+'/'+keepApplied.id)).preparation_recovery.state,'RESTORED');
+  const {rows:[delta]}=await c.query("SELECT count(*)::int n,sum(physical_delta)::text mt FROM inventory_events WHERE event_type='REVERSAL' AND after_data->>'correction_id'=$1",[keepApplied.id]);
+  assert.equal(delta.n,1);
+  assert.equal(Number(delta.mt),2.0375);
+  const preparedDocument=await api('/loading-plans/unified','admin',{...planBody,license_id:sameDay.id,
+   arrival_id:nextArrival.id,return_from:nextDocument.id});
+  const preparedLoad=await api('/v31/loads','admin',{document_id:preparedDocument.id,document_version:preparedDocument.version,bundle_ids:[bundle.id]});
+  steps.push('a posted shipment can return directly to the original prepared slot with exactly one reversal and be planned again');
 
   // Commit the old return implementation first so the evidence cases use separate inventory revisions.
   const legacyDocument=concurrent[0].json(),legacyAllocation=ready[0];
@@ -1041,6 +1109,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  // The browser creates a new lot and must have its own vacant formal slot.
  const {rows:[uiLocation]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
   VALUES($1,$2,'P1-04','P1-04','FORMAL') RETURNING id`,[f.project,f.warehouse]);
- E.save('rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no});
+ E.save('rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no,
+  correctionCase:{id:keepApplied.id,reversed:nextLoad.id,active:preparedLoad.id,lot:lot.id,earlierPlan:nextDocument.id,sale:plan.id}});
  }finally{await app?.close();await c.end();}
 });

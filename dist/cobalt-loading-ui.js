@@ -24,10 +24,10 @@ window.CobaltLoadingUI={
     <div class="dispatch-transport-notice" data-dispatch-verification role="status" hidden></div>
     <label>${this.t('完整备货批次','Whole Preparation Batch')}<select name="preparation_id" required></select></label>
     ${CobaltSalesUI.field('planned_load_date','计划装车日期','Planned Load Date',p.planned_load_date,'date')}
-    ${CobaltSalesUI.field('transporter','运输商','Transporter',p.transporter,'text',false)}
+    ${CobaltSalesUI.field('transporter','运输商','Transporter',p.transporter,'text',!id)}
     ${CobaltSalesUI.field('destination','目的地','Destination',p.destination)}
     ${CobaltSalesUI.field('invoice_no','发票号（选填，用于生成装箱单号）','Invoice No. (Optional, Generates Packing List)',p.invoice_no,'text',false)}
-    ${CobaltSalesUI.field('export_license_no','出口许可证号（可后补）','Export Licence (May Be Added Later)',p.export_license_no,'text',false)}
+    ${CobaltSalesUI.field('export_license_no','出口许可证号','Export License No.',p.export_license_no,'text',false)}
     ${CobaltSalesUI.field('remark','备注','Remarks',p.remark,'text',false)}
    </div><section id="co-loading-preview"></section><p id="co-loading-error" class="error" role="alert"></p>
     <button id="co-loading-save" class="button primary" disabled>${this.t('保存计划','Save Plan')}</button></form>`);

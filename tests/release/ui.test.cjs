@@ -1,6 +1,45 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright'),E=require('./environment.cjs');
 const release=require('../../server/release.cjs');
+test('loading correction controls and approval history stay on the current document',async()=>{
+ const f=E.fixture(),fixture=require('node:fs').readFileSync(path.join(E.runtime,'rc2-copper-results.json'),'utf8');
+ const {database,correctionCase}=JSON.parse(fixture);
+ assert.equal(database,f.database);
+ assert(correctionCase,'Run the copper return acceptance before the browser suite');
+ const origin='http://127.0.0.1:4409',admin=f.accounts.find(account=>account.role==='admin');
+ const app=await require('../../server/app.cjs').build({config:{...f.appCfg,port:4409,origin}});
+ let browser;
+ try{
+  await app.listen({host:'127.0.0.1',port:4409});
+  browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
+  const page=await browser.newPage({viewport:{width:390,height:850}});
+  await page.addLocatorHandler(page.locator('#task-notice[open]'),()=>page.evaluate(()=>document.querySelector('#task-notice [data-task-dismiss]')?.click()));
+  await page.goto(origin+'/outbounds/loads/'+correctionCase.reversed+'?correction='+correctionCase.id);
+  await page.locator('#login-username').fill(admin.username);
+  await page.locator('#login-password').fill(admin.password);
+  await page.locator('#login-form button[type=submit]').click();
+  const openCase=page.locator('[data-correction-body="'+correctionCase.id+'"]');
+  await openCase.locator('a[href="/preparation/'+correctionCase.lot+'"]').waitFor();
+  await page.locator('[data-related-id="'+correctionCase.id+'"] [data-history-id]').first().waitFor();
+  await page.evaluate(id=>Router.go('/outbounds/loads/'+id),correctionCase.active);
+  const launch=page.locator('.loading465-actions .loading465-action-row #ux11-correction-new');
+  await launch.click();
+  const dialog=page.locator('#dialog[open]'),form=dialog.locator('#ux11-correction-create');
+  await form.locator('[name=kind]').selectOption('CANCEL_LOAD');
+  await form.locator('[name=return_target]').selectOption('PREPARED');
+  await form.locator('[data-prepared-location]:visible').waitFor();
+  assert.equal(await dialog.locator('.r10-history').count(),0);
+  assert.equal(await page.locator('[data-related-id="'+correctionCase.id+'"]').count(),0);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.evaluate(()=>document.querySelector('#dialog').close());
+  await page.evaluate(id=>Router.go('/loading-plans/orders/'+id),correctionCase.earlierPlan);
+  await page.locator('a[href^="/loading-plans/new?return_from="]').click();
+  const license=page.locator('#single-plan-form select[name=license_id]');
+  await license.waitFor();
+  assert.equal(await license.getAttribute('required'),'');
+  assert.equal(await license.inputValue(),'');
+ }finally{await browser?.close();await app.close();}
+});
 test('online commercial numbers keep the complete invoice or packing list identifier',()=>{
  const {documentNo}=require('../../dist/plan-display.js');
  const invoice='RMM-2609-CU-SYNTH-01',packing=invoice+'-PL';
@@ -505,9 +544,10 @@ test('real browser: current cobalt stock, independent permissions and both langu
    dispatch_version:vehicle.version,trailer_one:trailer,arrived_at:new Date().toISOString(),container_no:'',exception_remark:'',...transport}});
   const source={sales_plan_id:plan,preparation_id:preparation,arrival_id:arrival.id};
   const {versions}=await API.request('/cobalt/loading/preview?'+new URLSearchParams(source));
+  const {items:licenses}=await API.request('/cobalt/export-permits/options?sales_plan_id='+plan);
   return API.request('/cobalt/loading/plans',{method:'POST',body:{
    ...source,...versions,planned_load_date:BusinessTime.today(),invoice_no:plate,
-   destination:'Synthetic UI destination',export_license_no:'SYNTHETIC'}});
+   destination:'Synthetic UI destination',license_id:licenses[0]?.id}});
  },{plan,preparation:f.preparation});
  await go(page,'/sales-plans/'+plan+'/dispatch');
  await page.locator('#co-dispatch-table').waitFor();

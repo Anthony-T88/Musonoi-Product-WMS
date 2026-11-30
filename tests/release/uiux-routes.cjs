@@ -27,6 +27,7 @@ async function examples(client,fixture){
   cuBundle:'SELECT bundle_no value FROM bundles ORDER BY created_at DESC LIMIT 1',
   cuCount:'SELECT id value FROM stocktakes ORDER BY created_at DESC LIMIT 1',
   cuCorrection:'SELECT id value FROM outbound_corrections ORDER BY requested_at DESC LIMIT 1',
+  cuPreparedReturn:"SELECT id value FROM outbound_corrections WHERE kind='RETURN_OUTBOUND' AND status='APPLIED' AND proposed_data->>'return_target'='PREPARED' ORDER BY applied_at DESC LIMIT 1",
   cuAdjustment:'SELECT id value FROM stock_adjustments ORDER BY created_at DESC LIMIT 1',
   cuMasterBatch:'SELECT id value FROM batches LIMIT 1',
   cuMasterYard:'SELECT id value FROM yards LIMIT 1',
@@ -158,7 +159,7 @@ function pages(ids){
   entry.url='/loading-plans?'+new URLSearchParams({vehicle_id:ids[example]||missingId});
  }
  add('loading-search','/loading-plans/query',BOTH,{screenshot:true,state:'single-row plate filter with full invoice and packing list numbers'});
- add('loading-new','/loading-plans/new',BOTH,{state:'completed preparation batch choices, scoped licenses and an editable invoice recommendation'});
+ add('loading-new','/loading-plans/new',BOTH,{state:'completed preparation, verified vehicle and required scoped export license'});
  add('cu-plan-group','/loading-plans/:id',[CU],{example:'cuPlanGroup'});
  add('cu-plan-group-edit','/loading-plans/:id/edit',[CU],{example:'cuPlanGroup'});
  add('cu-plan-group-cancel','/loading-plans/:id/cancel',[CU],{example:'cuPlanGroup'});
@@ -188,6 +189,7 @@ function pages(ids){
  add('co-outbound-detail','/outbounds/:id',[CO],{example:'coLoad',screenshot:true,state:'posted stock issue and date correction with administrator self-review'});
  add('cu-corrections','/outbounds/corrections',[CU]);
  add('cu-correction-detail','/outbounds/corrections/:id',[CU],{example:'cuCorrection'});
+ add('cu-prepared-return','/outbounds/corrections/:id',[CU],{example:'cuPreparedReturn',state:'recorded approval and verified return to the original prepared slot'});
  add('cu-packing-legacy','/outbounds/packing-list/:id',[CU],{example:'cuLoad'});
  add('cu-packing-detail-legacy','/outbounds/:id/packing-list',[CU],{example:'cuLoad'});
  add('co-packing-detail-legacy','/outbounds/:id/packing-list',[CO],{example:'coLoad'});

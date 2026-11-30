@@ -40,6 +40,14 @@ const key=s=>String(s||'').replace(/[- .]+/g,'_').toUpperCase();
 Object.assign(titles,{SAVE:['保存备货作业','Preparation Work Saved'],UPDATE_BATCH:['保存备货资料','Preparation Information Saved'],BATCH_SAVE:['保存备货资料','Preparation Information Saved'],SAVE_BATCH:['保存备货资料','Preparation Information Saved'],AMENDMENT_REQUEST:['申请备货更正','Preparation Correction Requested'],AMENDMENT_APPROVE:['备货更正审批通过','Preparation Correction Approved'],AMENDMENT_REJECT:['备货更正审批退回','Preparation Correction Returned'],REOPEN:['授权重新作业','Return to Work Authorized'],CANCEL_REQUEST:['申请取消','Cancellation Requested'],CANCEL_APPROVE:['取消审批通过','Cancellation Approved'],CHANGE_REQUEST:['申请变更车辆','Truck Change Requested'],CHANGE_APPROVE:['车辆变更审批通过','Truck Change Approved'],RESOLVE:['异常复核完成','Exception Review Completed']});
 Object.assign(titles,{COMPLETION_SUBMIT:['提交完工审核','Completion Review Submitted'],COMPLETION_RETURN:['完工审核退回','Completion Review Returned'],DOCUMENTS:['维护装车单证','Loading Documents Updated'],DEPARTURE_CORRECT:['更正离场申报','Departure Declaration Corrected'],EXCEPTION:['登记装车异常','Loading Exception Recorded'],LOAD_APPROVE:['装车审核通过','Loading Review Approved'],LOAD_REJECT:['装车审核退回','Loading Review Returned']});
 Object.assign(titles,{MATCH_CANCEL_REQUEST:['申请取消装车匹配','Loading Match Cancellation Requested'],MATCH_CANCEL_APPROVED:['取消匹配审核通过','Match Cancellation Approved'],MATCH_CANCEL_REJECTED:['取消匹配审核退回','Match Cancellation Returned'],TRUCK_CHANGE_REQUEST:['申请变更装车车辆','Loading Truck Change Requested'],TRUCK_CHANGE_APPROVED:['车辆变更审核通过','Truck Change Approved'],TRUCK_CHANGE_REJECTED:['车辆变更审核退回','Truck Change Returned'],GATE_PRINT_DIALOG_REQUESTED:['请求打印出门证','Gate Permit Print Requested']});
+Object.assign(titles,{
+ RETURN_PREPARED:['退回已备货待装车','Returned to Prepared Stock'],
+ RESTORE_PREPARATION:['恢复原备货单','Original Preparation Restored'],
+ RESTORE_PREPARED:['核验并恢复备货待装车','Verified and Restored to Prepared Stock'],
+ REQUEST_PREPARATION_RECHECK:['申请重新核验','Reverification Requested'],
+ APPROVE_PREPARATION_RECHECK:['重新核验审批通过','Reverification Approved'],
+ REJECT_PREPARATION_RECHECK:['重新核验退回','Reverification Returned']
+});
 function action(row,kind){
  let k=key(row.action||row.after_data?.last_action||row.after_data?.action||row.to_status||row.after_data?.status);
  const a=row.after_data||{},b=row.before_data||{};
@@ -130,7 +138,7 @@ function workflow(kind,data,product,roles,{draft=false}={}){
  if(kind==='stocktake'){const adjusts=state==='ADJUSTMENTS'||(data.resolutions||[]).some(r=>r.adjustment_id)||(data.adjustments||[]).length;nodes=[n('创建盘点','Create Inventory Count','stocktake:write'),n('实盘作业','Physical Count','stocktake:write'),n('差异复核','Discrepancy Review','stocktake:review'),n('盘点审批','Inventory Count Approval','stocktake:final'),...(adjusts?[n('调整生效','Apply Adjustments','adjust:approve')]:[]),n('完成归档','Archive Inventory Count','stocktake:review')];rank=state==='COMPLETED'?nodes.length-1:({DRAFT:0,IN_PROGRESS:1,REVIEW:2,APPROVAL:3,ADJUSTMENTS:4})[state]??-1;}
  if(kind==='co-stocktake'){nodes=[n('创建及实盘','Create and Count','stocktake:write'),n('提交盘点','Submit Inventory Count','stocktake:write'),n('复核','Review','stocktake:review'),n('完成归档','Archive Inventory Count','stocktake:review')];rank=({OPEN:0,SUBMITTED:2,REJECTED:0,APPROVED:3})[state]??-1;}
  if(kind==='adjustment'){nodes=[n('调整申请','Request Adjustment','adjust:write'),n('调整审批','Adjustment Review','adjust:approve'),n('调整生效','Adjustment Applied','adjust:approve')];rank=({DRAFT:0,PENDING:1,SUBMITTED:1,APPROVED:2,APPLIED:2,REJECTED:1})[state]??-1;}
- if(kind==='correction'){nodes=[n('更正申请','Request Correction','load:write'),n('更正审批','Correction Review','outbound:approve'),...(d.kind==='RETURN_OUTBOUND'?[n('退回核验','Verify Return','load:review')]:[]),n('更正生效','Correction Applied','outbound:approve')];rank=({REQUESTED:1,AUTHORIZED:nodes.length-2,RETURN_VERIFIED:nodes.length-1,APPLIED:nodes.length,REJECTED:1})[state]??-1;}
+ if(kind==='correction'){nodes=[n('更正申请','Request Correction','load:write'),n('更正审批','Correction Review','outbound:approve'),...(d.kind!=='VEHICLE'?[n('退回核验','Verify Return','load:review')]:[]),n('更正生效','Correction Applied','outbound:approve')];rank=({REQUESTED:1,AUTHORIZED:nodes.length-2,RETURN_VERIFIED:nodes.length-1,APPLIED:nodes.length,REJECTED:1})[state]??-1;}
  if(kind==='gate'){const permit=data.permit||d,revision=permit.current_revision;state=permit.state;nodes=[n('最终出库审批','Final Stock Issue Approval','outbound:production-approve'),n('生成出门证','Issue Gate Permit','gate:issue'),n('请求打印出门证','Request Gate Permit Printing','gate:print'),n('确认实际出厂','Confirm Physical Exit','gate:exit')];rank=data.exit||state==='EXITED'?4:(data.history||[]).some(e=>e.action==='gate_print_dialog_requested'&&Number(e.after_data?.revision)===revision)?3:2;}
  if(draft&&rank<0)rank=0;
  const rejected=/REJECT|RECTIFY|CORRECTION/.test(state),cancelled=/CANCELLED|WITHDRAWN/.test(state);
@@ -153,6 +161,28 @@ async function recordedFacts(c,kind,id,data){
  const people=(await c.query('SELECT id,display_name FROM users WHERE id=ANY($1::uuid[])',[ids])).rows;
  const items=entries.map(([actor,at,title])=>{const r=normalize({source:'document_fields',id:id+'/'+actor,actor_id:d[actor],actor_name:people.find(p=>p.id===d[actor])?.display_name,occurred_at:d[at],action:'RECORDED_FACT'},kind);return {...r,title};}).sort((a,b)=>new Date(b.at)-new Date(a.at));
  return {items,page:1,page_size:20,total:items.length};
+}
+async function relatedCorrections(c,req,target){
+ if(!req.user.permissions.includes('load:read'))return [];
+ const filter={
+  load:'q.loading_id=$1',
+  lot:`q.kind<>'VEHICLE' AND EXISTS(SELECT 1 FROM loading_items i JOIN reservations r ON r.id=i.reservation_id
+   WHERE i.loading_id=q.loading_id AND r.allocation_id=$1 AND NOT i.plan_removed
+    AND q.bundle_snapshot @> jsonb_build_array(jsonb_build_object('bundle_id',i.bundle_id,'reservation_id',i.reservation_id)))`,
+  plan:`EXISTS(SELECT 1 FROM loading_plan_matches m WHERE m.document_id=$1 AND m.loading_id=q.loading_id)
+   OR EXISTS(SELECT 1 FROM loading_plan_match_history h WHERE h.document_id=$1 AND h.loading_id=q.loading_id)`
+ }[target.kind];
+ if(!filter)return [];
+ const candidates=(await c.query(`SELECT q.id,q.loading_id,l.code loading_code,q.code,q.kind,q.status
+  FROM outbound_corrections q JOIN loading_orders l ON l.id=q.loading_id WHERE ${filter}
+  ORDER BY q.requested_at DESC,q.id`,[target.id])).rows,rows=[];
+ for(const row of candidates){
+  if(target.kind!=='load')try{
+   await require('./workflow-common.cjs').document(c,req,'loading_orders',row.loading_id,'loading_items','loading_id');
+  }catch(error){if(error.statusCode===403||error.statusCode===404)continue;throw error;}
+  rows.push(row);
+ }
+ return rows;
 }
 async function enrich(c,req,data,path=req.url.split('?')[0],target=identify(path)){
  if(path==='/api/v1/me'||path==='/api/v1/product-context'){
@@ -182,9 +212,14 @@ async function enrich(c,req,data,path=req.url.split('?')[0],target=identify(path
  if(target.kind==='co-preparation'&&data.work?.amendment_status&&data.work.amendment_status!=='NONE')additional.push(workflow('co-amend',data.work,product,roles));
  if(target.kind==='co-plan')additional.push(...(data.reviews||[]).slice(0,1).map(r=>workflow('co-match-review',r,product,roles)));
  if(target.kind==='co-load')additional.push(...(data.exceptions||[]).slice(0,1).map(r=>workflow('co-exception',r,product,roles)));
- if(target.kind==='lot'&&main.state==='CANCELLED')additional.push(workflow('lot-cancel',data,product,roles));
+ if(target.kind==='lot'&&main.state==='CANCELLED'&&(await c.query(`SELECT 1 FROM workflow_reviews
+  WHERE allocation_id=$1 AND action='CANCEL' LIMIT 1`,[target.id])).rowCount)additional.push(workflow('lot-cancel',data,product,roles));
  const related=[];
- if(target.kind==='load')for(const correction of (await c.query('SELECT id,code,kind,status FROM outbound_corrections WHERE loading_id=$1 ORDER BY requested_at DESC',[target.id])).rows){related.push({kind:'correction',id:correction.id,code:correction.code,url:'/v27/corrections/'+correction.id,workflows:[workflow('correction',correction,product,roles)],history:await history(c,'correction',correction.id,product)});}
+ for(const correction of await relatedCorrections(c,req,target)){
+  related.push({kind:'correction',id:correction.id,code:correction.code,url:'/v27/corrections/'+correction.id,
+   href:'/outbounds/loads/'+correction.loading_id+'?correction='+correction.id,loading_code:correction.loading_code,
+   workflows:[workflow('correction',correction,product,roles)],history:await history(c,'correction',correction.id,product)});
+ }
  data._approval={kind:target.kind,id:target.id,product,workflows:[main,...additional],history:timeline,related};
  return data;
 }

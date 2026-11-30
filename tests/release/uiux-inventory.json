@@ -843,7 +843,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "completed preparation batch choices, scoped licenses and an editable invoice recommendation",
+      "state": "completed preparation, verified vehicle and required scoped export license",
       "template": "/loading-plans/new"
     },
     {
@@ -1087,6 +1087,14 @@
         "CU_CATHODE"
       ],
       "state": "standard",
+      "template": "/outbounds/corrections/:id"
+    },
+    {
+      "key": "cu-prepared-return",
+      "products": [
+        "CU_CATHODE"
+      ],
+      "state": "recorded approval and verified return to the original prepared slot",
       "template": "/outbounds/corrections/:id"
     },
     {
@@ -1421,13 +1429,19 @@
     },
     {
       "key": "report-center-historical-shipping",
-      "products": ["CU_CATHODE", "CO_HYDROXIDE"],
+      "products": [
+        "CU_CATHODE",
+        "CO_HYDROXIDE"
+      ],
       "state": "historical documents in shipping detail",
       "template": "/reports"
     },
     {
       "key": "report-center-historical-movement",
-      "products": ["CU_CATHODE", "CO_HYDROXIDE"],
+      "products": [
+        "CU_CATHODE",
+        "CO_HYDROXIDE"
+      ],
       "state": "historical document numbers in movement detail",
       "template": "/reports"
     },

@@ -894,6 +894,7 @@ test('copper and cobalt preparation batches and historical navigation on indepen
    const {ctx,page}=await open('admin',co,390);
    try{
     await page.goto(origin+'/workbench/historical-movements');
+    await page.waitForFunction(()=>!document.querySelector('.workspace').inert&&!document.body.classList.contains('boot-pending'));
     const filter=page.locator('#historical-filter'),state=filter.locator('[name=state]');
     await filter.locator('[name=document_no]').fill('QA-PL-');
     await state.selectOption('VOIDED');

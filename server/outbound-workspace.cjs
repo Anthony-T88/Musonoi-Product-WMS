@@ -15,7 +15,16 @@ async function register({app,pool,permitted,csrf}){if(!await enabled(pool))retur
   app.get(prefix+'/operations/status',{preHandler:async req=>{const permission=req.query.path===prefix.replace('/api/v1','')+'/templates'?'packing-template:write':req.query.path===prefix.replace('/api/v1','')+'/weight-settings'?'system:manage':null;if(!permission)throw B.error(400,'查询路径无效');return permitted(permission)(req);}},req=>C.readTransaction(pool,async c=>{const row=(await c.query('SELECT response FROM idempotency_requests WHERE actor_id=$1 AND route=$2 AND key=$3',[req.user.id,(req.query.method||'POST')+' /api/v1'+req.query.path,req.query.key])).rows[0];return {committed:!!row,response:row?.response};}));
  app.get(prefix,{preHandler:permitted('load:read')},req=>C.readTransaction(pool,c=>co?require('./cobalt-overview.cjs').operations(c,req,false,true):require('./export-shipping.cjs').list(c,req,false,false,true)));
  }
- app.get('/api/v1/outbound-workspace/orders/:id/corrections',{preHandler:permitted('load:read')},req=>C.readTransaction(pool,async c=>{const l=await require('./loading.cjs').access(c,req,req.params.id);return {items:(await c.query('SELECT * FROM outbound_corrections WHERE loading_id=$1 ORDER BY requested_at DESC,id',[l.id])).rows};}));
+ app.get('/api/v1/outbound-workspace/orders/:id/corrections',{preHandler:permitted('load:read')},req=>C.readTransaction(pool,async c=>{
+  const l=await require('./loading.cjs').access(c,req,req.params.id);
+  const {rows:items}=await c.query('SELECT * FROM outbound_corrections WHERE loading_id=$1 ORDER BY requested_at DESC,id',[l.id]);
+  const {rows:prepared_locations}=await c.query(`SELECT loc.code,count(*)::int bundle_count FROM loading_items item
+   JOIN locations loc ON loc.id=item.original_location_id WHERE item.loading_id=$1 AND NOT item.plan_removed
+    AND loc.active AND loc.map_usage='FORMAL' GROUP BY loc.id,loc.code ORDER BY loc.code`,[l.id]);
+  const {rows:[lastPlan]}=await c.query(`SELECT h.document_id FROM loading_plan_match_history h WHERE h.loading_id=$1
+   AND h.action='UNMATCH' ORDER BY h.id DESC LIMIT 1`,[l.id]);
+  return {items,prepared_locations,loading_plan_id:l.loading_plan?.id||lastPlan?.document_id||null};
+ }));
  app.get('/api/v1/cobalt/outbound-workspace/orders/:id/weight',{preHandler:permitted('load:read')},req=>C.readTransaction(pool,c=>weight(c,req,req.params.id)));
  const base='/api/v1/cobalt/outbound-workspace';
  app.get(base+'/templates',{preHandler:permitted('packing-template:write')},req=>C.readTransaction(pool,async c=>{const a=await template(c);return {version:a.version,revision:a.revision||0,active_template_id:a.active_template_id,fields:await fields(a.content),history:(await c.query('SELECT t.id,t.revision,t.file_sha256,t.created_at,t.reason,u.display_name created_by_name FROM co_packing_templates t JOIN users u ON u.id=t.created_by ORDER BY revision DESC')).rows};}));

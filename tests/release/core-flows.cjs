@@ -118,7 +118,9 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   const invoiceTaken=async invoice_no=>(await api('/cobalt/export-permits/invoice-number?'+new URLSearchParams({sales_plan_id:sales.id,invoice_no}),role)).duplicate;
   const cancel=async(doc,actor=role,expected=200,version=doc.version)=>
    api('/cobalt/loading/plans/'+doc.id+'/cancel',actor,{version,reason:'Synthetic invoice reuse'},expected);
-  const manualFields={...planFields,invoice_no:'RC2-MANUAL-'+salt};
+  const missingLicense=await api('/cobalt/loading/plans',role,planFields,409);
+  assert.match(missingLicense.error,/出口许可证/);
+  const manualFields={...planFields,license_id:permit.id,invoice_no:'RC2-MANUAL-'+salt};
   const manual=await api('/cobalt/loading/plans',role,manualFields);
   assert.equal(await invoiceTaken(manual.invoice_no.toLowerCase()),true);
   await cancel(manual,'production_operator',403);
@@ -534,12 +536,11 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    dispatch_version:vehicle.version,arrived_at:new Date(Date.now()-1000).toISOString(),trailer_one:'NEW-TRAILER',trailer_two:'',
    driver_name:'Second Driver',passport_no:'Second Passport',transporter:'Second Carrier',container_no:'',exception_remark:''});
   const args=new URLSearchParams({sales_plan_id:sales.id,preparation_id:p.id,arrival_id:arrival.id}),pv=await api('/cobalt/loading/preview?'+args);
-  const suggested=(await api('/cobalt/export-permits/invoice-number?sales_plan_id='+sales.id,manager)).invoice_preview;
-  const data={...Object.fromEntries(args),planned_load_date:today,destination:'Synthetic destination',remark:'',...pv.versions};
-  const draft=await api('/cobalt/loading/plans','admin',{...data,auto_invoice:true});
-  assert.equal(draft.invoice_no,suggested);
-  assert.equal(draft.packing_list_no,suggested+'-PL');
-  const lp=await api('/cobalt/loading/plans/'+draft.id,'admin',{...data,version:draft.version,license_id:licensePath.split('/').at(-1)});
+  const license_id=licensePath.split('/').at(-1),data={...Object.fromEntries(args),planned_load_date:today,destination:'Synthetic destination',remark:'',...pv.versions};
+  const suggested=(await api('/cobalt/export-permits/options?'+new URLSearchParams({sales_plan_id:sales.id,planned_load_date:today,invoice_preview_id:license_id}),manager)).invoice_preview;
+  const lp=await api('/cobalt/loading/plans','admin',{...data,license_id,auto_invoice:true});
+  assert.equal(lp.invoice_no,suggested);
+  assert.equal(lp.packing_list_no,suggested+'-PL');
   const match=await api('/cobalt/loading/preview?'+new URLSearchParams({...Object.fromEntries(args),plan_id:lp.id}));
   await api('/cobalt/loading/plans/'+lp.id+'/match','admin',{version:lp.version,preview_hash:match.preview_hash});
   const order=(await api('/cobalt/loading/plans/'+lp.id)).order,execution='/cobalt/execution/orders/'+order.id;
