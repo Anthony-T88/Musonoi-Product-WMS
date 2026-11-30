@@ -1,5 +1,21 @@
 'use strict';
-window.API={csrfToken:'',requestKeys:new Map(),operations:new Map(),lastServerResponse:null,
+const wmsTabFormat=/^[0-9a-f]{32}$/;
+const wmsTabStorage='musonoi-session-tab';
+const wmsIncomingTab=new URLSearchParams(location.search).get('wms_tab');
+let wmsTab=wmsIncomingTab===null?'':wmsTabFormat.test(wmsIncomingTab)?wmsIncomingTab:'invalid';
+try{
+ if(wmsIncomingTab!==null)sessionStorage.setItem(wmsTabStorage,wmsTab);
+ else wmsTab=sessionStorage.getItem(wmsTabStorage)||'';
+}catch{}
+window.API={tab:wmsTab,csrfToken:'',requestKeys:new Map(),operations:new Map(),lastServerResponse:null,
+ tabHeaders(){return this.tab?{'X-WMS-Tab':this.tab}:{};},
+ link(path){
+  if(!wmsTabFormat.test(this.tab))return path;
+  const url=new URL(path,location.origin);
+  if(url.origin!==location.origin)return path;
+  url.searchParams.set('wms_tab',this.tab);
+  return url.pathname+url.search+url.hash;
+ },
  async fingerprint(path,method,body){const canonical=v=>v&&typeof v==='object'?(Array.isArray(v)?v.map(canonical):Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])]))):v??null;return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(method+path+JSON.stringify(canonical(body)))) )].map(x=>x.toString(16).padStart(2,'0')).join('');},
  saveReceipts(){try{const prior=JSON.parse(sessionStorage.getItem('musonoi-pending')||'[]').filter(r=>r.user_id!==window.CurrentUser?.id||(r.product_code||'CU_CATHODE')!==(window.ProductContext?.code||'CU_CATHODE'));sessionStorage.setItem('musonoi-pending',JSON.stringify([...prior,...[...this.operations.values()].filter(o=>o.state==='UNKNOWN'||o.state==='SUBMITTING').map(({key,path,method,user_id,at,fingerprint,product_code,dismissed})=>({key,path,method,user_id,at,fingerprint,product_code,dismissed}))]));}catch{}window.dispatchEvent(new Event('operation-state'));},
  restoreReceipts(){try{for(const r of JSON.parse(sessionStorage.getItem('musonoi-pending')||'[]'))if(r.user_id===window.CurrentUser?.id&&(r.product_code||'CU_CATHODE')===(window.ProductContext?.code||'CU_CATHODE')&&!this.operations.has(r.key))this.operations.set(r.key,{...r,state:'UNKNOWN'});}catch{}this.saveReceipts();},
@@ -8,7 +24,7 @@ window.API={csrfToken:'',requestKeys:new Map(),operations:new Map(),lastServerRe
  async request(url,options={}){const method=options.method||'GET',isBusiness=method!=='GET'&&/^\/(historical-movements|customs|preparation-plans|bundles\/[-a-f0-9]+\/corrections|sales-workflow|export-permits|gate-permits|printers|cobalt|v34|v33|v32|loading-plans|loading-plan-documents|v31|shipping|v27|v262|v261|v26|stock-map|masters|customers|contracts|receipts|plans|allocations|samples|weighings|loads|outbounds|moves|stocktakes|exceptions|exception-rules|adjustments|labels|me\/language)(\/|$)/.test(url),tracked=isBusiness&&!options.binary&&!/\/(loading-recommendations|import-preview|bulk-preview|place-preview|loading-weight-preview|legacy-loading-weight-preview|temporary-preview|transfer-preview|preview|exports?|selection)$/.test(url);let key=options.idempotencyKey;
   if(isBusiness&&!key){const signature=await this.fingerprint(url,method,options.body);if(!this.requestKeys.has(signature)){const old=[...this.operations.values()].find(o=>o.user_id===window.CurrentUser?.id&&o.fingerprint===signature);this.requestKeys.set(signature,old?.key||crypto.randomUUID());}key=this.requestKeys.get(signature);}let op,previousState;
   if(tracked){op=this.operations.get(key)||{key,path:url.split('?')[0],method,user_id:window.CurrentUser?.id||null,product_code:window.ProductContext?.code||'CU_CATHODE',at:new Date().toISOString()};previousState=op.state;op.fingerprint=await this.fingerprint(url,method,options.body);op.options={...options,method,idempotencyKey:key};op.state='SUBMITTING';this.operations.set(key,op);this.saveReceipts();}
-  const headers={...(window.ProductContext?.ready?{'X-Product-Code':ProductContext.code}:{}),...(options.body?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':this.csrfToken}:{}),...(key?{'Idempotency-Key':key}:{}),...options.headers},controller=new AbortController(),abort=()=>controller.abort();let timedOut=false;
+  const headers={...(window.ProductContext?.ready?{'X-Product-Code':ProductContext.code}:{}),...(options.body?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':this.csrfToken}:{}),...(key?{'Idempotency-Key':key}:{}),...options.headers,...this.tabHeaders()},controller=new AbortController(),abort=()=>controller.abort();let timedOut=false;
   const timeout=setTimeout(()=>{timedOut=true;controller.abort();},options.timeoutMs||15000);options.signal?.addEventListener('abort',abort,{once:true});if(options.signal?.aborted)controller.abort();
   try{const response=await fetch('/api/v1'+url,{credentials:'same-origin',...options,method,headers,signal:controller.signal,body:options.body?JSON.stringify(options.body):undefined,cache:'no-store'});
    if(!response.ok){const result=await response.json().catch(()=>({}));if(response.status===403&&result.error?.includes('安全令牌无效')&&!options.csrfRetried){this.csrfToken=(await this.request('/auth/csrf',{method:'POST',body:{}})).csrfToken;return await this.request(url,{...options,idempotencyKey:key,csrfRetried:true});}if(response.status===401&&window.AppSignedIn)window.dispatchEvent(new CustomEvent('session-expired',{detail:{code:result.code,replaced:/已在其他设备登录/.test(result.error||'')}}));const canonical=['DUPLICATE_BUNDLE_NO','DUPLICATE_SEAL_NO'].includes(result.code)?null:window.TRANSLATIONS?.errorKeys?.[result.code],conflicts=result.details?.conflicts||[];const e=Error(canonical?canonical+(conflicts.length?' '+conflicts.map(c=>[c.bundle_no,c.seal_no,...(c.used_by||[]),...(c.receipts||[]).map(r=>r.code)].filter(Boolean).join(' / ')).join('; '):''):result.error||'服务请求失败，请重试。');e.code=result.code;e.details=result.details;e.statusCode=response.status;e.errorId=result.errorId;e.requestId=response.headers.get('X-WMS-Request-Id');throw e;}

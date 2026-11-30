@@ -167,7 +167,7 @@
     {
       "key": "login",
       "products": [],
-      "state": "standard",
+      "state": "native credential form and tab-scoped sign-in",
       "template": "/"
     },
     {

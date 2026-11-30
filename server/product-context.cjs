@@ -1,4 +1,5 @@
 'use strict';
+const LoginSession=require('./login-session.cjs');
 // Legacy business relations belong exclusively to CU_CATHODE.
 // V3.8 opens only exact method/path cobalt preparation endpoints; other cobalt business stays closed.
 const products=Object.freeze([
@@ -11,7 +12,7 @@ const failure=(statusCode,message)=>Object.assign(Error(message),{statusCode});
 function install({app,auth,csrf,secure,cobaltEnabled=false,cobaltWorkEnabled=false,cobaltStockEnabled=false,cobaltSalesEnabled=false,cobaltLoadingEnabled=false,cobaltExecutionEnabled=false,cobaltPackingEnabled=false,cobaltMetalEnabled=false}){
  app.addHook('preHandler',async req=>{
   const path=req.url.split('?')[0];if(!path.startsWith('/api/v1/'))return;
-  const cookie=req.cookies.musonoi_product,header=req.headers['x-product-code'];
+  const cookie=LoginSession.cookie(req,'musonoi_product'),header=req.headers['x-product-code'];
   if(cookie&&!valid(cookie)||header&&!valid(header))throw failure(400,'产品类型无效');
   req.productCode=header||cookie||'CU_CATHODE';
   if(path!=='/api/v1/product-context'&&header&&cookie&&header!==cookie)throw failure(409,'产品已在其他页面切换，请刷新页面');
@@ -29,10 +30,11 @@ function install({app,auth,csrf,secure,cobaltEnabled=false,cobaltWorkEnabled=fal
   if(path==='/api/v1/cobalt'||path.startsWith('/api/v1/cobalt/')){await auth(req);throw failure(409,'CO_ROUTE_NOT_AVAILABLE');}
   if(req.productCode!=='CU_CATHODE'){await auth(req);throw failure(409,'氢氧化钴功能建设中');}
  });
- app.get('/api/v1/product-context',{preHandler:auth},req=>({productCode:req.cookies.musonoi_product||'CU_CATHODE',products:products.map(p=>p.code==='CO_HYDROXIDE'?{...p,businessEnabled:cobaltEnabled,implementedModules:cobaltEnabled?['preparation','preparation-receipt',...(cobaltWorkEnabled?['preparation-work','completion-review']:[]),...(cobaltStockEnabled?['stock-query','stock-locations','stock-map']:[]),...(cobaltSalesEnabled?['sales-plans','dispatch','vehicle-arrival']:[]),...(cobaltLoadingEnabled?['loading-plans','whole-batch-matching','bag-reservations']:[]),...(cobaltExecutionEnabled?['actual-loading','vehicle-departure','formal-outbound']:[]),...(cobaltPackingEnabled?['packing-list-preview','packing-list-archive','packing-list-history','statistics-reports']:[]),...(cobaltMetalEnabled?['metal-management']:[])]:[]}:p),legacyDatasetProduct:'CU_CATHODE',isolation:cobaltEnabled?'independent-cobalt-model; exact-v38-whitelist':'legacy-copper-only; cobalt-business-disabled'}));
+ app.get('/api/v1/product-context',{preHandler:auth},req=>({productCode:LoginSession.cookie(req,'musonoi_product')||'CU_CATHODE',products:products.map(p=>p.code==='CO_HYDROXIDE'?{...p,businessEnabled:cobaltEnabled,implementedModules:cobaltEnabled?['preparation','preparation-receipt',...(cobaltWorkEnabled?['preparation-work','completion-review']:[]),...(cobaltStockEnabled?['stock-query','stock-locations','stock-map']:[]),...(cobaltSalesEnabled?['sales-plans','dispatch','vehicle-arrival']:[]),...(cobaltLoadingEnabled?['loading-plans','whole-batch-matching','bag-reservations']:[]),...(cobaltExecutionEnabled?['actual-loading','vehicle-departure','formal-outbound']:[]),...(cobaltPackingEnabled?['packing-list-preview','packing-list-archive','packing-list-history','statistics-reports']:[]),...(cobaltMetalEnabled?['metal-management']:[])]:[]}:p),legacyDatasetProduct:'CU_CATHODE',isolation:cobaltEnabled?'independent-cobalt-model; exact-v38-whitelist':'legacy-copper-only; cobalt-business-disabled'}));
  app.post('/api/v1/product-context',{preHandler:[auth,csrf]},async(req,reply)=>{
   const code=req.body?.productCode;if(!valid(code)||Object.keys(req.body||{}).some(k=>k!=='productCode'))throw failure(400,'产品类型无效');
-  reply.setCookie('musonoi_product',code,{path:'/',httpOnly:true,sameSite:'strict',secure,maxAge:31536000});return {productCode:code};
+  const name=LoginSession.cookieName(req,'musonoi_product');
+  reply.setCookie(name,code,{...LoginSession.cookieOptions(secure),maxAge:name==='musonoi_product'?31536000:LoginSession.cookieMaxAge});return {productCode:code};
  });
 }
 module.exports={products,valid,globalPath,install};

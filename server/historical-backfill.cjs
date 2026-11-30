@@ -362,7 +362,7 @@ function permission(req,name){
 function authorizePage(auth,area){
  return async req=>{
   await auth(req);
-  req.productCode=req.cookies.musonoi_product==='CO_HYDROXIDE'?'CO_HYDROXIDE':'CU_CATHODE';
+  req.productCode=require('./login-session.cjs').cookie(req,'musonoi_product')==='CO_HYDROXIDE'?'CO_HYDROXIDE':'CU_CATHODE';
   permission(req,area==='inventory'?'stock':docKinds[area]);
  };
 }

@@ -11,6 +11,14 @@ const unitKey=value=>key(value).replace(/^MUS-(\d{4})-(\d{1,3})-(\d+)$/,(_,year,
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
 const problem=(code,message,details)=>Object.assign(B.error(400,message),{code,details});
 
+function detailColumns(sheet){
+ const left=normalize(sheet?.C29?.v),right=normalize(sheet?.D29?.v);
+ if(left==='BAG NO')return {product:'CO_HYDROXIDE',unit:'C'};
+ if(left==='BUNDLE NO')return {product:'CU_CATHODE',unit:'C',sheets:'D'};
+ if(right==='BUNDLE NO')return {product:'CU_CATHODE',unit:'D',sheets:'C'};
+ return null;
+}
+
 function source(input){
  const name=typeof input?.file_name==='string'?input.file_name.trim():'',encoded=input?.file_base64;
  if(!name||name.length>180||!/^[^/\\]+\.xlsx?$/i.test(name))throw problem('FILE_TYPE_INVALID','请使用文件名有效的 XLS 或 XLSX 文件');
@@ -94,8 +102,9 @@ function archivedShippingMetadata(product,file){
  let book;
  try{book=XLSX.read(file.data,{type:'buffer',cellDates:true,cellFormula:false,bookVBA:true,sheetRows:29,sheets:['PL','INV']});}
  catch{throw problem('WORKBOOK_UNREADABLE','无法读取工作簿');}
- const sheet=book.Sheets.PL,detected=({'BAG NO':'CO_HYDROXIDE','BUNDLE NO':'CU_CATHODE'})[normalize(sheet?.C29?.v)];
- if(book.vbaraw||book.SheetNames.length>16||normalize(sheet?.A1?.v)!=='PACKING LIST'||detected!==product)
+ const sheet=book.Sheets.PL,columns=detailColumns(sheet);
+ if(book.vbaraw||book.SheetNames.length>16||normalize(sheet?.A1?.v)!=='PACKING LIST'||columns?.product!==product||
+    columns?.sheets&&normalize(sheet[columns.sheets+'29']?.v)!=='SHEETS QTY')
   throw problem('WORKBOOK_STRUCTURE_INVALID','历史装箱单结构无法核实');
  return shippingMetadata(book);
 }
@@ -108,17 +117,20 @@ function parse(product,file){
  const sheet=book.Sheets.PL;
  if(!sheet)throw problem('PACKING_SHEET_MISSING','缺少 PL 装箱单工作表');
  const cell=address=>sheet[address]?.v;
- const detected=({'BAG NO':'CO_HYDROXIDE','BUNDLE NO':'CU_CATHODE'})[normalize(cell('C29'))];
+ const columns=detailColumns(sheet),detected=columns?.product;
  const originalValue=address=>String(cell(address)??'').replace(/[\x00-\x1f]/g,' ').trim().slice(0,80);
  const detail=(code,address,fields={})=>({code,cell:'PL!'+address,...fields});
  const header=(address,expected)=>detail('HEADER_MISMATCH',address,{expected,value:originalValue(address)});
  if(normalize(cell('A1'))!=='PACKING LIST')throw problem('HEADER_MISMATCH','装箱单标题不正确',[header('A1','PACKING LIST')]);
- if(!detected)throw problem('HEADER_MISMATCH','装箱单编号列表头不正确',[header('C29','BAG NO / BUNDLE NO')]);
+ if(!detected){
+  const reversed=normalize(cell('C29'))==='SHEETS QTY';
+  throw problem('HEADER_MISMATCH','装箱单编号列表头不正确',[header(reversed?'D29':'C29',reversed?'BUNDLE NO':'BAG NO / BUNDLE NO')]);
+ }
  if(product&&product!==detected)throw problem('TEMPLATE_PRODUCT_MISMATCH','装箱单产品与所选产品不一致');
  const co=detected==='CO_HYDROXIDE';
  const rowStart=29;
  const headers=[['D3','PACKING LIST NO'],['D4','LOT NO'],['E29','SEAL NO'],['F29','NET WEIGHT (KG)'],['G29','GROSS WEIGHT (KG)']];
- if(!co)headers.push(['D29','SHEETS QTY']);
+ if(!co)headers.push([columns.sheets+'29','SHEETS QTY']);
  const wrongHeaders=headers.filter(([address,expected])=>['D3','D4'].includes(address)?
   !normalize(cell(address)).startsWith(expected):normalize(cell(address))!==expected);
  if(wrongHeaders.length)throw problem('HEADER_MISMATCH','装箱单表头与模板不一致',wrongHeaders.map(([address,expected])=>header(address,expected)));
@@ -134,16 +146,17 @@ function parse(product,file){
  for(let row=rowStart+1;row<=limit;row++){
   if(/^TOTAL\b/.test(normalize(cell('A'+row)))){totalRow=row;break;}
   if(!['A','C','D','E','F','G'].some(column=>cell(column+row)!=null&&cell(column+row)!==''))continue;
-  const unit=text('C'+row),id=unitKey(unit),net=weight(cell('F'+row)),gross=weight(cell('G'+row));
-  const qty=co?null:Number(cell('D'+row));
+  const unitCell=columns.unit+row,sheetsCell=co?null:columns.sheets+row;
+  const unit=text(unitCell),id=unitKey(unit),net=weight(cell('F'+row)),gross=weight(cell('G'+row));
+  const qty=co?null:Number(cell(sheetsCell));
   const flags=[],details=[];
-  if(!unit){flags.push('UNIT_MISSING');details.push(detail('UNIT_MISSING','C'+row,{value:originalValue('C'+row)}));}
+  if(!unit){flags.push('UNIT_MISSING');details.push(detail('UNIT_MISSING',unitCell,{value:originalValue(unitCell)}));}
   if(id&&seen.has(id)){
    flags.push('DUPLICATE_UNIT');
-   details.push(detail('DUPLICATE_UNIT','C'+row,{other_cell:'PL!C'+seen.get(id)}));
+   details.push(detail('DUPLICATE_UNIT',unitCell,{other_cell:'PL!'+columns.unit+seen.get(id)}));
   }else if(id)seen.set(id,row);
   if(!co&&(!Number.isSafeInteger(qty)||qty<=0||qty>100000)){
-   flags.push('INVALID_SHEETS');details.push(detail('INVALID_SHEETS','D'+row,{value:originalValue('D'+row)}));
+   flags.push('INVALID_SHEETS');details.push(detail('INVALID_SHEETS',sheetsCell,{value:originalValue(sheetsCell)}));
   }
   if(net===null||gross===null||Number(gross)<Number(net)){
    flags.push('INVALID_WEIGHT');
@@ -155,7 +168,7 @@ function parse(product,file){
    ...(details.length?{issue_details:details}:{})});
  }
  if(!totalRow)issue('TOTAL_ROW_MISSING','A30');
- if(!rows.length)issue('DETAILS_MISSING','C30');
+ if(!rows.length)issue('DETAILS_MISSING',columns.unit+'30');
  const seals=new Map();
  for(const row of rows){
   const seal=key(row.seal_no);

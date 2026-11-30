@@ -207,7 +207,7 @@ window.DispatchTransport={
   }
   const planId=row.sales_plan_id||form.elements.sales_plan_id.value;
   const link=planId&&Business.can('dispatch:read')?
-   ' <a target="_blank" rel="noopener" href="/sales-plans/'+encodeURIComponent(planId)+'/dispatch">'+
+   ' <a target="_blank" rel="noopener" href="'+esc(API.link('/sales-plans/'+encodeURIComponent(planId)+'/dispatch'))+'">'+
    this.label('打开派车管理')+'</a>':'';
   panel.innerHTML='<strong>'+this.label('派车资料不全')+' · '+
    missing.map(([,label])=>this.label(label)).join(' / ')+'</strong><p>'+

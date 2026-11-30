@@ -6,6 +6,50 @@ const accountTransaction=require('./account-transaction.cjs');
 
 const current='s.replaced_at IS NULL';
 const csrf=sid=>createHmac('sha256',sid).update('musonoi-session-csrf').digest('base64url');
+const tabPattern=/^[0-9a-f]{32}$/;
+const tabHeader='x-wms-tab',tabParameter='wms_tab';
+const cookieMaxAge=28800;
+
+// The selector only chooses a cookie. The HttpOnly value remains the credential.
+function cookieName(req,base='musonoi_session'){
+ const header=req.headers?.[tabHeader],query=req.query?.[tabParameter];
+ if(query!==undefined&&(!['GET','HEAD'].includes(req.method)||header!==undefined&&header!==query))return null;
+ const tab=header??query;
+ if(tab===undefined)return base;
+ return typeof tab==='string'&&tabPattern.test(tab)?base+'_'+tab:null;
+}
+
+function cookie(req,base){
+ const name=cookieName(req,base);
+ return name?req.cookies?.[name]:undefined;
+}
+
+function navigation(req,path){
+ const name=cookieName(req);
+ if(!name||name==='musonoi_session')return path;
+ const url=new URL(path,'https://wms.invalid');
+ url.searchParams.set(tabParameter,name.slice('musonoi_session_'.length));
+ return url.pathname+url.search+url.hash;
+}
+
+function nativeForm(req){
+ return req.method==='POST'&&req.url.split('?')[0]==='/api/v1/auth/login'&&
+  req.headers['content-type']?.split(';')[0].trim().toLowerCase()==='application/x-www-form-urlencoded';
+}
+
+function destination(value,params){
+ const origin='https://wms.invalid';
+ let url=new URL('/',origin);
+ if(typeof value==='string'&&value.startsWith('/')&&!/[\\\x00-\x1f\x7f]/.test(value)){
+  const requested=new URL(value,origin);
+  if(requested.origin===origin&&!/^\/(?:api|assets|labels|auth)(?:\/|$)/.test(requested.pathname))url=requested;
+ }
+ for(const key of [tabParameter,'wms_sign_in','wms_login_error'])url.searchParams.delete(key);
+ for(const [key,content] of Object.entries(params))url.searchParams.set(key,content);
+ return url.pathname+url.search+url.hash;
+}
+
+function cookieOptions(secure){return {path:'/',httpOnly:true,sameSite:'strict',secure};}
 
 function audit(c,req,user,action,outcome,details={}){
  return c.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,after_data,request_id,outcome) VALUES($1,$2,$3,$4,$5,$6,$7)',
@@ -42,7 +86,7 @@ async function changePassword(pool,req,allowed){
   const {rows:[user]}=await c.query(
    'SELECT u.id,u.username,u.role_code,u.password_hash,u.deleted_at FROM users u JOIN sessions s ON s.user_id=u.id '+
    'WHERE u.id=$1 AND u.active AND u.deleted_at IS NULL AND s.token_hash=$2 AND s.csrf_hash=$3 AND s.expires_at>clock_timestamp() AND '+current+' FOR UPDATE OF u',
-   [req.user.id,digest(req.cookies.musonoi_session),req.user.csrf_hash]);
+   [req.user.id,digest(cookie(req)),req.user.csrf_hash]);
   if(!user||!await allowed(c,user))return {status:401,error:'登录已失效，请重新登录。'};
   const maxFailures=5;
   const {rows:recent}=await c.query(
@@ -65,4 +109,4 @@ async function changePassword(pool,req,allowed){
  });
 }
 
-module.exports={current,csrf,audit,open,changePassword};
+module.exports={current,csrf,audit,open,changePassword,tabParameter,cookieMaxAge,cookieName,cookie,cookieOptions,navigation,nativeForm,destination};

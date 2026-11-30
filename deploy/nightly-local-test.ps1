@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][ValidateSet('database','logs')][string]$Job,
     [Parameter(Mandatory)][string]$ProfileRoot,
-    [Parameter(Mandatory)][string]$Node
+    [Parameter(Mandatory)][string]$Node,
+    [ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Date
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,6 +17,34 @@ if ($runtime.appConfig.environment -ne 'test' -or $owner.host -ne '127.0.0.1' -o
 }
 
 $backup = Join-Path $profilePath 'nightly'
+$pgData = (Resolve-Path -LiteralPath $runtime.pgData).Path
+if ($pgData -ne (Resolve-Path -LiteralPath (Join-Path $profilePath 'pg-data')).Path -or
+    [int]$runtime.pgPort -lt 1 -or [int]$runtime.pgPort -gt 65535) {
+    throw 'Unexpected local TEST PostgreSQL directory or port.'
+}
+$pgCtl = (Resolve-Path -LiteralPath (Join-Path $runtime.postgresBin 'pg_ctl.exe')).Path
+
+# Both jobs can start together after a reboot. Serialize only startup.
+$lockPath = Join-Path $backup '.postgres-start.lock'
+$lock = $null
+$deadline = [DateTime]::UtcNow.AddSeconds(55)
+while (!$lock) {
+    try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch [IO.IOException] {
+        if (($_.Exception.HResult -band 0xffff) -notin 32,33 -or [DateTime]::UtcNow -ge $deadline) { throw }
+        Start-Sleep -Milliseconds 400
+    }
+}
+try {
+    & $pgCtl -D $pgData status *> $null
+    if ($LASTEXITCODE -eq 3) {
+        & $pgCtl -D $pgData -l (Join-Path $profilePath 'postgres.log') -o "-h 127.0.0.1 -p $($runtime.pgPort)" -w -t 45 start
+        if ($LASTEXITCODE -ne 0) { throw 'Local TEST PostgreSQL did not start.' }
+    } elseif ($LASTEXITCODE -ne 0) { throw 'Local TEST PostgreSQL status is unavailable.' }
+    $server = Get-Content -LiteralPath (Join-Path $pgData 'postmaster.pid') -TotalCount 4
+    if ($server[3] -ne [string]$runtime.pgPort) { throw 'Local TEST PostgreSQL is using an unexpected port.' }
+} finally { $lock.Dispose() }
+
 $userPart = [Uri]::EscapeDataString([string]$owner.user)
 $passPart = [Uri]::EscapeDataString([string]$owner.password)
 $dbPart = [Uri]::EscapeDataString([string]$owner.database)
@@ -29,6 +58,8 @@ $env:WMS_LOG_BACKUP_DIR = Join-Path $backup 'logs'
 $env:WMS_BACKUP_KEY_FILE = Join-Path $backup 'backup.key'
 
 $logInput = $null
+$backupArgs = @($Job)
+if ($Date) { $backupArgs += @('--date',$Date) }
 try {
     if ($Job -eq 'logs') {
         $logInput = Join-Path $backup ('.runtime-log-' + [guid]::NewGuid().ToString('N'))
@@ -43,7 +74,7 @@ try {
         } finally { $copy.Dispose() }
         $env:WMS_RUNTIME_LOG_FILE = $logInput
     }
-    & $Node (Join-Path $repo 'scripts/nightly-backup.cjs') $Job
+    & $Node (Join-Path $repo 'scripts/nightly-backup.cjs') @backupArgs
     exit $LASTEXITCODE
 } finally {
     if ($logInput -and (Test-Path -LiteralPath $logInput -PathType Leaf)) {

@@ -76,13 +76,13 @@ window.UI46Pages={
  signature(){return (window.ProductContext?.code||'')+'|'+location.pathname+location.search;},
  chrome(enabled){const top=document.querySelector('.top-actions');if(!top)return;if(!enabled){if(this.chromeState){for(const {node,marker}of this.chromeState.moves.reverse())if(marker.isConnected)marker.replaceWith(node);document.removeEventListener('click',this.chromeState.outside);this.chromeState.menu.remove();this.chromeState=null;}return;}if(this.chromeState){this.chromeState.password.textContent=this.t('修改密码','Change Password');return;}
   const menu=document.createElement('details');menu.className='p46-account-menu';const summary=document.createElement('summary'),items=document.createElement('div');items.className='p46-account-items';menu.append(summary,items);top.append(menu);const moves=[];
-  for(const [selector,target]of [['.avatar',summary],['#signed-user',summary],['#logout',items]]){const node=top.querySelector(selector);if(!node)continue;const marker=document.createComment('v46-header-position');node.before(marker);target.append(node);moves.push({node,marker});}
+  for(const [selector,target]of [['.avatar',summary],['#signed-user',summary],['#sign-in-another',items],['#logout',items]]){const node=top.querySelector(selector);if(!node)continue;const marker=document.createComment('v46-header-position');node.before(marker);target.append(node);moves.push({node,marker});}
   const password=document.createElement('button');
   password.type='button';password.id='change-password';password.className='text-button';password.dataset.noI18n='';
   password.textContent=this.t('修改密码','Change Password');
   password.onclick=()=>{menu.open=false;summary.focus();this.changePassword();};
   items.prepend(password);
-  menu.addEventListener('click',e=>{if(e.target.closest('button'))menu.open=false;});const outside=e=>{if(!menu.contains(e.target))menu.open=false;};document.addEventListener('click',outside);this.chromeState={menu,moves,outside,password};
+  menu.addEventListener('click',e=>{if(e.target.closest('button,a'))menu.open=false;});const outside=e=>{if(!menu.contains(e.target))menu.open=false;};document.addEventListener('click',outside);this.chromeState={menu,moves,outside,password};
  },
  changePassword(){
   const t=this.t;

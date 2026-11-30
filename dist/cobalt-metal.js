@@ -154,9 +154,8 @@ window.CobaltMetal={
   CobaltStockUI.bindPager(d);
   if($('co-metal-export'))$('co-metal-export').onclick=async()=>{
    try{
-    const response=await fetch('/api/v1'+this.base+'/export?'+q,{headers:{'X-Product-Code':'CO_HYDROXIDE'}});
-    if(!response.ok)throw Error((await response.json()).message);
-    const url=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=url;a.download='cobalt-metal.xlsx';a.click();
+    const response=await API.request(this.base+'/export?'+q,{binary:true});
+    const url=URL.createObjectURL(response.blob),a=document.createElement('a');a.href=url;a.download='cobalt-metal.xlsx';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
    }catch(e){$('co-metal-list-error').textContent=this.error(e);}
   };

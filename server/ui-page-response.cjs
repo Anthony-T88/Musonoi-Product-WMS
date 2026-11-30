@@ -5,7 +5,7 @@
 const systemPermissions=['users:manage','roles:manage','audit:read','master:write','system:manage'];
 async function serve(req,reply,{auth,permitted,permission,systemHub,authenticatedView}){
  try{
-  if(req.cookies.musonoi_session){
+  if(require('./login-session.cjs').cookie(req)){
    if(systemHub){await auth(req);if(!systemPermissions.some(p=>req.user.permissions.includes(p)))throw Object.assign(Error('当前账号没有此页面权限'),{statusCode:403});}
    else if(typeof permission==='function')await permission(req);
    else if(permission)await permitted(permission)(req);

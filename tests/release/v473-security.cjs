@@ -45,6 +45,46 @@ test('single active session, shared tab CSRF, restart and registration field err
   const resumed=await login(admin,6);
   assert.equal((await get(resumed)).json().language_code,'fr');
 
+  const nativeLogin=async(account,continueTo)=>{
+   const response=await app.inject({method:'POST',url:'/api/v1/auth/login',remoteAddress:'127.82.5.1',
+    headers:{origin,'content-type':'application/x-www-form-urlencoded'},
+    payload:new URLSearchParams({username:account.username,password:account.password,continue_to:continueTo}).toString()});
+   assert.equal(response.statusCode,303);
+   const location=new URL(response.headers.location,origin);
+   assert.equal(location.origin,origin);
+   const tab=location.searchParams.get('wms_tab');
+   assert.match(tab,/^[a-f0-9]{32}$/);
+   assert.equal(response.cookies[0].name,'musonoi_session_'+tab);
+   assert.equal(response.cookies[0].httpOnly,true);
+   return {tab,location,cookie:response.cookies.map(value=>value.name+'='+value.value).join('; ')};
+  };
+  const a=await nativeLogin(admin,'/workbench'),b=await nativeLogin(other,'//different.invalid/login');
+  assert.equal(a.location.pathname,'/workbench');
+  assert.equal(b.location.pathname,'/');
+  assert.notEqual(a.tab,b.tab);
+  const sharedJar=[a.cookie,b.cookie].join('; ');
+  const tabHeaders=(tab,extra={})=>({cookie:sharedJar,origin,'x-wms-tab':tab,...extra});
+  assert.equal((await get({cookie:sharedJar})).statusCode,401);
+  assert.equal((await get(tabHeaders(a.tab))).json().id,admin.id);
+  assert.equal((await get(tabHeaders(b.tab))).json().id,other.id);
+  const tabRequest=(tab,method,url,payload,extra={})=>app.inject({
+   url:'/api/v1'+url,method,headers:tabHeaders(tab,extra),...(payload?{payload}:{})
+  });
+  const csrfA=(await tabRequest(a.tab,'POST','/auth/csrf',{})).json().csrfToken;
+  const csrfB=(await tabRequest(b.tab,'POST','/auth/csrf',{})).json().csrfToken;
+  assert.notEqual(csrfA,csrfB);
+  assert.equal((await tabRequest(a.tab,'POST','/product-context',{productCode:'CU_CATHODE'},{'x-csrf-token':csrfB})).statusCode,403);
+  const productA=await tabRequest(a.tab,'POST','/product-context',{productCode:'CU_CATHODE'},{'x-csrf-token':csrfA});
+  const productB=await tabRequest(b.tab,'POST','/product-context',{productCode:'CO_HYDROXIDE'},{'x-csrf-token':csrfB});
+  assert.equal(productA.cookies[0].name,'musonoi_product_'+a.tab);
+  assert.equal(productB.cookies[0].name,'musonoi_product_'+b.tab);
+  assert.equal((await tabRequest(a.tab,'GET','/me?wms_tab='+b.tab)).statusCode,401);
+  const signedOut=await tabRequest(a.tab,'POST','/auth/logout',{},{'x-csrf-token':csrfA});
+  assert.equal(signedOut.statusCode,200);
+  assert(signedOut.cookies.every(value=>value.name.endsWith(a.tab)));
+  assert.equal((await get(tabHeaders(a.tab))).statusCode,401);
+  assert.equal((await get(tabHeaders(b.tab))).json().id,other.id);
+
   const prefix='/api/v1/auth/',remoteAddress='127.82.4.1';
   const token=await app.inject({url:prefix+'registration-token',remoteAddress});
   const headers={origin,cookie:token.cookies.map(x=>x.name+'='+x.value).join('; '),'x-csrf-token':token.json().csrfToken};

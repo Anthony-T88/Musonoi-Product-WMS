@@ -15,6 +15,9 @@ function workbook(index,tag){
  rows[6]=['','','','Shipping Date:','2020-03-05'];
  rows[28]=['No','Description',cobalt?'Bag No':'Bundle No',cobalt?null:'Sheets Qty','Seal No','Net Weight (KG)','Gross Weight (KG)'];
  rows.push([1,'Synthetic',number+'-UNIT',cobalt?null:48,number+'-SEAL',647,650],['Total',null,null,null,null,647,650]);
+ if(index===2){
+  for(const row of [rows[28],rows[29]])[row[2],row[3]]=[row[3],row[2]];
+ }
  const book=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'PL');
  XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(Array.from({length:29},()=>['X'.repeat(16500)])),'Padding');

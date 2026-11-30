@@ -41,9 +41,9 @@ if [[ $job == database ]]; then
   exec "${jobs[@]}" run --rm --no-deps -T nightly-backup node scripts/nightly-backup.cjs database
 fi
 
-day=$(TZ=Africa/Lubumbashi date +%F)
-end=$(date -u -d "$day 00:00:00 +0200" +%FT%TZ)
-start=$(date -u -d "@$(($(date -u -d "$end" +%s)-86400))" +%FT%TZ)
+day=$(TZ=Africa/Lubumbashi date -d yesterday +%F)
+start=$(date -u -d "$day 00:00:00 +0200" +%FT%TZ)
+end=$(date -u -d "@$(($(date -u -d "$start" +%s)+86400))" +%FT%TZ)
 runtime=$(mktemp "$WMS_BACKUP_HOST_DIR/.runtime-log.XXXXXXXX")
 trap 'rm -f -- "$runtime"' EXIT
 if [[ -z $("${compose[@]}" ps --all --quiet app) ]]; then
@@ -52,4 +52,4 @@ if [[ -z $("${compose[@]}" ps --all --quiet app) ]]; then
 fi
 "${compose[@]}" logs --no-color --no-log-prefix --timestamps --since "$start" --until "$end" app > "$runtime"
 chown 1000:1000 "$runtime"
-WMS_RUNTIME_LOG_SOURCE="$runtime" "${jobs[@]}" run --rm --no-deps -T nightly-backup node scripts/nightly-backup.cjs logs
+WMS_RUNTIME_LOG_SOURCE="$runtime" "${jobs[@]}" run --rm --no-deps -T nightly-backup node scripts/nightly-backup.cjs logs --date "$day"

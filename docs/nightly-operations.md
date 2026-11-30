@@ -9,19 +9,64 @@
 
 ## Linux Docker 主机
 
+两项备份都在服务器自己的硬盘上运行，时区固定为 `Africa/Lubumbashi`（UTC+2）。以下操作在已运行 WMS 的 Linux Docker 主机上执行。保留原 Compose 项目名、覆盖文件顺序及环境配置。
+
 1. 以该环境的现有 Compose 项目为基础，合并 `deploy/compose.nightly.yaml`。复制 `deploy/nightly-host.env.example` 至 `/etc/musonoi/nightly-host.env`。填写当前发布目录、项目名、Compose 文件和插值配置。已有多个覆盖文件时，按原顺序写入 `WMS_COMPOSE_OVERRIDES_FILE` 指定的文本文件。设置 `WMS_PG_CLIENT_MAJOR` 与 PostgreSQL 主版本一致。
 2. 在选定服务器硬盘上创建 `WMS_BACKUP_HOST_DIR` 下的 `database` 和 `logs`。确保两目录属于任务容器用户 UID 1000，权限为 0700。备份目录位于 Web 发布目录之外。
 3. 在 `WMS_BACKUP_SECRET_DIR` 创建一个只有运行任务的用户和管理员可读取的 `backup.key`，内容为 32 字节随机密钥的 64 位十六进制表示。用私有 `WMS_BACKUP_JOB_ENV_FILE` 指定与本环境吻合的 `APP_ENV`、`DEPLOYMENT_TIER`、`DATABASE_OWNER_URL`、`DB_ALLOWED_HOSTS`、`DB_EXPECTED_NAME` 和 `DB_EXPECTED_MAJOR`。正式环境还需 `DB_TLS_CA_FILE`，指向同一容器只读挂载的 CA，例如 `/run/wms-backup/db-ca.pem`。数据库所有者凭据仅提供给备份任务。
 4. 以同一 Compose 文件组合构建 `nightly-backup`，再将 `musonoi-maintenance@.service`、`musonoi-backup-database.timer` 和 `musonoi-backup-logs.timer` 安装至 `/etc/systemd/system/`。执行 `systemctl daemon-reload` 后，分别启动一次 `musonoi-maintenance@database.service` 和 `musonoi-maintenance@logs.service`。验证输出后，通过 `systemctl enable --now musonoi-backup-database.timer musonoi-backup-logs.timer` 启用零点备份。
 5. 查看 `systemctl list-timers 'musonoi-*'` 和对应任务的 `journalctl -u` 记录。通过现有应用审计查询核对备份历史。测试环境可使用 `WMS_REQUEST_AUDIT=1` 开启结构化 HTTP 日志。云主机需保留覆盖目标日期的容器日志。
 
+### 启用与手工检查
+
+下面的命令在填好 `/etc/musonoi/nightly-host.env` 及备份任务的私有配置后，以服务器运维账号的 root shell 运行。已有 `backup.key` 必须沿用，旧归档需要原密钥。
+
+```bash
+set -a
+. /etc/musonoi/nightly-host.env
+set +a
+backup_root=${WMS_BACKUP_HOST_DIR:-/var/lib/musonoi/nightly}
+install -d -m 0700 -o 1000 -g 1000 "$backup_root" "$backup_root/database" "$backup_root/logs"
+compose=(docker compose --project-name "$WMS_COMPOSE_PROJECT" --env-file "$WMS_COMPOSE_ENV_FILE" -f "$WMS_COMPOSE_FILE")
+if [[ -n ${WMS_COMPOSE_OVERRIDES_FILE:-} ]]; then
+  while IFS= read -r layer; do
+    [[ -z $layer ]] || compose+=(-f "$layer")
+  done < "$WMS_COMPOSE_OVERRIDES_FILE"
+fi
+"${compose[@]}" -f "$WMS_REPO_DIR/deploy/compose.nightly.yaml" --profile nightly build nightly-backup
+install -m 0644 "$WMS_REPO_DIR/deploy/musonoi-maintenance@.service" /etc/systemd/system/
+install -m 0644 "$WMS_REPO_DIR/deploy/musonoi-backup-database.timer" "$WMS_REPO_DIR/deploy/musonoi-backup-logs.timer" /etc/systemd/system/
+systemctl daemon-reload
+systemctl start musonoi-maintenance@database.service musonoi-maintenance@logs.service
+systemctl enable --now musonoi-backup-database.timer musonoi-backup-logs.timer
+systemctl list-timers 'musonoi-backup-*' --all
+journalctl -u musonoi-maintenance@database.service -u musonoi-maintenance@logs.service -n 25 --no-pager
+```
+
+在日志中分别确认 `status=PASS`、业务日期和文件大小，并检查 `database` 与 `logs` 下的归档。主机停机错过零点后，定时器会在重新运行时补触发。数据库快照仍以实际执行时间为准。应用日志只包含归档时仍可读取的容器记录，应用重建前应保全待归档的运行日志。业务操作审计从数据库提取。
+
 ### 恢复验证
 
 设置 `WMS_BACKUP_KEY_FILE` 后，使用 `node scripts/database-backup.cjs verify <档案>` 校验。使用 `node scripts/database-backup.cjs decrypt <档案> <受限临时路径>` 解封。数据库文件通过相同主版本的 `pg_restore --list` 检查，然后恢复到独立的验证数据库核对业务数据。日志解封后为 gzip 压缩的 JSON Lines。
 
+1. 停止故障库的业务写入并保留故障库。选取故障前最近一份通过认证的数据库归档，准备它对应的密钥、PostgreSQL 工具和空白验证库。先准备 WMS 所需的数据库角色。
+2. 在受限临时目录解封，仅以原有数据库维护账号连接验证库。以下命令中的 `$VERIFY_DB` 必须是新建的空白验证库。
+
+   ```bash
+   export WMS_BACKUP_KEY_FILE=/restricted/backup.key
+   node scripts/database-backup.cjs verify "$BACKUP_ARCHIVE"
+   node scripts/database-backup.cjs decrypt "$BACKUP_ARCHIVE" "$PRIVATE_DIR/wms.dump"
+   pg_restore --list "$PRIVATE_DIR/wms.dump"
+   pg_restore --exit-on-error --single-transaction --no-owner --dbname="$VERIFY_DB" "$PRIVATE_DIR/wms.dump"
+   ```
+
+3. 用与该备份匹配的 WMS 版本检查数据库健康、账号权限、最新铜钴出入库单、库存数量和审计流水。核验通过后按公司维护流程切换应用数据库连接，另行处理快照之后的业务单据。操作结束后清理临时明文文件。
+
 ## Windows 本地 TEST
 
 `deploy/nightly-local-test.ps1` 接收 `-Job database|logs`、`-ProfileRoot <本地私有配置目录>` 和 `-Node <node.exe绝对路径>`。使用现有 TEST 所有者配置与 PostgreSQL 工具。准备 `<配置目录>/nightly` 下的两处归档目录与受限密钥，使用 Windows 计划任务在零点分别启动。计划任务的运行账户需要读取配置、密钥和日志，并能写入归档目录。
+
+两项任务可在同一时刻触发。脚本发现本机 TEST 数据库未启动时，先按现有配置启动其专用 PostgreSQL，再开始归档。在任务计划程序选择「错过计划后尽快启动」。如果测试机需要在没有用户登录时运行，在 Windows 中为任务选用具备本地文件权限的运行账号并配置后台登录。手工右键运行两项任务，确认「上次运行结果」均为 `0x0`，再检查下一次触发时间和实际归档文件。
 
 ## 报表邮件
 

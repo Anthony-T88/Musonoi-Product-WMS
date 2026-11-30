@@ -1,4 +1,5 @@
 'use strict';
+Object.assign(TRANSLATIONS.en,{'登录其他账号':'Sign in with another account'});
 Object.assign(TRANSLATIONS.en,{
   "库存盘点": "Inventory Count",
   "异常与一致性": "Exceptions and Consistency",
