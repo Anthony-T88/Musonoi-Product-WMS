@@ -648,7 +648,7 @@ test('isolated migration, initialization, business permission and concurrency ac
    assert.equal((await api('sales_operator',product,base+'/'+draft.id)).historical_usage.length,1);
   }
  });
- await check('historical cobalt outbounds enter the ARECOMS queue and preserve independent confirmation and source history',async()=>{
+ await check('historical cobalt outbounds save directly, refresh totals and retain their legacy events and source history',async()=>{
   const product='CO_HYDROXIDE',c=business.client,{id:source,search}=f.historicalMetalSource;
   const {rows:[{id}]}=await c.query("SELECT id FROM historical_business_documents WHERE source_id=$1 AND kind='OUTBOUND'",[source]);
   const suffix=new URLSearchParams({view:'outbound',status:'PENDING_ARECOMS',search,from:'2020-03-05',to:'2020-03-05'});
@@ -671,41 +671,47 @@ test('isolated migration, initialization, business permission and concurrency ac
   assert.equal((await api('customer_admin',product,queue)).total,0);
   await api('customer_admin',product,detail,undefined,404);
   await api('customer_admin',product,archive,undefined,404);
-  const proposal={version:0,amount_mt:'0.24123',reason:'Synthetic verified laboratory document'};
+  const officeId=f.accounts.find(account=>account.role===entryRole).id;
+  // Reproduce an unfinished entry already stored by the former approval workflow.
+  await c.query('BEGIN');
+  try{
+   await c.query('ALTER TABLE co_historical_metal_events DISABLE TRIGGER co_historical_metal_event_guard');
+   await c.query(`INSERT INTO co_historical_metal_events(outbound_id,version,action,amount_mt,actor_id,reason)
+    VALUES($1,1,'SUBMITTED',0.24000,$2,'Synthetic legacy pending entry')`,[id,officeId]);
+   await c.query('ALTER TABLE co_historical_metal_events ENABLE TRIGGER co_historical_metal_event_guard');
+   await c.query('COMMIT');
+  }catch(error){await c.query('ROLLBACK');throw error;}
+  const prior=await api(entryRole,product,detail);
+  assert.equal(prior.can_submit,true);assert.equal(prior.pending_metal_mt,'0.24000');
+  const proposal={version:1,amount_mt:'0.24123',reason:'Synthetic verified laboratory document'};
   await api('production_operator',product,detail+'/submit',proposal,403);
   await api('customer_admin',product,detail+'/submit',proposal,404);
+  await api(entryRole,product,detail+'/submit',{...proposal,version:0},409);
   const key=crypto.randomUUID();
-  const requested=await api(entryRole,product,detail+'/submit',proposal);
-  assert.equal(requested.version,1);
-  const submitted=await api(approveRole,product,archive);
-  assert.equal(submitted.metal.can_decide,true);
-  assert.equal(submitted.metal.pending_metal_mt,'0.24123');
-  assert.equal(submitted.metal.confirmed_mt,null);
-  assert.equal((await api(approveRole,product,queue)).total,1);
-  const decision={version:1,reason:'Synthetic independent ARECOMS verification'};
-  await api(entryRole,product,detail+'/confirm',decision,403);
-  await api(entryRole,product,detail+'/reject',decision,403);
-  const replies=await Promise.all([request(approveRole,product,detail+'/confirm',decision,'POST',key),
-   request(approveRole,product,detail+'/confirm',decision,'POST',key)]);
+  const replies=await Promise.all([request(entryRole,product,detail+'/submit',proposal,'POST',key),
+   request(entryRole,product,detail+'/submit',proposal,'POST',key)]);
   assert(replies.every(r=>r.statusCode===200));
   assert.deepEqual(replies[0].json(),replies[1].json());
+  assert.equal(replies[0].json().action,'CONFIRMED');
   const confirmed=await api(loginRole,product,archive);
   assert.equal(confirmed.metal.shipment_status,'COMPLETED');
+  assert.equal(confirmed.metal.pending_metal_mt,null);
   assert.equal(confirmed.metal.confirmed_mt,'0.24123');
   assert.deepEqual(confirmed.metal.history.map(e=>e.action),['CONFIRMED','SUBMITTED']);
+  assert.equal(confirmed.metal.history[0].actor_id,officeId);
   assert.deepEqual(confirmed.rows,before.rows);
   assert.deepEqual(confirmed.source_facts,before.source_facts);
   assert.equal((await api(loginRole,product,queue)).total,0);
+  const listed=await api(entryRole,product,'/cobalt/metal?'+new URLSearchParams({view:'outbound',search}));
+  assert.deepEqual([listed.total,listed.summary.period.vehicles,listed.summary.period.completed,listed.summary.period.confirmed_mt],[1,1,1,'0.24123']);
   const report=await api('admin',product,'/cobalt/reports?from=2020-03-05&to=2020-03-05');
   assert.equal(report.outbound.find(row=>row.document_no===search).arecoms_mt,'0.24123');
-  const revision={version:2,amount_mt:'0.24123',reason:'Retain verified laboratory value in a new revision'};
-  await api('admin',product,detail+'/submit',revision);
-  assert.equal((await api('admin',product,detail)).can_decide,true);
-  await api('admin',product,detail+'/confirm',{version:3,reason:'Verified the submitted laboratory value'});
+  const revision={version:2,amount_mt:'0.24567',reason:'Updated verified laboratory statement'};
+  const changed=await api(entryRole,product,detail+'/submit',revision);
+  assert.equal(changed.version,3);
   const rechecked=await api(approveRole,product,detail);
-  assert.equal(rechecked.confirmed_mt,'0.24123');
-  const adminId=f.accounts.find(account=>account.role==='admin').id;
-  assert.deepEqual(rechecked.history.slice(0,2).map(e=>[e.action,e.actor_id]),[['CONFIRMED',adminId],['SUBMITTED',adminId]]);
+  assert.equal(rechecked.confirmed_mt,'0.24567');
+  assert.deepEqual(rechecked.history.map(e=>[e.action,e.actor_id]),[['CONFIRMED',officeId],['CONFIRMED',officeId],['SUBMITTED',officeId]]);
   await assert.rejects(()=>c.query("UPDATE co_historical_metal_events SET reason='tamper' WHERE outbound_id=$1",[id]),/CO_RECORD_IMMUTABLE/);
   f.historicalMetalSource.outboundId=id;
  });

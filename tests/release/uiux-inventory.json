@@ -968,7 +968,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "issued BP numbers, number correction entry, expanded batch dates, printing and Excel downloads",
+      "state": "issued BP numbers, batch revision with original selection, number correction, archived print and Excel",
       "template": "/customs/bp"
     },
     {
@@ -1159,7 +1159,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "confirmed and pending",
+      "state": "confirmed and pending, full filtered count and quantities",
       "template": "/cobalt-metal"
     },
     {
@@ -1183,7 +1183,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "historical ARECOMS entry and review",
+      "state": "historical ARECOMS direct save, updated totals and preserved revisions",
       "template": "/stock-outbound/historical/:id"
     },
     {

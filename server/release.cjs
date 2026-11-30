@@ -1,3 +1,3 @@
 'use strict';
 const version=require('../package.json').version;
-module.exports=Object.freeze({version,displayVersion:version,frontendRevision:'4.9.1-ui3',requiredMigration:'234_v491_return_to_prepared.sql'});
+module.exports=Object.freeze({version,displayVersion:version,frontendRevision:'4.9.1-ui4',requiredMigration:'236_v491_cobalt_metal_direct_save.sql'});

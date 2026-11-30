@@ -7,7 +7,9 @@ Object.assign(actions,{
  report_mail_settings_updated:['修改报表邮件设置','Update Report Email Settings'],
  report_mail_transport_updated:['修改报表邮件服务器','Update Report Email Server'],
  customs_bp_template_saved:['保存BP表模板','Save BP Sheet Template'],
+ co_metal_save:['保存ARECOMS金属量','Save ARECOMS Metal Quantity'],
  customs_bp_revised:['修订BP表','Revise BP Sheet'],
+ customs_bp_batches_revised:['重新生成BP表批次','Regenerate BP Sheet Lots'],
  customs_bp_agency_created:['新增清关代理','Add Customs Agency'],
  customs_bp_agency_updated:['更新清关代理','Update Customs Agency'],
  customs_bp_agency_archived:['归档清关代理','Archive Customs Agency']

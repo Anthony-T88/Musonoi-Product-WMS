@@ -174,7 +174,7 @@ function pages(ids){
  add('outbound-vehicles','/outbounds',BOTH,{query:'?view=departures',screenshot:true,roles:['sales_operator','sales_manager'],state:'single-row desktop filters, dated permit print and exited history'});
  add('customs-entry','/customs',BOTH,{state:'default to commercial invoice and packing list'});
  add('customs','/customs/bp',BOTH,{screenshot:true,roles:['production_operator'],state:'pending lots, default BP template with issuer details and scoped template controls'});
- add('customs-bp-archive','/customs/bp',BOTH,{query:'?view=documents',state:'issued BP numbers, number correction entry, expanded batch dates, printing and Excel downloads'});
+ add('customs-bp-archive','/customs/bp',BOTH,{query:'?view=documents',state:'issued BP numbers, batch revision with original selection, number correction, archived print and Excel'});
  add('customs-bp-filtered','/customs/bp',BOTH,{query:'?document_no=UIUX-NO-MATCH',state:'archive number filter with no match'});
  add('customs-packing','/customs/packing-list',BOTH,{screenshot:true,state:'customs document preview with complete packing list numbers and authorized generation'});
  add('customs-packing-empty','/customs/packing-list',BOTH,{query:'?search=UIUX-NO-PACKING-MATCH',state:'empty filtered packing workspace'});
@@ -197,10 +197,10 @@ function pages(ids){
  add('shipping','/export-shipments',BOTH,{screenshot:true});
  add('cu-invoice','/export-shipments/:id',[CU],{example:'cuLoad',screenshot:true,state:'copper document details, preview and archive history'});
  add('metal','/cobalt-metal',[CO],{screenshot:true,state:'scoped cobalt metal access and separate entry permission',roles:['logistics_office_operator','logistics_manager','production_manager']});
- add('metal-outbound','/cobalt-metal',[CO],{query:'?view=outbound',screenshot:true,state:'confirmed and pending'});
+ add('metal-outbound','/cobalt-metal',[CO],{query:'?view=outbound',screenshot:true,state:'confirmed and pending, full filtered count and quantities'});
  add('metal-confirmations','/cobalt-metal',[CO],{query:'?view=outbound&status=PENDING_ARECOMS',screenshot:true,state:'pending online and historical outbounds',roles:['logistics_office_operator']});
  add('metal-entry','/cobalt-metal',[CO],{example:'coHistoryMetal',query:'?view=outbound&detail=:id',state:'scoped ARECOMS entry and return to the queue',roles:['logistics_office_operator']});
- add('co-historical-metal','/stock-outbound/historical/:id',[CO],{example:'coHistoryMetal',state:'historical ARECOMS entry and review'});
+ add('co-historical-metal','/stock-outbound/historical/:id',[CO],{example:'coHistoryMetal',state:'historical ARECOMS direct save, updated totals and preserved revisions'});
  add('historical-movements','/workbench/historical-movements',BOTH,{screenshot:true,roles:['production_operator'],state:'six archive filters and Excel diagnostics'});
  add('historical-former-entry','/historical-movements',BOTH,{state:'redirected'});
  add('historical-former-record','/historical-movements/:id',[CU],{example:'cuHistorical',state:'redirected'});

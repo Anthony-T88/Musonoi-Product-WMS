@@ -1107,9 +1107,34 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   steps.push('revoked later preparation requires measured evidence, separate review and a fresh stock check before one audited restore');
   steps.push('a restored return can release the wrong bundle and reuse the lot number, while active loading remains protected');
  // The browser creates a new lot and must have its own vacant formal slot.
+ let revisionLot=await api('/v261/lots/'+reselectedLot.id,'logistics_field_operator');
+ revisionLot=(await api('/v262/lots/'+revisionLot.id+'/weigh','logistics_field_operator',{version:revisionLot.version,
+  items:revisionLot.items.map(item=>({bundle_id:item.id,item_version:item.item_version,gross_weight:'2.0350',seal_no:'SYN-BP-SEAL-'+seq}))})).lot;
+ revisionLot=await api('/v261/lots/'+revisionLot.id+'/submit','logistics_field_operator',{version:revisionLot.version});
+ await api('/v261/lots/'+revisionLot.id+'/approve','site_supervisor',{version:revisionLot.version,all_weighed_and_stored:true});
+ const bpPlan=await api('/loading-plans/unified','admin',{...planBody,license_id:sameDay.id,arrival_id:readyArrivals[0].id,
+  allocation_ids:[revisionLot.id]});
+ const revisionOrders=[];
+ for(const [planned,allocationId] of [[concurrent[1].json(),ready[1]],[bpPlan,revisionLot.id]]){
+  const {rows:[unit]}=await c.query('SELECT bundle_id FROM reservations WHERE allocation_id=$1 AND released_at IS NULL',[allocationId]);
+  let freshLoad=await api('/v31/loads','admin',{document_id:planned.id,document_version:planned.version,bundle_ids:[unit.bundle_id]});
+  for(const [action,role,extra] of [
+   ['approve','site_supervisor',{}],['depart','logistics_field_operator',{actual_departure:true,outbound_date:today}],
+   ['logistics-approve','logistics_manager',{}]
+  ])freshLoad=await api('/v26/loads/'+freshLoad.id+'/'+action,role,{version:freshLoad.version,...extra});
+  revisionOrders.push(freshLoad.id);
+ }
+ const bpOriginal=await api(bpPath+'/preview','admin',{ids:[revisionOrders[0]]});
+ const activeAgency=await api(bpPath+'/agencies','admin',{project_id:f.project,name:'Synthetic BP revision agency'});
+ const bpIssued=await api(bpPath,'admin',{...bpBody,ids:[revisionOrders[0]],token:bpOriginal.token,
+  number:'SYN-BP-REVISE-'+seq,agency_id:activeAgency.id,agency_version:activeAgency.version});
+ const bpCase=await require('./bp-lot-revision.cjs').verifyBatchRevision(api,request,
+  (path,body,key)=>revise('PATCH',path,body,key),bpPath,bpIssued.id,revisionOrders[1]);
+ assert.deepEqual((await c.query('SELECT source_ids FROM customs_bp_documents WHERE id=$1',[bpIssued.id])).rows[0].source_ids,[revisionOrders[0]]);
+ steps.push('Copper BP reselects approved lots, releases removed assignments, and stores immutable outputs');
  const {rows:[uiLocation]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
   VALUES($1,$2,'P1-04','P1-04','FORMAL') RETURNING id`,[f.project,f.warehouse]);
- E.save('rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no,
+ E.save('rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no,bpCase,
   correctionCase:{id:keepApplied.id,reversed:nextLoad.id,active:preparedLoad.id,lot:lot.id,earlierPlan:nextDocument.id,sale:plan.id}});
  }finally{await app?.close();await c.end();}
 });

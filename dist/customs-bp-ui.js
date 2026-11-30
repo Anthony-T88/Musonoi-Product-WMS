@@ -17,6 +17,8 @@ window.CustomsBP={
    BP_TEMPLATE_CHANGED:['模板已有新版本，请重新打开后编辑。','A newer template exists. Reopen it to make changes.'],
    BP_BATCH_LOCKED:['所选批次已生成BP表，请返回列表查看已生成记录。','A selected lot is already on a BP sheet. Return to the list to view the issued sheet.'],
    BP_REVISION_CHANGED:['该BP表已有新版本，请返回列表重新打开。','A newer BP revision exists. Open the sheet again from the list.'],
+   BP_BATCH_REASON_REQUIRED:['批次修改原因须为 5 至 1000 个字符。','Enter 5 to 1,000 characters for the lot change reason.'],
+   BP_BATCH_UNCHANGED:['所选批次与当前版本一致。','The selected lots match the current revision.'],
    BP_AGENCY_CHANGED:['清关代理已更新，请刷新记录后重新选择。','The customs agency changed. Refresh the book and make a new selection.'],
    BP_AGENCY_NOT_FOUND:['清关代理已删除或超出查看范围。','The customs agency was removed or is outside your scope.'],
    BP_AGENCY_PROJECT:['当前账号没有该项目的代理记录簿权限。','This account cannot manage the agency book for that project.'],
@@ -128,10 +130,107 @@ window.CustomsBP={
   try{
    const data=await API.request(this.base()+'/'+button.dataset.bpEditDoc);
    if(!button.isConnected)return;
-   this.preview={...data,archivedAgency:data.header.agency};
+   this.preview={...data,archivedRows:data.rows,archivedHeader:{...data.header},archivedAgency:data.header.agency};
    this.editor();
   }catch(error){if(button.isConnected)notify(this.feedback(error));}
   finally{button.disabled=false;}
+ },
+
+ lotGroups(d){
+  const groups=new Map();
+  for(const row of d.rows){
+   if(!row.id||!row.batch)continue;
+   if(!groups.has(row.batch))groups.set(row.batch,{batch:row.batch,source_ids:[]});
+   groups.get(row.batch).source_ids.push(row.id);
+  }
+  const ids=d.ids||d.source_ids;
+  if([...groups.values()].flatMap(row=>row.source_ids).length!==ids.length)
+   return [{batch:[...new Set(d.rows.map(row=>row.batch).filter(Boolean))].join(' / '),source_ids:ids}];
+  return [...groups.values()];
+ },
+ chooseLots(){
+  const t=this.t,d=this.preview,base=this.base(),selected=new Map(),key=row=>[...row.source_ids].sort().join(',');
+  const originalLots=this.lotGroups({rows:d.archivedRows,source_ids:d.source_ids});
+  const selectedIds=()=>[...new Set([...selected.values()].flatMap(row=>row.source_ids))].sort();
+  const atOriginal=ids=>ids.length===d.source_ids.length&&ids.every(id=>d.source_ids.includes(id));
+  for(const row of this.lotGroups(d))selected.set(key(row),row);
+  dialog(t('修改BP表批次','Change BP Lots'),'<div id="bp-lot-picker" class="wms-page" data-no-i18n>'+
+   '<p>'+t('保存新版后更新批次占用，原版本仍可查看和下载。','Saving a new revision updates lot assignments. The previous revision remains available for viewing and download.')+'</p>'+
+   '<h3>'+t('本次所选批次','Selected Lots')+'</h3><div id="bp-picked-lots" aria-live="polite"></div>'+
+   '<h3>'+t('可补选批次','Available Lots')+'</h3><form id="bp-lot-search" class="filters wms-filter-row">'+
+   '<label>'+t('批次号','Lot No.')+'<input type="search" name="batch_no" maxlength="160"></label>'+
+   '<button class="button primary">'+t('查询','Search')+'</button></form><div id="bp-available-lots" aria-live="polite"></div>'+
+   '<p id="bp-lot-error" class="error" role="alert"></p><div class="business-toolbar wms-form-actions">'+
+   '<button type="button" id="bp-lot-cancel" class="button secondary">'+t('取消','Cancel')+'</button>'+
+   '<button type="button" id="bp-lot-reset" class="button secondary">'+t('恢复原批次','Restore Original Lots')+'</button>'+
+   '<button type="button" id="bp-lot-apply" class="button primary">'+t('应用所选批次','Apply Selected Lots')+'</button></div></div>');
+  const host=$('bp-lot-picker'),list=$('bp-available-lots'),search=$('bp-lot-search'),error=$('bp-lot-error'),apply=$('bp-lot-apply');
+  const belongs=()=>d===this.preview&&host.isConnected&&$('dialog').open;
+  let filter='',result=null,sequence=0,saving=false;
+  const render=()=>{
+   const rows=[...selected.values()];
+   $('bp-picked-lots').innerHTML=rows.length?'<ul>'+rows.map((row,i)=>'<li>'+esc(row.batch)+' '+
+    '<button type="button" class="button secondary compact" data-bp-remove-lot="'+i+'" aria-label="'+
+    esc(t('移除批次','Remove lot')+' '+row.batch)+'">'+t('移除','Remove')+'</button></li>').join('')+'</ul>':
+    '<p>'+t('请选择至少一个批次。','Select at least one lot.')+'</p>';
+   apply.disabled=!rows.length||saving;
+   $('bp-lot-reset').disabled=atOriginal(selectedIds());
+   for(const button of host.querySelectorAll('[data-bp-remove-lot]'))button.onclick=()=>{
+    selected.delete(key(rows[Number(button.dataset.bpRemoveLot)]));render();
+   };
+   if(!result){list.textContent=t('正在加载可补选批次…','Loading available lots…');return;}
+   const controls=(row,i)=>{
+    const picked=selected.has(key(row));
+    return '<tr><td>'+esc(row.batch)+'</td><td>'+esc(row.truck||'—')+'</td>'+
+     '<td>'+esc(this.displayWeight(row.net_mt))+'</td><td><button type="button" class="button secondary compact" data-bp-add-lot="'+i+
+     '" aria-label="'+esc(t('加入批次','Add lot')+' '+row.batch)+'"'+(picked?' disabled':'')+'>'+
+     (picked?t('已选','Selected'):t('加入','Add'))+'</button></td></tr>';
+   };
+   const table=ExportLicenses.table([['批次号','Lot No.'],['车头号','Truck Plate'],['净重','Net Weight'],['操作','Actions']],
+    result.items.map(controls),'bp-revision-lot-table',true,{numeric:[2],actions:[3]});
+   const pages=Math.max(1,Math.ceil(result.total/result.page_size));
+   list.innerHTML=table+(pages>1?'<div class="v34-pagination"><span>'+result.page+' / '+pages+'</span>'+
+    '<button type="button" class="button secondary" data-bp-lot-page="'+(result.page-1)+'"'+(result.page===1?' disabled':'')+'>'+t('上一页','Previous')+'</button>'+
+    '<button type="button" class="button secondary" data-bp-lot-page="'+(result.page+1)+'"'+(result.page>=pages?' disabled':'')+'>'+t('下一页','Next')+'</button></div>':'');
+   for(const button of list.querySelectorAll('[data-bp-add-lot]'))button.onclick=()=>{
+    const row=result.items[Number(button.dataset.bpAddLot)];selected.set(key(row),row);error.textContent='';render();
+   };
+   for(const button of list.querySelectorAll('[data-bp-lot-page]'))button.onclick=()=>load(Number(button.dataset.bpLotPage));
+  };
+  const load=async page=>{
+   const current=++sequence;error.textContent='';result=null;render();
+   try{
+    const data=await API.request(base+'?'+new URLSearchParams({customer_id:d.customer_id,batch_no:filter,page}));
+    if(belongs()&&current===sequence){result=data;render();}
+   }catch(failure){
+    if(belongs()&&current===sequence){list.replaceChildren();error.textContent=this.feedback(failure);}
+   }
+  };
+  search.onsubmit=e=>{e.preventDefault();filter=search.elements.batch_no.value.trim();load(1);};
+  $('bp-lot-cancel').onclick=()=>$('dialog').close();
+  $('bp-lot-reset').onclick=()=>{
+   selected.clear();for(const row of originalLots)selected.set(key(row),row);error.textContent='';render();
+  };
+  apply.onclick=async()=>{
+   const ids=selectedIds(),original=atOriginal(ids);
+   saving=true;apply.disabled=true;error.textContent='';
+   try{
+    const data=original?{header:d.archivedHeader,rows:d.archivedRows}:
+     await API.request(base+'/preview',{method:'POST',body:{ids,document_id:d.id,revision:d.revision}});
+    if(!belongs()||ids.join(',')!==selectedIds().join(','))return;
+    for(const field of ['customer','license','loading_date'])d.header[field]=data.header[field];
+    d.rows=data.rows;
+    d.ids=original?null:ids;
+    d.token=data.token||null;
+    if(original)d.batchReason='';
+    ProductContext.dirty=true;
+    this.proof=null;this.editor();
+    $('bp-change-lots')?.focus();
+   }catch(failure){if(belongs())error.textContent=this.feedback(failure);}
+   finally{saving=false;if(belongs())apply.disabled=!selected.size;}
+  };
+  load(1);
+  search.elements.batch_no.focus();
  },
  agencyButton(){return '<button type="button" class="button secondary compact" data-bp-agency-book>'+this.t('清关代理记录簿','Customs Agency Book')+'</button>';},
  templateButton(){return CustomsWorkspace.can('customs:bp-template')?
@@ -343,7 +442,8 @@ window.CustomsBP={
   const facts=keys=>UI46Pages.factList(keys.map(key=>[labels.get(key),esc(summary[key]||'—')]));
   const history=d.versions?'<details class="bp-versions"><summary>'+t('历史版本','Revision History')+'</summary><ul>'+
    d.versions.map(v=>'<li><a href="'+esc(API.link('/api/v1'+this.base()+'/'+encodeURIComponent(d.id)+'/print?revision='+v.revision))+'" target="_blank" rel="noopener">r'+v.revision+'</a> · '+
-   (v.document_no?esc(v.document_no)+' · ':'')+esc(BusinessTime.display(v.created_at))+' · '+this.excelLink(d.id,v.revision,'bp-version-download')+'</li>').join('')+'</ul></details>':'';
+   (v.document_no?esc(v.document_no)+' · ':'')+esc(BusinessTime.display(v.created_at))+(v.actor_name?' · '+esc(v.actor_name):'')+' · '+
+   this.excelLink(d.id,v.revision,'bp-version-download')+(v.batch_change_reason?'<div>'+esc(v.batch_change_reason)+'</div>':'')+'</li>').join('')+'</ul></details>':'';
   const select=(key,entries,selected,placeholder,required=true)=>'<label class="wms-field">'+labels.get(key)+
    '<select name="'+key+'"'+(required?' required':'')+'><option value="">'+esc(placeholder)+'</option>'+
    entries.map(([id,name])=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
@@ -356,7 +456,7 @@ window.CustomsBP={
    ['净重','Net Weight'],['毛重','Gross Weight']];
   const rows=d.rows.map(row=>'<tr>'+[row.batch,row.truck,row.transporter,row.quantity,this.displayWeight(row.net_mt),this.displayWeight(row.gross_mt)]
    .map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>');
-  const missing=!d.id&&d.rows.some(row=>!row.truck||!row.quantity||!row.net_mt||!row.gross_mt);
+  const missing=(!d.id||d.token)&&d.rows.some(row=>!row.truck||!row.quantity||!row.net_mt||!row.gross_mt);
   const problem=missing?'BP_REQUIRED_DETAILS':'';
   this.frame(d.id?t('编辑BP表','Edit BP Sheet'):t('编制BP表','Prepare BP Sheet'),
    '<form id="customs-bp-form" class="user-form" data-wms-validation>'+
@@ -370,8 +470,11 @@ window.CustomsBP={
    '<div class="form-grid wms-field-grid bp-declaration-fields">'+select('mode',d.options.modes.map(v=>[v,v]),header.mode,placeholder)+
    select('border',d.options.borders.map(v=>[v,v]),header.border,placeholder)+agency+
    '<label class="wms-field">'+labels.get('signature_date')+'<input type="date" name="signature_date" value="'+esc(header.signature_date)+'" required></label></div></section>'+
-   '<section class="wms-section"><div class="bp-review-heading"><h2>'+t('车辆明细','Vehicles')+'</h2></div>'+
-   ExportLicenses.table(vehicleColumns,rows,'customs-bp-review-rows',true,{numeric:[3,4,5]})+'</section>'+
+   '<section class="wms-section"><div class="bp-review-heading"><h2>'+t('车辆明细','Vehicles')+'</h2>'+
+   (d.id&&d.customer_id&&d.source_ids?.length?'<button type="button" id="bp-change-lots" class="button secondary compact">'+t('修改批次','Change Lots')+'</button>':'')+'</div>'+
+   ExportLicenses.table(vehicleColumns,rows,'customs-bp-review-rows',true,{numeric:[3,4,5]})+
+   (d.id&&d.token?'<label class="wms-field">'+t('批次修改原因','Lot Change Reason')+
+    '<textarea name="batch_reason" minlength="5" maxlength="1000" required>'+esc(d.batchReason||'')+'</textarea></label>':'')+'</section>'+
    '<section class="wms-section bp-review-footer">'+UI46Pages.factList(heading.map(([name,value])=>[name,esc(value)]))+
    '<div class="business-toolbar wms-form-actions"><button type="button" id="customs-bp-back" class="button secondary">'+
    t('返回BP表列表','Back to BP Sheets')+'</button><button class="button primary"'+(problem?' disabled':'')+'>'+
@@ -383,12 +486,15 @@ window.CustomsBP={
    hint.textContent=d.id?'':d.suggestion&&number.value.trim()===d.suggestion?
     t('系统建议 · 生成时确认','Suggested · confirmed on generation'):t('手工编号','Manual number');
    for(const key of ['mode','border','signature_date'])header[key]=form.elements[key].value;
+   if(form.elements.batch_reason)d.batchReason=form.elements.batch_reason.value;
    d.agencyId=form.elements.agency.value;
    header.agency=d.agencies.find(item=>item.id===d.agencyId)?.name||d.archivedAgency||'';
   };
   sync();
   form.oninput=e=>{sync();if(e.target===number)number.removeAttribute('aria-invalid');if(!problem)error.textContent='';ProductContext.dirty=true;};
   this.bindAgencyBook();
+  const change=$('bp-change-lots');
+  if(change)change.onclick=()=>{sync();this.chooseLots();};
   $('customs-bp-back').onclick=()=>{this.preview=null;this.proof=null;this.page();};
   form.onsubmit=e=>UI46Pages.submit(e,async()=>{
    try{
@@ -410,7 +516,8 @@ window.CustomsBP={
  payload(){
   const d=this.preview,{mode,border,signature_date}=d.header;
   const agency=d.agencies.find(item=>item.id===d.agencyId);
-  return {...(d.id?{revision:d.revision,number:d.number}:{ids:d.ids,token:d.token,number:d.number.trim()===d.suggestion?'':d.number}),
+  return {...(d.id?{revision:d.revision,number:d.number,...(d.token?{ids:d.ids,token:d.token,reason:d.batchReason}: {})}:
+   {ids:d.ids,token:d.token,number:d.number.trim()===d.suggestion?'':d.number}),
    header:{mode,border,signature_date},agency_id:agency?.id||null,agency_version:agency?.version||null};
  },
  documentPath(){return this.base()+(this.preview.id?'/'+this.preview.id:'');},
@@ -421,7 +528,8 @@ window.CustomsBP={
    '<form id="customs-bp-proof" class="user-form"><p class="error" role="alert"></p>'+
    '<div class="business-toolbar wms-form-actions"><button type="button" class="button secondary" id="customs-bp-back-edit">'+
    t('返回编辑','Back to Editor')+'</button><button class="button primary">'+
-   (this.preview.id?t('保存修订','Save Revision'):t('生成BP表','Generate BP Sheet'))+'</button></div></form></section>');
+   (this.preview.id?(this.preview.token?t('保存并重新生成','Save and Regenerate'):t('保存修订','Save Revision')):
+    t('生成BP表','Generate BP Sheet'))+'</button></div></form></section>');
   const sheet=document.querySelector('.bp-proof-sheet .bp-sheet');
   document.fonts.ready.then(()=>{if(sheet?.isConnected)window.CustomsBPPrint?.fitLines(sheet);});
   $('customs-bp-back-edit').onclick=()=>{this.proof=null;this.editor();$('bp-number')?.focus();};

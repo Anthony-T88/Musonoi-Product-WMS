@@ -13,7 +13,7 @@ window.CobaltMetal={
  kg(value){return value==null||value===''?'—':Tonnes.fixed(Tonnes.scaled(value,1),4);},
  status(value){const states={
   PENDING_OUTBOUND:['待正式出库','Awaiting Stock Issue'],PENDING_ARECOMS:['待ARECOMS确认','Awaiting ARECOMS Confirmation'],
-  COMPLETED:['已完结','Completed'],SUBMITTED:['待审批','Awaiting Approval'],
+  COMPLETED:['已完结','Completed'],SUBMITTED:['已提交（旧流程）','Submitted (Previous Workflow)'],
   CONFIRMED:['已确认','Confirmed'],REJECTED:['已退回','Returned']
  };return this.t(...(states[value]||[value,value]));},
  missing(){return this.t('待计算','Awaiting Weight');},
@@ -23,8 +23,7 @@ window.CobaltMetal={
   const errors={CO_METAL_AMOUNT:['请输入大于0且最多五位小数的金属量','Enter a positive metal amount with up to five decimal places'],
    CO_METAL_REASON无效:['请填写原因，最多1000字','Enter a reason of up to 1,000 characters'],
    CO_METAL_STALE:['记录已更新，请刷新后重试','The record changed. Refresh and try again'],
-   CO_METAL_PERMISSION:['此操作需要当前节点审批权限','Approval permission is required'],
-   CO_METAL_PENDING:['已有一笔申请待审核','A request is already awaiting approval'],
+   CO_METAL_PERMISSION:['当前账号无权更新此出库记录','This account cannot update this stock issue record'],
    CO_METAL_EXPORT_LIMIT:['请缩小筛选范围后再导出','Narrow the filters before exporting'],
    CO_METAL_FILTER:['筛选条件无效','Invalid filter criteria'],
    CO_METAL_NOT_POSTED:['找不到已正式出库的记录','No formal stock issue record was found']};
@@ -120,11 +119,14 @@ window.CobaltMetal={
    [['备货批次 / 入库单','Preparation Batch / Receipt'],['库存状态','Stock Status'],['袋数','Bags'],['实物净重（MT）','Wet Net (MT)'],
    ['预计金属量（MT）','Estimated Metal (MT)'],['重量依据','Weight Basis'],['货位','Locations'],['入库时间','Receipt Time']];
   const val=(v,missing=this.missing())=>esc(v??missing),cells=values=>values.map(v=>'<td>'+v+'</td>').join('');
-  const outboundLink=r=>{
+  const metalPath=r=>{
    const detailParams=new URLSearchParams(q);
    detailParams.set('detail',r.order_id);
+   return base+'?'+detailParams;
+  };
+  const outboundLink=r=>{
    const canOpenDocument=canReadStockIssue&&(r.historical_import||(canReadReceipts&&CobaltUI.can('load:read')));
-   const href=canOpenDocument?(r.historical_import?'/stock-outbound/historical/':'/outbounds/')+r.order_id+'#co-metal-detail':base+'?'+detailParams;
+   const href=canOpenDocument?(r.historical_import?'/stock-outbound/historical/':'/outbounds/')+r.order_id+'#co-metal-detail':metalPath(r);
    return '<a href="'+esc(href)+'">'+esc(r.order_no)+'</a>'+(r.historical_import?' '+HistoricalMovements.badge():'');
   };
   const receiptLink=r=>{
@@ -133,7 +135,9 @@ window.CobaltMetal={
   };
   const rows=d.items.map(r=>'<tr>'+(outbound?cells([
    val(r.preparation_batch_no,'—'),outboundLink(r),val(r.customer_name,'—')+' / '+val(r.contract_no,'—'),
-   val(r.truck_no,'—'),val(r.posted_day),val(r.net_mt),val(r.estimated_mt),val(r.confirmed_mt,this.pending()),
+   val(r.truck_no,'—'),val(r.posted_day),val(r.net_mt),val(r.estimated_mt),val(r.confirmed_mt,this.pending())+
+    ' <a class="button secondary compact" href="'+esc(metalPath(r))+'" aria-label="'+esc(t('维护ARECOMS','Edit ARECOMS')+' '+r.order_no)+'">'+
+     (r.confirmed_mt==null?t('录入','Enter'):t('修改','Edit'))+'</a>',
    val(r.difference_mt,r.confirmed_mt==null?this.pending():this.missing()),esc(this.status(r.shipment_status))
   ]):cells([
    receiptLink(r),
@@ -184,37 +188,36 @@ window.CobaltMetal={
    [t('金属量差异 / 差异率','Metal Difference / Rate'),r.confirmed_mt==null?this.pending():
     this.amount(r.difference_mt)+(r.difference_pct==null?'':' / '+r.difference_pct+'%')],
    [t('发运业务状态','Shipment Status'),this.status(r.shipment_status)],
-   [t('ARECOMS确认状态','ARECOMS Confirmation Status'),r.latest_action==='SUBMITTED'?this.status('SUBMITTED'):r.confirmed_at?this.status('CONFIRMED'):this.pending()]
+   [t('ARECOMS确认状态','ARECOMS Confirmation Status'),r.confirmed_at?this.status('CONFIRMED'):this.pending()]
   ];
   const history=CobaltSalesUI.table([['版本','Version'],['操作','Action'],['金属量（MT）','Metal (MT)'],['操作人','Actor'],['时间','Time'],['原因','Reason']],
    r.history.map(e=>`<tr><td>${e.version}</td><td>${esc(this.status(e.action))}</td><td>${esc(e.display_mt??'—')}</td>
     <td>${esc(e.actor_name)}</td><td>${esc(BusinessTime.display(e.occurred_at))}</td><td>${esc(e.reason)}</td></tr>`),'co-metal-history');
-  const submit=r.can_submit?`<form id="co-metal-submit" class="user-form"><label>${t('ARECOMS实际金属量（MT）','Actual ARECOMS Metal (MT)')}
-   <input name="amount_mt" type="text" inputmode="decimal" pattern="[0-9]{1,16}(\\.[0-9]{1,5})?" required></label>
+  const entry=r.pending_metal_mt??r.confirmed_mt??'';
+  const submit=r.can_submit?`<form id="co-metal-submit" class="user-form" data-wms-validation><label>${t('ARECOMS实际金属量（MT）','Actual ARECOMS Metal (MT)')}
+   <input name="amount_mt" type="text" inputmode="decimal" value="${esc(entry)}" pattern="[0-9]{1,16}(\\.[0-9]{1,5})?" required></label>
    <label>${t('录入或修改原因','Reason for Entry or Revision')}<textarea name="reason" maxlength="1000" required></textarea></label>
-   <button class="button primary">${t(r.confirmed_at?'提交修订审批':'提交金属量确认',r.confirmed_at?'Submit Revision for Approval':'Submit Metal for Confirmation')}</button></form>`:'';
-  const decide=r.can_decide?`<form id="co-metal-decision" class="user-form"><label>${t('审批意见','Review Reason')}<textarea name="reason" maxlength="1000" required></textarea></label>
-   <div class="business-toolbar"><button class="button primary" value="confirm">${t('确认ARECOMS金属量','Confirm ARECOMS Metal')}</button>
-   <button class="button secondary" value="reject">${t('退回修改','Return for Changes')}</button></div></form>`:'';
+   <button class="button primary">${t('保存金属量','Save Metal Quantity')}</button></form>`:'';
   return `<section class="co-metal-section" id="co-metal-detail"><h3>${t('钴金属量与发运完结','Cobalt Metal and Shipment Completion')}</h3>
    <div class="v34-kpi-grid">${fields.map(([label,v])=>this.card(label,v)).join('')}</div>
    ${r.legacy_metal_mt!=null?'<p>'+t('历史预录参考值','Legacy Pre-entered Reference')+' · '+esc(this.amount(r.legacy_metal_mt))+'</p>':''}
-   ${r.pending_metal_mt!=null?'<p>'+t('本次待审批值','Proposed Metal')+' · '+esc(this.amount(r.pending_metal_mt))+'</p>':''}
+   ${r.pending_metal_mt!=null?'<p>'+t('此前录入待保存','Earlier Entry Awaiting Save')+' · '+esc(this.amount(r.pending_metal_mt))+'</p>':''}
    ${r.confirmed_at?'<p>'+t('有效确认','Effective Confirmation')+' · '+esc(r.confirmed_by_name)+' · '+esc(BusinessTime.display(r.confirmed_at))+'</p>':''}
-   ${submit}${decide}<p id="co-metal-error" class="error" role="alert"></p>
+   ${submit}<p id="co-metal-error" class="error" role="alert"></p>
    <details ${r.history.length?'open':''}><summary>${t('ARECOMS历史记录','ARECOMS History')}</summary>${history}</details></section>`;
  },
  bindOutbound(r,reload){
-  if(!r)return;
-  for(const [id,action] of [['co-metal-submit','submit'],['co-metal-decision',null]]){
-   const form=$(id);if(!form)continue;
-   form.onsubmit=async e=>{
-    e.preventDefault();const button=e.submitter,kind=action||button.value,values=Object.fromEntries(new FormData(form));button.disabled=true;
-    try{
-     await API.request(this.base+'/outbounds/'+r.order_id+'/'+kind,{method:'POST',body:{version:r.version,...values}});
-     ProductContext.dirty=false;await reload();
-    }catch(err){$('co-metal-error').textContent=this.error(err);button.disabled=false;}
-   };
-  }
+  const form=$('co-metal-submit');if(!r||!form)return;
+  form.onsubmit=async e=>{
+   e.preventDefault();const button=e.submitter,values=Object.fromEntries(new FormData(form));button.disabled=true;
+   const error=$('co-metal-error');error.textContent='';
+   try{
+    await API.request(this.base+'/outbounds/'+r.order_id+'/submit',{method:'POST',body:{version:r.version,...values}});
+   }catch(failure){if(form.isConnected){error.textContent=this.error(failure);button.disabled=false;}return;}
+   if(!form.isConnected)return;
+   ProductContext.dirty=false;
+   try{await reload();notify(this.t('金属量已保存','Metal quantity saved'));}
+   catch{if(error.isConnected)error.textContent=this.t('金属量已保存，请刷新页面查看最新数据。','The metal quantity was saved. Reload to view the latest figures.');}
+  };
  }
 };

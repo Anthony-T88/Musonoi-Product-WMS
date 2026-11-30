@@ -937,6 +937,14 @@
     {
       "version": "234_v491_return_to_prepared.sql",
       "checksum": "40bf4ea8d616d4a4f0cacc3613d3030b01f4078f2665b22ed8551d551f398560"
+    },
+    {
+      "version": "235_v491_bp_batch_revision.sql",
+      "checksum": "9e4592f680fb17ef62aca75819fdc9fffe72412646b6358bef475f2ab10c5876"
+    },
+    {
+      "version": "236_v491_cobalt_metal_direct_save.sql",
+      "checksum": "bb01a40fe9788540e86f70114c4f9d3133dd0478a968d9ea611ffb3acc6baa22"
     }
   ]
 }

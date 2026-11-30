@@ -272,7 +272,7 @@ test('historical administrator reviews and cobalt map recovery in isolated TEST'
     assert.match(await metal.locator('xpath=..').innerText(),/超出当前管理授权/);
    }finally{await delegated.close();}
   });
-  await t.test('logistics office can open cobalt metal details and submit from the confirmation queue',async()=>{
+  await t.test('logistics office saves historical cobalt metal and immediately refreshes the confirmation queue',async()=>{
    const office=account('logistics_office_operator'),name='CO-METAL-OFFICE',file=packing(CO,f.warehouse,name,[['CO-METAL-OFFICE-1','CO-METAL-OFFICE-S1']]);
    const {csrfToken}=await login.json();
    const importFile=async(action,data)=>{
@@ -291,7 +291,7 @@ test('historical administrator reviews and cobalt map recovery in isolated TEST'
    await page.locator('[data-role=logistics_office_operator]').click();
    const module=page.locator('.s46-r2-matrix [data-permission-module=cobalt-metal]');
    await module.getByRole('rowheader',{name:'钴金属量管理',exact:true}).waitFor();
-   for(const [permission,column,label] of [['co:metal-read','0','查看钴金属量'],['co:metal-submit','1','录入及提交金属量']]){
+   for(const [permission,column,label] of [['co:metal-read','0','查看及录入钴金属量'],['co:metal-submit','1','旧版金属量提交（已合并）']]){
     const input=module.locator('td[data-permission-column="'+column+'"] input[value="'+permission+'"]');
     assert(await input.isVisible()&&await input.isEnabled()&&await input.isChecked());
     assert.equal(await input.locator('xpath=..').innerText(),label);
@@ -327,12 +327,17 @@ test('historical administrator reviews and cobalt map recovery in isolated TEST'
      submit.getByRole('button').click()
     ]);
     assert.equal(result.status(),200,await result.text());
-    await submit.waitFor({state:'detached'});
+    await tab.locator('#co-metal-history').getByText('0.24567',{exact:true}).waitFor();
     assert.equal(await tab.locator('#co-metal-decision').count(),0);
-    assert.match(await tab.locator('#co-metal-history').innerText(),/0\.24567/);
+    assert.equal(await submit.locator('[name=amount_mt]').inputValue(),'0.24567');
     await tab.locator('.co-metal-page').getByRole('link',{name:'返回列表',exact:true}).click();
     await tab.waitForURL(origin+queue);
     await tab.locator('#co-metal-filter').waitFor();
+    assert.equal(await tab.locator('#co-metal-list').getByText(name,{exact:false}).count(),0);
+    await tab.goto(origin+'/cobalt-metal?'+new URLSearchParams({view:'outbound',search:name}));
+    const kpis=tab.locator('.co-metal-kpis');
+    await kpis.getByText(/0\.24567/).waitFor();
+    assert.match(await kpis.innerText(),/1 车 \/ 1/);
    }finally{await editor.close();}
   });
   await t.test('cobalt scoped map restores stale warehouse, locations, and unrelated stock filters',async()=>{

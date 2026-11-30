@@ -2,7 +2,7 @@
 window.Permissions469R2={
  names:{
  'preparation-plan:write':['创建、编辑及提交','Create, edit and submit'],'preparation-plan:review':['审核备货计划','Review preparation plans'],
- 'co:metal-read':['查看钴金属量','View cobalt metal'],'co:metal-submit':['录入及提交金属量','Enter and submit metal'],
+ 'co:metal-read':['查看及录入钴金属量','View and record cobalt metal'],'co:metal-submit':['旧版金属量提交（已合并）','Legacy metal submission (merged)'],
  'dashboard:read':['查看总览','View overview'],'inventory:read':['库存 / 地图','Stock / map'],'inventory:correct-request':['捆包更正申请','Request Bundle Correction'],'inventory:correct-review':['捆包更正审核','Review Bundle Correction'],'inventory:export':['导出库存 / 到厂 / 计划','Export stock / arrivals / plans'],'report:read':['查看报表','View reports'],'master:read':['读取业务选项','Read business options'],'master:write':['维护基础资料','Maintain master data'],'customer:read':['查看客户 / 合同','View customers / contracts'],'customer:write':['维护客户 / 合同','Maintain customers / contracts'],
  'plan:read':['查看计划','View plans'],'plan:write':['新建 / 编辑 / 关闭申请','Create / edit / request closure'],'plan:approve':['初审','Initial review'],'plan:commerce-approve':['终审','Final review'],'dispatch:read':['查看派车单','View dispatches'],'dispatch:write':['导入 / 维护车辆','Import / maintain vehicles'],
  'receipt:read':['查看入库单','View receipts'],'receipt:write':['新建 / 编辑 / 提交','Create / edit / submit'],'receipt:review':['入库审核','Review receipt'],'allocation:read':['查看备货 / 作业','View lots / work'],'allocation:write':['建单 / 检斤 / 取样 / 铅封','Create / weigh / sample / seal'],'allocation:review':['备货审核 / 更正','Review / correct preparation'],'lot:revoke':['撤回 / 撤销审核','Withdraw / revoke review'],'lot:cancel-approve':['取消审批','Review cancellation'],

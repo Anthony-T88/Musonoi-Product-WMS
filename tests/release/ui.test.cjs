@@ -40,6 +40,64 @@ test('loading correction controls and approval history stay on the current docum
   assert.equal(await license.inputValue(),'');
  }finally{await browser?.close();await app.close();}
 });
+test('an issued BP sheet can replace its lot selection on a narrow screen',async()=>{
+ const f=E.fixture(),fixture=JSON.parse(require('node:fs').readFileSync(path.join(E.runtime,'rc2-copper-results.json'),'utf8'));
+ assert.equal(fixture.database,f.database);
+ const bp=fixture.bpCase;
+ assert(bp,'Run native copper acceptance to seed the BP revision');
+ const origin='http://127.0.0.1:4411',app=await require('../../server/app.cjs').build({config:{...f.appCfg,port:4411,origin}});
+ let browser;
+ try{
+  await app.listen({host:'127.0.0.1',port:4411});
+  browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
+  const page=await browser.newPage({viewport:{width:390,height:900}});
+  await page.addLocatorHandler(page.locator('#task-notice[open]'),()=>page.evaluate(()=>document.querySelector('#task-notice [data-task-dismiss]')?.click()));
+  const archive='/customs/bp?'+new URLSearchParams({view:'documents',document_no:bp.number}),admin=f.accounts.find(a=>a.role==='admin');
+  await page.goto(origin+archive);
+  await page.locator('#login-username').fill(admin.username);
+  await page.locator('#login-password').fill(admin.password);
+  await page.locator('#login-form button[type=submit]').click();
+  const change=page.locator('#bp-change-lots'),picker=page.locator('#dialog[open] #bp-lot-picker');
+  const source=page.locator('#customs-bp-review-rows');
+  await page.locator('[data-bp-edit-doc="'+bp.docId+'"]').click();
+  await source.getByText(bp.existingLot,{exact:true}).waitFor();
+  const selectMissing=async()=>{
+   await change.click();
+   await picker.locator('input[name=batch_no]').fill(bp.nextLot);
+   await picker.locator('#bp-lot-search').getByRole('button',{name:'查询',exact:true}).click();
+   const row=picker.locator('#bp-revision-lot-table tr').filter({has:page.getByText(bp.nextLot,{exact:true})});
+   await row.locator('[data-bp-add-lot]').click();
+   assert.equal(await picker.locator('#bp-picked-lots li').count(),2);
+   await picker.locator('#bp-lot-apply').click();
+   await source.getByText(bp.nextLot,{exact:true}).waitFor();
+  };
+  await change.click();
+  await picker.locator('[data-bp-remove-lot]').click();
+  assert(await picker.locator('#bp-lot-apply').isDisabled());
+  await picker.locator('#bp-lot-cancel').click();
+  await source.getByText(bp.existingLot,{exact:true}).waitFor();
+  await selectMissing();
+  await change.click();
+  await picker.locator('#bp-lot-reset').click();
+  await picker.locator('#bp-lot-apply').click();
+  assert.equal(await source.getByText(bp.nextLot,{exact:true}).count(),0);
+  await selectMissing();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.locator('#customs-bp-form textarea[name=batch_reason]').fill('补选遗漏的备货批次');
+  await page.locator('#customs-bp-form').getByRole('button',{name:'预览BP表',exact:true}).click();
+  const save=page.locator('#customs-bp-proof').getByRole('button',{name:'保存并重新生成',exact:true});
+  await page.locator('.bp-proof-sheet').getByText(bp.nextLot,{exact:true}).waitFor();
+  const before=await page.evaluate(id=>API.request('/customs/bp/'+id),bp.docId);
+  assert.equal(before.revision,bp.revision);
+  await save.click();
+  await page.locator('#business-title').filter({hasText:'BP表修订已保存'}).waitFor();
+  const latest=await page.evaluate(id=>API.request('/customs/bp/'+id),bp.docId);
+  assert.equal(latest.revision,bp.revision+1);
+  assert.equal(latest.number,bp.number);
+  assert.equal(latest.rows.length,2);
+  assert.equal(latest.versions[0].batch_change_reason,'补选遗漏的备货批次');
+ }finally{await browser?.close();await app.close();}
+});
 test('online commercial numbers keep the complete invoice or packing list identifier',()=>{
  const {documentNo}=require('../../dist/plan-display.js');
  const invoice='RMM-2609-CU-SYNTH-01',packing=invoice+'-PL';

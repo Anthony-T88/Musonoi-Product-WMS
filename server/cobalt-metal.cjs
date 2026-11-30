@@ -1,26 +1,27 @@
 'use strict';
 const B=require('./business-common.cjs'),C=require('./cobalt.cjs'),S=require('./cobalt-sales.cjs');
 const base='/api/v1/cobalt/metal',idPattern='[0-9a-fA-F-]{36}';
-const readPermission='co:metal-read',submitPermission='co:metal-submit';
+const readPermission='co:metal-read';
 const submissionPath=new RegExp('^'+base+'/outbounds/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/submit$');
 const isSubmission=(path,method)=>method==='POST'&&submissionPath.test(path);
 const allowed=(path,method)=>method==='GET'&&new RegExp('^'+base+'(?:|/export|/outbounds/'+idPattern+')$').test(path)
- ||method==='POST'&&new RegExp('^'+base+'/outbounds/'+idPattern+'/(?:submit|confirm|reject)$').test(path);
+ ||isSubmission(path,method);
 const enabled=async c=>(await c.query("SELECT to_regclass('public.co_metal_outbound') IS NOT NULL ok")).rows[0].ok;
-const canDecide=user=>user.permissions.includes('outbound:production-approve');
+const allOutboundPermissions=[readPermission,'outbound:read'];
+const historicalPermissions=['outbound:read','outbound:logistics-review','outbound:production-approve'];
 const canReadInventory=user=>user.permissions.includes(readPermission)||user.permissions.includes('co:read');
-const canReadAll=user=>user.permissions.includes(readPermission)||user.permissions.includes('outbound:read');
+const canReadAll=user=>allOutboundPermissions.some(code=>user.permissions.includes(code));
 // Generic archived stock issue documents still use their existing permissions.
-const canReadHistorical=user=>user.permissions.includes('outbound:read')||user.permissions.includes('outbound:logistics-review')||canDecide(user);
-const canReadOutbound=user=>canReadAll(user)||canReadHistorical(user);
-const canSubmit=user=>user.permissions.includes(readPermission)&&user.permissions.includes(submitPermission);
+const canReadHistorical=user=>historicalPermissions.some(code=>user.permissions.includes(code));
+const outboundPermission=user=>[readPermission,...historicalPermissions].find(code=>user.permissions.includes(code));
+const canReadOutbound=user=>Boolean(outboundPermission(user));
 function authorized(auth,allows){
  return async req=>{
   await auth(req);
   if(!allows(req.user,req))throw B.error(403,'当前账号没有此操作权限');
  };
 }
-const authorizeSubmission=auth=>authorized(auth,canSubmit);
+const authorizeSubmission=auth=>authorized(auth,canReadOutbound);
 const authorizePage=auth=>authorized(auth,(user,req)=>{
  if(req.query.detail!==undefined||req.query.view==='outbound')return canReadOutbound(user);
  if(req.query.view==='inventory')return canReadInventory(user);
@@ -124,8 +125,7 @@ async function detail(c,req,orderId,{includeHistory=true,historicalOnly=false}={
  if(!row)return null;
  const history=includeHistory?(await c.query(`SELECT e.*,round(e.amount_mt,5)::text display_mt,u.display_name actor_name
   FROM ${eventTable(row)} e JOIN users u ON u.id=e.actor_id WHERE outbound_id=$1 ORDER BY version DESC`,[row.outbound_id])).rows:undefined;
- return {...row,history,can_submit:canSubmit(req.user)&&row.latest_action!=='SUBMITTED',
-  can_decide:canDecide(req.user)&&row.latest_action==='SUBMITTED'&&(B.canSelfReview(req)||row.latest_actor_id!==req.user.id)};
+ return {...row,history,can_submit:row.historical_import?canReadOutbound(req.user):canReadAll(req.user),can_decide:false};
 }
 const eventTable=row=>row.historical_import?'co_historical_metal_events':'co_metal_events';
 const inventorySort={date:'received_at',batch:'preparation_batch_no',net:'sum(net_kg)'};
@@ -148,12 +148,13 @@ async function list(c,req,q,exporting=false){
  const groups=stock?` FROM co_metal_inventory i${f.where()} GROUP BY preparation_id,document_no,preparation_batch_no,status`:null;
  const sql=stock?`SELECT preparation_id,document_no,preparation_batch_no,status,min(received_at) received_at,
   string_agg(DISTINCT location_code,' / ' ORDER BY location_code) location_codes,${weightTotals}${groups}`:shipment+f.where();
- const count=stock?'SELECT count(*) FROM (SELECT 1'+groups+') batches':'SELECT count(*) '+outboundFrom+f.where();
- const total=Number((await c.query(count,f.args)).rows[0].count);
+ const count=stock?'SELECT count(*) FROM (SELECT 1'+groups+') batches':'SELECT '+shipTotals+' '+outboundFrom+f.where();
+ const {rows:[counts]}=await c.query(count,f.args);
+ const total=stock?Number(counts.count):counts.vehicles;
  if(exporting&&total>10000)throw B.error(413,'CO_METAL_EXPORT_LIMIT');
  const order=(stock?inventorySort:outboundSort)[opts.sort]+' '+opts.direction+' NULLS LAST,'+(stock?'preparation_id':'m.outbound_id');
  const items=(await c.query(sql+' ORDER BY '+order+(exporting?'':' LIMIT 50 OFFSET '+(opts.page-1)*50),f.args)).rows;
- return {...opts,total,items};
+ return {...opts,total,items,filteredTotals:stock?null:counts};
 }
 async function exportBook(req,data){
  const en=req.user.language_code==='en',book=new(require('exceljs').Workbook)();
@@ -188,43 +189,36 @@ async function exportBook(req,data){
  sheet.pageSetup={orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'1:1'};
  return Buffer.from(await book.xlsx.writeBuffer());
 }
-const writePermissions={submit:submitPermission,confirm:'outbound:production-approve',reject:'outbound:production-approve'};
-async function decide(c,req,action){
+async function save(c,req){
  const body=req.body,id=B.uuid(req.params.id);
- if(!body||Object.keys(body).some(k=>!['version','reason',...(action==='submit'?['amount_mt']:[])].includes(k))||
+ if(!body||Object.keys(body).some(k=>!['version','reason','amount_mt'].includes(k))||
   !Number.isSafeInteger(body.version)||body.version<0)throw B.error(400,'CO_METAL_INPUT');
  const reason=B.text(body.reason,'CO_METAL_REASON',1000);
- if(action==='submit'&&(typeof body.amount_mt!=='string'||!/^\d{1,16}(\.\d{1,5})?$/.test(body.amount_mt)||!/[1-9]/.test(body.amount_mt)))
+ if(typeof body.amount_mt!=='string'||!/^\d{1,16}(\.\d{1,5})?$/.test(body.amount_mt)||!/[1-9]/.test(body.amount_mt))
   throw B.error(400,'CO_METAL_AMOUNT');
  await c.query(`SELECT pg_advisory_xact_lock(hashtextextended('co-metal:'||outbound_id,0))
   FROM (SELECT id outbound_id FROM co_outbounds WHERE order_id=$1
    UNION ALL SELECT id FROM historical_business_documents WHERE id=$1 AND kind='OUTBOUND') target
   ORDER BY outbound_id`,[id]);
- const row=await detail(c,req,id,{includeHistory:false});
+ const row=await detail(c,req,id,{includeHistory:false,historicalOnly:!canReadAll(req.user)});
  if(!row)throw B.error(404,'CO_METAL_NOT_POSTED');
  if(row.version!==body.version)throw B.error(409,'CO_METAL_STALE');
- if(action==='submit'&&!row.can_submit)throw B.error(409,'CO_METAL_PENDING');
- if(action!=='submit'&&!row.can_decide)throw B.error(403,'CO_METAL_PERMISSION');
+ if(!row.can_submit)throw B.error(403,'CO_METAL_PERMISSION');
  const event=(await c.query(`INSERT INTO ${eventTable(row)}(outbound_id,version,action,amount_mt,actor_id,reason)
-  VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[row.outbound_id,row.version+1,
-  {submit:'SUBMITTED',confirm:'CONFIRMED',reject:'REJECTED'}[action],
-  action==='submit'?body.amount_mt:action==='confirm'?row.pending_metal_mt:null,req.user.id,reason])).rows[0];
+  VALUES($1,$2,'CONFIRMED',$3,$4,$5) RETURNING *`,[row.outbound_id,row.version+1,body.amount_mt,req.user.id,reason])).rows[0];
  const entity=row.historical_import?'historical_movement_documents':'co_outbounds';
- await B.audit(c,req,'co_metal_'+action,entity,row.historical_source_id||row.outbound_id,
-  {version:row.version,confirmed_metal_mt:row.confirmed_metal_mt},event);
+ await B.audit(c,req,'co_metal_save',entity,row.historical_source_id||row.outbound_id,
+  {version:row.version,confirmed_metal_mt:row.confirmed_metal_mt,previous_pending_mt:row.pending_metal_mt},event);
  return {...event,id:row.order_id,project_id:row.project_id,warehouse_id:row.warehouse_id,customer_id:row.customer_id};
 }
 async function register({app,pool,auth,permitted,csrf}){
  const readOutbound=authorized(auth,canReadOutbound);
  const read=authorized(auth,(user,req)=>req.query.view==='outbound'?canReadOutbound(user):canReadInventory(user));
  app.get(base,{preHandler:read},req=>C.readTransaction(pool,async c=>{
-  const result=await list(c,req,req.query),scope=Object.fromEntries(filters.filter(k=>req.query[k]).map(k=>[k,req.query[k]]));
-  const historicalOnly=!canReadAll(req.user),dated=result.view==='outbound'&&(req.query.from||req.query.to);
-  const totals=await summary(c,req,scope,undefined,historicalOnly);
-  if(dated){
-   const selected=outboundFilter(req.user,{...scope,from:req.query.from,to:req.query.to},historicalOnly);
-   totals.period=(await c.query('SELECT '+shipTotals+' '+outboundFrom+selected.where(),selected.args)).rows[0];
-  }
+  const {filteredTotals,...result}=await list(c,req,req.query);
+  const scope=Object.fromEntries(filters.filter(k=>req.query[k]).map(k=>[k,req.query[k]]));
+  const totals=await summary(c,req,scope,undefined,!canReadAll(req.user));
+  if(filteredTotals)totals.period=filteredTotals;
   if(result.view==='inventory'){
    const report=await require('./cobalt-reports.cjs').build(c,req,scope);
    const analysis=await require('./overview-analysis.cjs').cobalt(c,req,report);
@@ -246,7 +240,7 @@ async function register({app,pool,auth,permitted,csrf}){
   if(!row)throw B.error(404,'CO_METAL_NOT_POSTED');
   return row;
  }));
- for(const [action,permission] of Object.entries(writePermissions))
-  app.post(base+'/outbounds/:id/'+action,{preHandler:[action==='submit'?authorizeSubmission(auth):permitted(permission),csrf]},req=>S.mutation(pool,req,permission,c=>decide(c,req,action)));
+ app.post(base+'/outbounds/:id/submit',{preHandler:[authorizeSubmission(auth),csrf]},
+  req=>S.mutation(pool,req,outboundPermission(req.user),c=>save(c,req)));
 }
 module.exports={allowed,enabled,register,summary,detail,preparation,exportBook,canReadHistorical,authorizePage,authorizeSubmission,isSubmission};

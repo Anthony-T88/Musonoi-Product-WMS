@@ -11,7 +11,7 @@ const allowed=(path,method)=>method==='GET'&&(/^\/api\/v1\/cobalt\/customs\/pack
  method==='POST'&&/^\/api\/v1\/cobalt\/customs\/bp(?:\/(?:agencies|template|preview|print\/preview|[0-9a-f-]{36}\/print\/preview))?$/i.test(path)||
  method==='PATCH'&&/^\/api\/v1\/cobalt\/customs\/bp\/(?:agencies\/)?[0-9a-f-]{36}$/i.test(path)||
  method==='DELETE'&&/^\/api\/v1\/cobalt\/customs\/bp\/agencies\/[0-9a-f-]{36}$/i.test(path);
-const clearanceScope=`NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.source_context) f WHERE NOT EXISTS(
+const clearanceScope=context=>`NOT EXISTS(SELECT 1 FROM jsonb_array_elements(${context}) f WHERE NOT EXISTS(
  SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=(f->>'project_id')::uuid
  AND(s.customer_id IS NULL OR s.customer_id=(f->>'customer_id')::uuid)
  AND(s.warehouse_id IS NULL OR s.warehouse_id=(f->>'warehouse_id')::uuid)))`;
@@ -69,9 +69,10 @@ const cuSql=`SELECT l.id,l.code,l.version,d.version plan_version,NULL::integer e
 const coList=`SELECT l.id,l.code,sp.project_id,sp.customer_id,c.name customer,${coBatch} batch,ARRAY[upper(btrim(${coBatch}))] batch_nos,
  l.transport_snapshot->>'truck_no' truck,e.logistics_at approved_at,round(l.actual_net_kg/1000,6)::text net_mt ${coFrom}`;
 const cuList=`SELECT l.id,l.code,l.project_id,l.customer_id,c.name customer,x.batch,x.batch_nos,${cuTruck} truck,l.logistics_review_at approved_at,x.net_mt ${cuFrom(false)}`;
-const claimed=(alias,product)=>`(EXISTS(SELECT 1 FROM customs_bp_batch_claims c WHERE c.product_code=${product}
- AND c.project_id=${alias}.project_id AND c.batch_no=ANY(${alias}.batch_nos))
- OR EXISTS(SELECT 1 FROM customs_bp_documents b WHERE b.product_code=${product} AND b.source_ids @> ARRAY[${alias}.id]))`;
+const claimed=(alias,product,except='NULL')=>`(EXISTS(SELECT 1 FROM customs_bp_batch_claims c WHERE c.product_code=${product}
+ AND c.project_id=${alias}.project_id AND c.batch_no=ANY(${alias}.batch_nos) AND c.document_id IS DISTINCT FROM ${except}::uuid)
+ OR EXISTS(SELECT 1 FROM customs_bp_documents b WHERE b.product_code=${product} AND b.id IS DISTINCT FROM ${except}::uuid
+ AND coalesce(b.current_source_ids,b.source_ids) @> ARRAY[${alias}.id]))`;
 const rowFields={batch:160,truck:80,trailer_one:80,trailer_two:80,container:80,transporter:160,driver:160,passport:80,quantity:8,net_mt:32,gross_mt:32,packing_list_no:160,loading_date:10};
 const editableHeader={mode:60,border:120,signature_date:10};
 const choices={modes:['ROAD','RAILWAY'],borders:['Kasumbalesa','Sakania','Mokambo']};
@@ -134,20 +135,21 @@ async function list(c,req){
   FROM eligible WHERE NOT ${claimed('eligible','$2')} AND ($3::uuid IS NULL OR customer_id=$3) AND ($4='' OR strpos(lower(batch),lower($4))>0)
   GROUP BY batch_key,customer_id HAVING bool_or($7='' OR strpos(lower(concat_ws(' ',batch,code,customer,truck)),lower($7))>0)
  ), visible AS MATERIALIZED (
-  SELECT d.id,coalesce(r.number,d.document_no) document_no,d.created_at,d.source_context FROM customs_bp_documents d
-  LEFT JOIN LATERAL (SELECT nullif(snapshot->>'number','') number FROM customs_bp_revisions
+  SELECT d.id,coalesce(nullif(r.snapshot->>'number',''),d.document_no) document_no,d.created_at,
+   coalesce(r.snapshot->'source_context',d.source_context) source_context,coalesce(r.snapshot,d.snapshot) snapshot,
+   cardinality(coalesce(d.current_source_ids,d.source_ids)) vehicle_count,coalesce(r.revision,1) revision
+  FROM customs_bp_documents d LEFT JOIN LATERAL (SELECT revision,snapshot FROM customs_bp_revisions
    WHERE document_id=d.id ORDER BY revision DESC LIMIT 1) r ON true
-  WHERE d.product_code=$2 AND ${clearanceScope}
+  WHERE d.product_code=$2 AND ${clearanceScope("coalesce(r.snapshot->'source_context',d.source_context)")}
  ), matching AS MATERIALIZED (
-  SELECT d.id,d.document_no,d.created_at FROM visible d
+  SELECT d.* FROM visible d
   WHERE ($3 IS NULL OR d.source_context @> jsonb_build_array(jsonb_build_object('customer_id',$3::text)))
    AND ($5='' OR strpos(lower(d.document_no),lower($5))>0)
    AND ($6::date IS NULL OR (d.created_at AT TIME ZONE 'Africa/Lubumbashi')::date=$6)
-   AND ($4='' OR EXISTS(SELECT 1 FROM customs_bp_documents s
-    CROSS JOIN LATERAL jsonb_array_elements(s.snapshot->'rows'||coalesce(s.snapshot->'original'->'rows','[]')) r
-    WHERE s.id=d.id AND strpos(lower(r->>'batch'),lower($4))>0))
+   AND ($4='' OR EXISTS(SELECT 1 FROM jsonb_array_elements(d.snapshot->'rows'||coalesce(d.snapshot->'original'->'rows','[]')) r
+    WHERE strpos(lower(r->>'batch'),lower($4))>0))
  ), bp_page AS (
-  SELECT id,document_no,created_at FROM matching ORDER BY created_at DESC,id LIMIT $10 OFFSET $11
+  SELECT * FROM matching ORDER BY created_at DESC,id LIMIT $10 OFFSET $11
  ), customers AS (
   SELECT customer_id id,customer name FROM eligible
   UNION
@@ -158,11 +160,8 @@ async function list(c,req){
   coalesce((SELECT jsonb_agg(f ORDER BY approved_at DESC,batch_key,customer_id)
    FROM (SELECT * FROM grouped ORDER BY approved_at DESC,batch_key,customer_id LIMIT $8 OFFSET $9) f),'[]') items,
   coalesce((SELECT jsonb_agg(f ORDER BY created_at DESC,id) FROM (
-   SELECT s.id,b.document_no,s.created_at,cardinality(s.source_ids) vehicle_count,coalesce(r.revision,1) revision,
-    coalesce(r.snapshot,s.snapshot)->'header'->>'customer' customer,
-    coalesce(r.snapshot,s.snapshot)->'total'->>'net_mt' net_mt,coalesce(r.snapshot,s.snapshot)->'total'->>'gross_mt' gross_mt
-   FROM bp_page b JOIN customs_bp_documents s ON s.id=b.id
-   LEFT JOIN LATERAL (SELECT revision,snapshot FROM customs_bp_revisions WHERE document_id=s.id ORDER BY revision DESC LIMIT 1) r ON true) f),'[]') documents,
+   SELECT id,document_no,created_at,vehicle_count,revision,snapshot->'header'->>'customer' customer,
+    snapshot->'total'->>'net_mt' net_mt,snapshot->'total'->>'gross_mt' gross_mt FROM bp_page) f),'[]') documents,
   coalesce((SELECT jsonb_agg(customers ORDER BY name,id) FROM customers),'[]') customer_options`,
  [req.user.id,req.productCode,customer,batch,documentNo,generatedDate,legacy,size,(page-1)*size,documentSize,(documentPage-1)*documentSize]);
  return {...result,page,page_size:size,document_page:documentPage,document_page_size:documentSize};
@@ -173,23 +172,24 @@ function selection(body){
  if(new Set(ids).size!==ids.length)throw B.error(400,'BP_SELECTION_REQUIRED');
  return ids;
 }
-async function chosen(c,req,ids){
+async function chosen(c,req,ids,doc=null){
  const co=req.productCode===CO;
- const {rows}=await c.query(`SELECT eligible.*,${claimed('eligible','$3')} claimed FROM (${coords(co)}) eligible WHERE id=ANY($2::uuid[]) ORDER BY id`,
-  [req.user.id,ids,req.productCode]);
+ const {rows}=await c.query(`SELECT eligible.*,${claimed('eligible','$3','$4')} claimed FROM (${coords(co)}) eligible WHERE id=ANY($2::uuid[]) ORDER BY id`,
+  [req.user.id,ids,req.productCode,doc?.id||null]);
  if(rows.length!==ids.length)throw B.error(409,'BP_SOURCE_CHANGED');
- if(new Set(rows.map(row=>row.customer_id)).size!==1)throw B.error(409,'BP_CUSTOMER_MISMATCH');
+ const {customer_id,project_id}=doc||rows[0];
+ if(rows.some(row=>row.customer_id!==customer_id||row.project_id!==project_id))throw B.error(409,'BP_CUSTOMER_MISMATCH');
  if(rows.some(row=>row.claimed))throw B.error(409,'BP_BATCH_LOCKED');
  if(rows.some(row=>!row.batch||!row.batch_nos?.length))throw B.error(409,'BP_SOURCE_CHANGED');
- const template=await Templates.active(c,req.productCode),{title,...fixed}=template.fields;
- const header={...fixed,...sourceHeader({customer:rows[0].customer,license:join(rows,'license'),loading_date:join(rows,'loading_date')},co)};
+ const basis=doc?await archiveBasis(c,req,doc):await templateBasis(c,req.productCode);
+ const header={...basis.header,...sourceHeader({customer:rows[0].customer,license:join(rows,'license'),loading_date:join(rows,'loading_date')},co)};
  // Source signatures include every business field and the latest approval version.
- return {token:hash([template.revision,template.fields,rows]),rows,project_id:rows[0].project_id,header,template_title:title,
-  template_revision:template.revision,data:rows.map(row=>fieldMap(rowFieldsFrom(row),rowFields))};
+ return {...basis,token:hash([doc?.id,doc?.revision,basis.template_revision,basis.template_title,header,rows]),rows,
+  project_id,header,data:rows.map(row=>fieldMap(rowFieldsFrom(row),rowFields))};
 }
 const rowFieldsFrom=row=>Object.fromEntries(Object.keys(rowFields).map(k=>[k,row[k]??'']));
 const draftFields={ids:0,token:0,number:0,header:0,agency_id:0,agency_version:0};
-const editFields={revision:0,number:0,header:0,agency_id:0,agency_version:0};
+const editFields={revision:0,number:0,header:0,agency_id:0,agency_version:0,ids:0,token:0,reason:0};
 
 async function declaration(c,req,body,project,{prior,lock=false}={}){
  const edited=fieldMap(body.header,editableHeader);
@@ -201,10 +201,10 @@ async function declaration(c,req,body,project,{prior,lock=false}={}){
  return {...agency,...edited,signature_date:B.date(signature_date)};
 }
 
-async function draft(c,req,source,{lock=false}={}){
+async function draft(c,req,source,{prior,lock=false}={}){
  const body=req.body;
  if(body.token!==source.token)throw B.error(409,'BP_SOURCE_CHANGED');
- const {agency_id,...fields}=await declaration(c,req,body,source.project_id,{lock});
+ const {agency_id,...fields}=await declaration(c,req,body,source.project_id,{prior,lock});
  const original={header:source.header,rows:source.data};
  if(!source.header.customer||source.data.some(row=>!row.batch||!row.truck||!row.quantity||!row.net_mt||!row.gross_mt))
   throw B.error(409,'BP_REQUIRED_DETAILS');
@@ -245,14 +245,28 @@ async function documentNumber(c,product,value='',{reserve=false,documentId=null,
  return number;
 }
 
-async function save(c,req){
- const body=req.body;keys(body,draftFields);
- const ids=selection(body);
+async function lockSources(c,req,ids,doc){
  if(req.productCode===CO){
-  await chosen(c,req,ids);
+  await chosen(c,req,ids,doc);
   await c.query('SELECT id FROM co_loading_orders WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[ids]);
   await c.query('SELECT order_id FROM co_load_executions WHERE order_id=ANY($1::uuid[]) ORDER BY order_id FOR UPDATE',[ids]);
  }else await c.query('SELECT customs_bp_lock_cu($1,$2)',[req.user.id,ids]);
+}
+
+async function claimBatches(c,product,id,rows,replace=false){
+ if(replace)await c.query('DELETE FROM customs_bp_batch_claims WHERE document_id=$1 AND product_code=$2',[id,product]);
+ const batches=rows.flatMap(row=>row.batch_nos.filter(Boolean).map(batch_no=>[row.project_id,batch_no]));
+ const unique=[...new Map(batches.map(pair=>[pair.join('/'),pair])).values()];
+ const claims=await c.query(`INSERT INTO customs_bp_batch_claims(product_code,project_id,batch_no,document_id)
+  SELECT $1,project_id,batch_no,$2 FROM unnest($3::uuid[],$4::text[]) AS lot(project_id,batch_no)
+  ORDER BY project_id,batch_no ON CONFLICT DO NOTHING`,[product,id,unique.map(row=>row[0]),unique.map(row=>row[1])]);
+ if(claims.rowCount!==unique.length)throw B.error(409,'BP_BATCH_LOCKED');
+}
+
+async function save(c,req){
+ const body=req.body;keys(body,draftFields);
+ const ids=selection(body);
+ await lockSources(c,req,ids);
  const source=await chosen(c,req,ids);
  const snapshot=await draft(c,req,source,{lock:true});
  const number=await documentNumber(c,req.productCode,body.number??'',{reserve:true});
@@ -262,12 +276,7 @@ async function save(c,req){
  try{doc=(await c.query(`INSERT INTO customs_bp_documents(product_code,document_no,source_ids,source_context,snapshot,created_by)
   VALUES($1,$2,$3,$4,$5,$6) RETURNING id,document_no`,[req.productCode,number,ids,JSON.stringify(context),snapshot,req.user.id])).rows[0];}
  catch(err){if(err.code==='23505')throw B.error(409,'BP_NUMBER_IN_USE');throw err;}
- const batches=source.rows.flatMap(row=>row.batch_nos.filter(Boolean).map(batch_no=>[row.project_id,batch_no]));
- const unique=[...new Map(batches.map(pair=>[pair.join('/'),pair])).values()];
- const claims=await c.query(`INSERT INTO customs_bp_batch_claims(product_code,project_id,batch_no,document_id)
-  SELECT $1,project_id,batch_no,$2 FROM unnest($3::uuid[],$4::text[]) AS lot(project_id,batch_no)
-  ORDER BY project_id,batch_no ON CONFLICT DO NOTHING`,[req.productCode,doc.id,unique.map(row=>row[0]),unique.map(row=>row[1])]);
- if(claims.rowCount!==unique.length)throw B.error(409,'BP_BATCH_LOCKED');
+ await claimBatches(c,req.productCode,doc.id,source.rows);
  for(const row of source.rows)await B.audit(c,req,'customs_bp_generated',req.productCode===CO?'co_loading_orders':'loading_orders',row.id,null,{
   bp_id:doc.id,document_no:number,product_code:req.productCode,project_id:row.project_id,customer_id:row.customer_id,
   warehouse_id:row.warehouses.length===1?row.warehouses[0]:null
@@ -275,18 +284,25 @@ async function save(c,req){
  return {...doc,revision:1};
 }
 
-async function archived(c,req,revision=null){
+async function archived(c,req,revision=null,id=req.params.id){
+ const context="coalesce(r.snapshot->'source_context',d.source_context)";
  const doc=(await c.query(`SELECT d.id,d.document_no original_number,d.created_at,d.source_context->0->>'project_id' project_id,
-  CASE WHEN $4::integer=1 THEN d.snapshot ELSE coalesce(r.snapshot,d.snapshot) END snapshot,
+  d.source_context->0->>'customer_id' customer_id,${context} source_context,coalesce(d.current_source_ids,d.source_ids) source_ids,
+  coalesce(r.snapshot,d.snapshot) snapshot,
   CASE WHEN $4::integer=1 THEN 1 ELSE coalesce(r.revision,1) END revision
   FROM customs_bp_documents d LEFT JOIN LATERAL (
    SELECT snapshot,revision FROM customs_bp_revisions WHERE document_id=d.id AND ($4::integer IS NULL OR revision=$4::integer)
    ORDER BY revision DESC LIMIT 1) r ON true
-  WHERE d.product_code=$2 AND d.id=$3 AND ${clearanceScope}`,
- [req.user.id,req.productCode,B.uuid(req.params.id),revision])).rows[0];
+  WHERE d.product_code=$2 AND d.id=$3 AND ${clearanceScope(context)}`,
+ [req.user.id,req.productCode,B.uuid(id),revision])).rows[0];
  if(!doc||revision!==null&&doc.revision!==revision)throw B.error(404,'BP_NOT_FOUND');
  const number=doc.revision===1?doc.original_number:doc.snapshot.number||doc.original_number;
  return {...doc,document_no:number,snapshot:{...doc.snapshot,number}};
+}
+
+async function templateBasis(c,product){
+ const template=await Templates.active(c,product),{title,...header}=template.fields;
+ return {header,template_revision:template.revision,template_title:title};
 }
 
 async function archiveBasis(c,req,doc){
@@ -295,9 +311,8 @@ async function archiveBasis(c,req,doc){
   const {header}=await withPrintIdentification(c,req.productCode,snapshot);
   return {header,template_revision:snapshot.template_revision,template_title:snapshot.template_title};
  }
- const template=await Templates.active(c,req.productCode),{title,...fixed}=template.fields;
- return {header:{...fixed,...sourceHeader(snapshot.original?.header||snapshot.header,req.productCode===CO)},
-  template_revision:template.revision,template_title:title};
+ const basis=await templateBasis(c,req.productCode);
+ return {...basis,header:{...basis.header,...sourceHeader(snapshot.original?.header||snapshot.header,req.productCode===CO)}};
 }
 
 async function withPrintIdentification(c,product,snapshot){
@@ -328,12 +343,25 @@ function editorData(doc,basis){
 async function revised(c,req,doc,lock=false){
  keys(req.body,editFields);
  if(B.version(req.body.revision)!==doc.revision)throw B.error(409,'BP_REVISION_CHANGED');
- const basis=await archiveBasis(c,req,doc);
- const {agency_id,...fields}=await declaration(c,req,req.body,doc.project_id,{prior:doc.snapshot,lock});
- const requested=Object.hasOwn(req.body,'number')?req.body.number:doc.document_no;
- const number=requested===doc.document_no?requested:
+ const body=req.body,requested=Object.hasOwn(body,'number')?body.number:doc.document_no;
+ let snapshot,changed=null;
+ if(Object.hasOwn(body,'ids')){
+  const ids=selection(body),reason=typeof body.reason==='string'?body.reason.trim():'';
+  if(reason.length<5||reason.length>1000||reason.includes('\0'))throw B.error(400,'BP_BATCH_REASON_REQUIRED');
+  if(ids.length===doc.source_ids.length&&ids.every(id=>doc.source_ids.includes(id)))throw B.error(400,'BP_BATCH_UNCHANGED');
+  if(lock)await lockSources(c,req,ids,doc);
+  const source=await chosen(c,req,ids,doc);
+  snapshot=await draft(c,req,source,{prior:doc.snapshot,lock});
+  snapshot.source_context=scopeFor(source.rows);
+  changed={ids,rows:source.rows,reason};
+ }else{
+  const basis=await archiveBasis(c,req,doc);
+  const {agency_id,...fields}=await declaration(c,req,body,doc.project_id,{prior:doc.snapshot,lock});
+  snapshot={...doc.snapshot,...basis,header:{...basis.header,...fields},agency_id};
+ }
+ snapshot.number=requested===doc.document_no?requested:
   await documentNumber(c,req.productCode,requested,{reserve:lock,documentId:doc.id});
- return {...doc.snapshot,...basis,header:{...basis.header,...fields},agency_id,number};
+ return {snapshot,changed};
 }
 
 async function archiveBatches(c,req,rows){
@@ -361,12 +389,17 @@ async function editArchive(c,req){
  const id=B.uuid(req.params.id).toLowerCase();
  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['customs-bp-edit/'+id]);
  const doc=await archived(c,req);
- const snapshot=await revised(c,req,doc,true),revision=doc.revision+1;
- await c.query('INSERT INTO customs_bp_revisions(document_id,revision,snapshot,created_by) VALUES($1,$2,$3,$4)',
-  [id,revision,snapshot,req.user.id]);
- await B.audit(c,req,'customs_bp_revised','customs_bp_documents',id,
-  {document_no:doc.document_no,project_id:doc.project_id,product_code:req.productCode,revision:doc.revision},
-  {document_no:snapshot.number,project_id:doc.project_id,product_code:req.productCode,revision});
+ const {snapshot,changed}=await revised(c,req,doc,true),revision=doc.revision+1;
+ if(changed){
+  await claimBatches(c,req.productCode,id,changed.rows,true);
+  await c.query('UPDATE customs_bp_documents SET current_source_ids=$2 WHERE id=$1',[id,changed.ids]);
+ }
+ await c.query('INSERT INTO customs_bp_revisions(document_id,revision,snapshot,created_by,batch_change_reason) VALUES($1,$2,$3,$4,$5)',
+  [id,revision,snapshot,req.user.id,changed?.reason||null]);
+ const evidence=(data,number,version)=>({document_no:number,project_id:doc.project_id,product_code:req.productCode,revision:version,
+  ...(changed?{lots:data.rows.map(({batch,order_id})=>({batch,order_id})),total:data.total,reason:changed.reason}:{})});
+ await B.audit(c,req,changed?'customs_bp_batches_revised':'customs_bp_revised','customs_bp_documents',id,
+  evidence(doc.snapshot,doc.document_no,doc.revision),evidence(snapshot,snapshot.number,revision));
  return {id,document_no:snapshot.number,revision};
 }
 
@@ -380,7 +413,9 @@ async function status(c,req,url){
  const query=agency?`JOIN customs_bp_agencies a ON a.id=(r.response->>'id')::uuid
   WHERE EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=a.project_id)`:
   template?`JOIN customs_bp_templates t ON t.id=(r.response->>'id')::uuid WHERE t.product_code=$4`:
-  `JOIN customs_bp_documents d ON d.id=(r.response->>'id')::uuid WHERE d.product_code=$4 AND ${clearanceScope}`;
+  `JOIN customs_bp_documents d ON d.id=(r.response->>'id')::uuid LEFT JOIN customs_bp_revisions v
+    ON v.document_id=d.id AND v.revision=(r.response->>'revision')::int
+   WHERE d.product_code=$4 AND ${clearanceScope("coalesce(v.snapshot->'source_context',d.source_context)")}`;
  const {rowCount}=await c.query(`SELECT 1 FROM idempotency_requests r ${query}
   AND r.actor_id=$1 AND r.route=$2 AND r.key=$3`,[req.user.id,method+' /api/v1'+path,key,...(agency?[]:[req.productCode])]);
  return {committed:rowCount===1};
@@ -415,10 +450,14 @@ function register({app,pool,permitted,csrf}){
   for(const method of ['PATCH','DELETE'])app.route({method,url:url+'/agencies/:id',preHandler:[permission,csrf],
    handler:req=>B.mutate(pool,req,c=>Agencies.change(c,req))});
   app.post(url+'/preview',{preHandler:[permission,csrf]},req=>C.readTransaction(pool,async c=>{
-   const source=await chosen(c,req,selection(req.body));
-   return {header:{...source.header,mode:'',border:'',agency:'',signature_date:date()},
+   keys(req.body,{ids:0,document_id:0,revision:0});
+   const doc=req.body.document_id?await archived(c,req,null,req.body.document_id):null;
+   if(doc&&B.version(req.body.revision)!==doc.revision)throw B.error(409,'BP_REVISION_CHANGED');
+   const source=await chosen(c,req,selection(req.body),doc);
+   return {header:{...source.header,mode:doc?.snapshot.header.mode||'',border:doc?.snapshot.header.border||'',
+     agency:doc?.snapshot.header.agency||'',signature_date:doc?.snapshot.header.signature_date||date()},
     rows:source.data.map((row,i)=>({...row,id:source.rows[i].id,code:source.rows[i].code})),
-    token:source.token,number:await documentNumber(c,req.productCode,'',{allowManual:true}),options:choices,template_revision:source.template_revision,
+    token:source.token,number:doc?.document_no||await documentNumber(c,req.productCode,'',{allowManual:true}),options:choices,template_revision:source.template_revision,
     project_id:source.project_id,agencies:await Agencies.list(c,req,source.project_id)};
   }));
   app.post(url+'/print/preview',{preHandler:[permission,csrf]},req=>C.readTransaction(pool,async c=>{
@@ -432,13 +471,20 @@ function register({app,pool,permitted,csrf}){
    req=>status(pool,req,url));
   app.get(url+'/:id',{preHandler:permission},req=>C.readTransaction(pool,async c=>{
    const doc=await archived(c,req),view=editorData(doc,await archiveBasis(c,req,doc));
-   const {rows}=await c.query(`SELECT r.revision,r.created_at,coalesce(nullif(r.snapshot->>'number',''),d.document_no) document_no
-    FROM customs_bp_documents d JOIN customs_bp_revisions r ON r.document_id=d.id WHERE d.id=$1 ORDER BY r.revision DESC`,[doc.id]);
-   return {...view,options:choices,project_id:doc.project_id,agencies:await Agencies.list(c,req,doc.project_id),
-    versions:[...rows,{revision:1,created_at:doc.created_at,document_no:doc.original_number}]};
+   const {rows}=await c.query(`SELECT v.revision,v.created_at,v.batch_change_reason,u.display_name actor_name,
+     coalesce(nullif(v.snapshot->>'number',''),d.document_no) document_no
+    FROM customs_bp_documents d CROSS JOIN LATERAL (
+     SELECT 1 revision,d.created_at,d.created_by,NULL::text batch_change_reason,NULL::jsonb snapshot
+     UNION ALL SELECT revision,created_at,created_by,batch_change_reason,snapshot FROM customs_bp_revisions WHERE document_id=d.id
+    ) v LEFT JOIN users u ON u.id=v.created_by
+    WHERE d.id=$2 AND ${clearanceScope("coalesce(v.snapshot->'source_context',d.source_context)")} ORDER BY v.revision DESC`,
+    [req.user.id,doc.id]);
+   return {...view,options:choices,project_id:doc.project_id,customer_id:doc.customer_id,source_ids:doc.source_ids,
+    agencies:await Agencies.list(c,req,doc.project_id),versions:rows};
   }));
   app.post(url+'/:id/print/preview',{preHandler:[permission,csrf]},req=>C.readTransaction(pool,async c=>{
-   const snapshot=await withPrintIdentification(c,req.productCode,await revised(c,req,await archived(c,req)));
+   const {snapshot:prepared}=await revised(c,req,await archived(c,req));
+   const snapshot=await withPrintIdentification(c,req.productCode,prepared);
    return {number:snapshot.number,content:E.content(snapshot)};
   }));
   app.patch(url+'/:id',{preHandler:[permission,csrf]},req=>B.mutate(pool,req,c=>editArchive(c,req)));

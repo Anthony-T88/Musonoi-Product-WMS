@@ -1,5 +1,5 @@
 'use strict';
-globalThis.ClientRelease=Object.freeze({version:'4.9.1',displayVersion:'4.9.1',revision:'4.9.1-ui3'});
+globalThis.ClientRelease=Object.freeze({version:'4.9.1',displayVersion:'4.9.1',revision:'4.9.1-ui4'});
 
 if(typeof document!=='undefined'){
  let language='zh-CN';

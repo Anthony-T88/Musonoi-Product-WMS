@@ -325,7 +325,7 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal(Number(report.execution[0].invoiced_net_kg),647.123);
   assert.equal((await api('/cobalt/metal/outbounds/'+matched.order.id)).shipment_status,'PENDING_ARECOMS');
  });
- await check('estimated cobalt and independent ARECOMS confirmation remain separate from physical posting',async()=>{
+ await check('authorized ARECOMS saves update totals immediately while preserving physical posting',async()=>{
   const base='/cobalt/metal/outbounds/'+matched.order.id,initial=await api(base);
   assert.equal(initial.shipment_status,'PENDING_ARECOMS');assert.equal(initial.legacy_metal_mt,'1.23456789');
   assert.equal(initial.estimated_metal_mt,'0.23296428');assert.equal(initial.estimated_mt,'0.23296');
@@ -364,9 +364,12 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    await c.query('UPDATE user_scopes SET customer_id=NULL WHERE user_id=$1',[office.id]);
    await signIn(office);
   }
-  await api(base+'/submit','site_supervisor',proposal,403);
+  await api(base+'/submit','limited_viewer',proposal,403);
   await api(base+'/submit',officeRole,{...proposal,amount_mt:'0.00000'},400);
   await api(base+'/submit',officeRole,{...proposal,amount_mt:'0.123456'},400);
+  const legacyGrant=await c.query("DELETE FROM role_permissions WHERE role_code=$1 AND permission_code='co:metal-submit'",[officeRole]);
+  await signIn(office);
+  assert((await api('/me',officeRole)).permissions.includes('co:metal-read'));
   const key=crypto.randomUUID(),submissions=await Promise.all([request(base+'/submit',officeRole,proposal,key),request(base+'/submit',officeRole,proposal,key)]);
   assert(submissions.every(r=>r.statusCode===200),submissions.map(r=>r.body).join(' '));
   assert.deepEqual(submissions[0].json(),submissions[1].json());
@@ -387,30 +390,21 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    await api(submitStatus,officeRole,undefined,403);
   }finally{
    if(removed.rowCount)await c.query("INSERT INTO role_permissions VALUES($1,'co:read')",[officeRole]);
+   if(legacyGrant.rowCount)await c.query("INSERT INTO role_permissions VALUES($1,'co:metal-submit')",[officeRole]);
    await c.query('UPDATE user_scopes SET customer_id=NULL WHERE user_id=$1',[office.id]);
    await signIn(office);
   }
-  assert.equal((await api(base)).shipment_status,'PENDING_ARECOMS');
-  const decision={version:1,reason:'Verified ARECOMS against original'};
-  await api(base+'/confirm',officeRole,decision,403);
-  await api(base+'/reject',officeRole,decision,403);
-  const grantedReview=await c.query("INSERT INTO role_permissions VALUES($1,'outbound:production-approve') ON CONFLICT DO NOTHING",[officeRole]);
-  try{
-   await signIn(office);
-   assert.equal((await api('/me',officeRole)).permissions.includes('outbound:production-approve'),true);
-   assert.equal((await api(base,officeRole)).can_decide,false);
-   await api(base+'/confirm',officeRole,decision,403);
-   await api(base+'/reject',officeRole,decision,403);
-   await assert.rejects(()=>c.query(
-    "INSERT INTO co_metal_events(outbound_id,version,action,amount_mt,actor_id,reason) VALUES($1,2,'CONFIRMED',$2,$3,$4)",
-    [initial.outbound_id,proposal.amount_mt,office.id,decision.reason]),/CO_METAL_PERMISSION/);
-  }finally{
-   if(grantedReview.rowCount)await c.query("DELETE FROM role_permissions WHERE role_code=$1 AND permission_code='outbound:production-approve'",[officeRole]);
-   await signIn(office);
-  }
-  const decisions=await Promise.all([request(base+'/confirm','production_manager',decision),request(base+'/confirm','production_manager',decision)]);
-  assert.deepEqual(decisions.map(r=>r.statusCode).sort(),[200,409]);
-  const complete=await api(base);assert.equal(complete.shipment_status,'COMPLETED');assert.equal(complete.confirmed_mt,'0.35641');
+  assert.equal(submissions[0].json().action,'CONFIRMED');
+  await api(base+'/submit',officeRole,proposal,409);
+  const retired=await request(base+'/confirm',officeRole,{version:1,reason:'Old approval is no longer required'});
+  assert.equal(retired.statusCode,409);
+  assert.equal(retired.json().error,'CO_ROUTE_NOT_AVAILABLE');
+  const complete=await api(base);
+  assert.equal(complete.shipment_status,'COMPLETED');assert.equal(complete.confirmed_mt,'0.35641');
+  const unauthorized=f.accounts.find(account=>account.role==='limited_viewer').id;
+  await assert.rejects(()=>c.query(
+   "INSERT INTO co_metal_events(outbound_id,version,action,amount_mt,actor_id,reason) VALUES($1,2,'CONFIRMED',$2,$3,$4)",
+   [initial.outbound_id,proposal.amount_mt,unauthorized,proposal.reason]),/CO_METAL_PERMISSION/);
   const quota=await api(licensePath);
   assert.equal(Number(quota.pending),0.647123);
   assert.equal(Number(quota.used),0);
@@ -423,23 +417,20 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal(Number(settled.used),0.34019);
   assert.equal(Number(settled.pending),0);
   assert.equal((await api(base)).confirmed_mt,'0.35641');
-  assert.equal(complete.difference_mt,'0.12345');assert.equal(complete.history.length,2);assert(complete.confirmed_by&&complete.confirmed_at);
+  assert.equal(complete.difference_mt,'0.12345');assert.equal(complete.history.length,1);assert(complete.confirmed_by&&complete.confirmed_at);
   assert(!(await api(pending)).items.some(r=>r.order_id===matched.order.id));
   const period=await api('/cobalt/overview?from='+today+'&to='+today);
   assert.equal(period.metal.months.at(-1).confirmed_mt,'0.35641');
   assert.equal(period.metal.months.at(-1).pending,0);
-  await api(base+'/submit','admin',{version:2,amount_mt:'0.40000',reason:'Synthetic revision'});
-  await api(base+'/confirm','sales_operator',{version:3,reason:'Unauthorized reviewer'},403);
-  assert.equal((await api(base)).confirmed_mt,'0.35641');
-  assert.equal((await api(base,'admin')).can_decide,true);
-  await api(base+'/reject','admin',{version:3,reason:'Original confirmation is correct'});
-  await api(base+'/submit','admin',{version:4,amount_mt:'0.35641',reason:'Verify retained confirmed evidence'});
-  await api(base+'/confirm','admin',{version:5,reason:'Verified the submitted assay'});
-  const selfReviewed=await api(base);
-  const adminId=f.accounts.find(account=>account.role==='admin').id;
-  assert.equal(selfReviewed.confirmed_mt,'0.35641');
-  assert.deepEqual(selfReviewed.history.slice(0,4).map(event=>[event.action,event.actor_id]),
-   [['CONFIRMED',adminId],['SUBMITTED',adminId],['REJECTED',adminId],['SUBMITTED',adminId]]);
+  const revision=await api(base+'/submit',officeRole,{version:1,amount_mt:'0.40000',reason:'Synthetic revision'});
+  assert.equal(revision.version,2);
+  assert.equal((await api(base)).confirmed_mt,'0.40000');
+  const reset={version:2,amount_mt:'0.35641',reason:'Restore the verified assay value'};
+  const decisions=await Promise.all([request(base+'/submit',officeRole,reset),request(base+'/submit',officeRole,reset)]);
+  assert.deepEqual(decisions.map(r=>r.statusCode).sort(),[200,409]);
+  const saved=await api(base);
+  assert.equal(saved.confirmed_mt,'0.35641');
+  assert.deepEqual(saved.history.map(event=>[event.action,event.actor_id]),Array.from({length:3},()=>['CONFIRMED',office.id]));
   const workbook=new(require('exceljs').Workbook)(),exported=await request('/cobalt/metal/export?view=outbound&search='+matched.order.code);
   assert.equal(exported.statusCode,200,exported.body.slice(0,250));await workbook.xlsx.load(exported.rawPayload);
   const sheet=workbook.worksheets[0];assert.equal(sheet.getCell('H2').numFmt,'0.0000');
@@ -564,6 +555,11 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal(metal.legacy_metal_mt,null);assert.equal(metal.confirmed_mt,null);assert.equal(metal.shipment_status,'PENDING_ARECOMS');
   assert.equal((await api('/cobalt/metal?preparation_id='+p.id)).items.length,0);
   assert((await api('/cobalt/metal?view=outbound&status=PENDING_ARECOMS')).items.some(r=>r.order_id===order.id));
+  const bpBase='/cobalt/customs/bp',existingBP=(await api(bpBase)).documents[0];
+  assert(existingBP);
+  await require('./bp-lot-revision.cjs').verifyBatchRevision(api,request,
+   (path,body,key=crypto.randomUUID())=>app.inject({method:'PATCH',url:'/api/v1'+path,payload:body,
+    headers:{...sessions.admin,'x-product-code':'CO_HYDROXIDE','idempotency-key':key}}),bpBase,existingBP.id,order.id);
   E.save('rc2-cobalt-browser-fixture.json',{database:name,account:f.accounts.find(account=>account.role==='admin'),
    planId:sales.id,batchNo:intakePlan.batch_no});
  });
