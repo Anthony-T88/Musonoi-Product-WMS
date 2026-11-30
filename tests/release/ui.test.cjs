@@ -561,7 +561,7 @@ test('real browser: current cobalt stock, independent permissions and both langu
  await go(page,'/reports?section=outbound&view=shipping&'+historicalMetalPeriod);
  await page.waitForFunction(()=>window.Reports463?.current?.data?.kind==='shipping'&&document.querySelector('.r463-stats'));
  const ship=await page.evaluate(()=>Object.fromEntries(Reports463.current.data.metrics.map(m=>[m.key,m.value])));assert.equal(ship.metal,Number(f.historicalMetalSource.confirmedMt));assert.equal(ship.metalPending,0);
- assert.match(await page.locator('.r463-stats').innerText(),/0\.24123/);
+ assert((await page.locator('.r463-stats').innerText()).includes(f.historicalMetalSource.confirmedMt));
  await page.locator('#r481-filter details summary').click();assert(await page.locator('input[name=lot]').isVisible());
  await page.goto(origin+'/workbench/accounts');await ready(page);await page.locator('#account-filter').waitFor();assert.equal(await page.locator('#account-registration-requests').count(),1);
  await page.locator('#account-create').click();for(const name of ['username','contact_phone','contact_email'])assert(await page.locator('#account-edit input[name='+name+']').isVisible());await page.locator('#account-cancel').click();
@@ -615,7 +615,7 @@ test('real browser: current cobalt stock, independent permissions and both langu
  await go(page,'/overview?'+historicalMetalPeriod);
  await page.locator('#co-metal-months meter').first().waitFor();
  await go(page,'/cobalt-metal?view=outbound&status=COMPLETED&'+historicalMetalPeriod);await page.locator('#co-metal-list').waitFor();
- assert.match(await page.locator('#co-metal-list').innerText(),/0\.24123/);
+ assert((await page.locator('#co-metal-list').innerText()).includes(f.historicalMetalSource.confirmedMt));
  assert.equal(await page.locator('.co-metal-kpis .oa-kpis-confirmation .oa-kpi').count(),3);
  assert.equal(await page.locator('.co-metal-kpis .oa-kpis-cobalt').count(),0);
  assert.equal(await page.locator('.sidebar [data-primary-route=cobalt-metal]').count(),1);
@@ -633,9 +633,10 @@ test('real browser: current cobalt stock, independent permissions and both langu
  const detailLink=page.locator('#co-metal-list a[href="/stock-outbound/historical/'+f.historicalMetalSource.outboundId+'#co-metal-detail"]'),detailUrl=await detailLink.getAttribute('href');
  await detailLink.press('Enter');await page.waitForURL(origin+detailUrl);
  await page.locator('#co-metal-detail').waitFor();
- assert.match(await page.locator('#co-metal-detail').innerText(),/0\.00827/);
+ const expectedDifference=(Number(f.historicalMetalSource.confirmedMt)-Number(f.historicalMetalSource.estimatedMt)).toFixed(5);
+ assert((await page.locator('#co-metal-detail').innerText()).includes(expectedDifference));
  await page.emulateMedia({media:'print'});assert(await page.locator('#co-metal-detail').isVisible());
- assert.match(await page.locator('#co-metal-detail').innerText(),/0\.24123/);
+ assert((await page.locator('#co-metal-detail').innerText()).includes(f.historicalMetalSource.confirmedMt));
  await page.emulateMedia({media:null});
  await go(page,'/receipts/'+f.preparation+'/work');
  await page.locator('.co469-page .co-metal-section').first().waitFor();

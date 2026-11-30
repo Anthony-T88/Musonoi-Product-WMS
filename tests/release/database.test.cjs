@@ -713,7 +713,7 @@ test('isolated migration, initialization, business permission and concurrency ac
   assert.equal(rechecked.confirmed_mt,'0.24567');
   assert.deepEqual(rechecked.history.map(e=>[e.action,e.actor_id]),[['CONFIRMED',officeId],['CONFIRMED',officeId],['SUBMITTED',officeId]]);
   await assert.rejects(()=>c.query("UPDATE co_historical_metal_events SET reason='tamper' WHERE outbound_id=$1",[id]),/CO_RECORD_IMMUTABLE/);
-  Object.assign(f.historicalMetalSource,{outboundId:id,confirmedMt:revision.amount_mt});
+  Object.assign(f.historicalMetalSource,{outboundId:id,confirmedMt:revision.amount_mt,estimatedMt:line.estimated_mt});
  });
  await check('archived copper contract number can be reused with the correct customer while current duplicates conflict',async()=>{
   const product='CU_CATHODE',route='/contracts',contractNo='AUDIT-ARCHIVE-REUSE';
