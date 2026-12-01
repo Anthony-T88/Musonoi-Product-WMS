@@ -86,7 +86,7 @@ Object.assign(TRANSLATIONS.en,{
   "待核实": "To Be Verified",
   "更正单或关联装车业务状态已变化，请重新核对。": "The correction or related loading state has changed; please check again.",
   "更正申请必须由其他授权人员审批核查。": "The correction requires independent authorized review.",
-  "请提供车辆更正或实物退回核验依据。": "Provide vehicle correction or physical return evidence.",
+  "请提供实物退回核验依据。": "Provide evidence that the goods were physically returned.",
   "退回货物须明确进入本项目启用的临时堆存区。": "Returned goods require an active temporary storage area in this project.",
   "请核对正式出库状态，并先由授权人员重新开放已关闭的销售计划。": "Check the posted stock issue state and have an authorized user reopen a closed sales plan.",
   "盘点阶段或版本已变化，请重新核对。": "The stocktaking phase or version has changed; please check again.",
@@ -118,7 +118,7 @@ Object.assign(TRANSLATIONS.en,{
 TRANSLATIONS.errorKeys={
   "V27_CORRECTION_STATE_CONFLICT": "更正单或关联装车业务状态已变化，请重新核对。",
   "V27_INDEPENDENT_CORRECTION_REVIEWER_REQUIRED": "更正申请必须由其他授权人员审批核查。",
-  "V27_CORRECTION_EVIDENCE_REQUIRED": "请提供车辆更正或实物退回核验依据。",
+  "V27_CORRECTION_EVIDENCE_REQUIRED": "请提供实物退回核验依据。",
   "V27_RETURN_LOCATION_REQUIRED": "退回货物须明确进入本项目启用的临时堆存区。",
   "V27_PLAN_REOPEN_REQUIRED": "请核对正式出库状态，并先由授权人员重新开放已关闭的销售计划。",
   "V27_COUNT_STATE_CONFLICT": "盘点阶段或版本已变化，请重新核对。",

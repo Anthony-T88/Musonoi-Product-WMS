@@ -190,7 +190,7 @@ function pages(ids){
  add('cu-outbound-detail','/outbounds/:id',[CU],{example:'cuOutbound'});
  add('co-outbound-detail','/outbounds/:id',[CO],{example:'coLoad',screenshot:true,state:'posted stock issue and date correction with administrator self-review'});
  add('cu-corrections','/outbounds/corrections',[CU]);
- add('cu-correction-detail','/outbounds/corrections/:id',[CU],{example:'cuCorrection'});
+ add('cu-correction-detail','/outbounds/corrections/:id',[CU],{example:'cuCorrection',state:'authorized load cancellation and retained correction history'});
  add('cu-prepared-return','/outbounds/corrections/:id',[CU],{example:'cuPreparedReturn',state:'recorded approval and verified return to the original prepared slot'});
  add('cu-packing-legacy','/outbounds/packing-list/:id',[CU],{example:'cuLoad'});
  add('cu-packing-detail-legacy','/outbounds/:id/packing-list',[CU],{example:'cuLoad'});

@@ -1086,7 +1086,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "standard",
+      "state": "authorized load cancellation and retained correction history",
       "template": "/outbounds/corrections/:id"
     },
     {

@@ -25,7 +25,8 @@ test('loading correction controls and approval history stay on the current docum
   const launch=page.locator('.loading465-actions .loading465-action-row #ux11-correction-new');
   await launch.click();
   const dialog=page.locator('#dialog[open]'),form=dialog.locator('#ux11-correction-create');
-  await form.locator('[name=kind]').selectOption('CANCEL_LOAD');
+  await form.locator('[data-correction-kind="CANCEL_LOAD"]').waitFor();
+  assert.equal(await form.locator('option[value="VEHICLE"], input[name="vehicle_no"]').count(),0);
   await form.locator('[name=return_target]').selectOption('PREPARED');
   await form.locator('[data-prepared-location]:visible').waitFor();
   assert.equal(await dialog.locator('.r10-history').count(),0);

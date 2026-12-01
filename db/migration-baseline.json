@@ -945,6 +945,10 @@
     {
       "version": "236_v491_cobalt_metal_direct_save.sql",
       "checksum": "bb01a40fe9788540e86f70114c4f9d3133dd0478a968d9ea611ffb3acc6baa22"
+    },
+    {
+      "version": "237_v492_authorized_loading_cancellation.sql",
+      "checksum": "ba0f9f61b4564ab463fd375b30fe6acfe43b0676155251880e463f391929d1c3"
     }
   ]
 }

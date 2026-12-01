@@ -1201,6 +1201,88 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   (path,body,key)=>revise('PATCH',path,body,key),bpPath,bpIssued.id,revisionOrders[1]);
  assert.deepEqual((await c.query('SELECT source_ids FROM customs_bp_documents WHERE id=$1',[bpIssued.id])).rows[0].source_ids,[revisionOrders[0]]);
  steps.push('Copper BP reselects approved lots, releases removed assignments, and stores immutable outputs');
+ const returnUnit=E.receiptBundle(today,seq,7);
+ const returnInbound=await api('/receipts','production_operator',{project_id:f.project,lines:[{...lines[0],...returnUnit}]});
+ const returnSubmitted=await api('/receipts/'+returnInbound.id+'/submit','production_operator',{version:returnInbound.version});
+ await api('/receipts/'+returnInbound.id+'/confirm','production_manager',{version:returnSubmitted.version});
+ const {rows:[returnBundle]}=await c.query('SELECT id FROM bundles WHERE bundle_no=$1',[returnUnit.bundle_no]);
+ const {rows:[returnSlot]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
+  VALUES($1,$2,'P1-05','P1-05','FORMAL') RETURNING id`,[f.project,f.warehouse]);
+ const returnWork=await P.approved(planApi,cu,plan.id,P.batch(cu,97));
+ const startedReturnLot=await api('/v261/lots','logistics_field_operator',{preparation_plan_id:returnWork.id,
+  planned_location_id:returnSlot.id,items:[{bundle_id:returnBundle.id,sample_required:false}]});
+ let returnLotForCancel=await api('/v261/lots/'+startedReturnLot.id,'logistics_field_operator');
+ returnLotForCancel=(await api('/v262/lots/'+startedReturnLot.id+'/weigh','logistics_field_operator',{version:returnLotForCancel.version,
+  items:returnLotForCancel.items.map(item=>({bundle_id:item.id,item_version:item.item_version,gross_weight:'2.0350',seal_no:'SYN-UNLOAD-SEAL-'+seq}))})).lot;
+ returnLotForCancel=await api('/v261/lots/'+startedReturnLot.id+'/submit','logistics_field_operator',{version:returnLotForCancel.version});
+ await api('/v261/lots/'+startedReturnLot.id+'/approve','site_supervisor',{version:returnLotForCancel.version,all_weighed_and_stored:true});
+ const unloadTruck='SYN-UNLOAD-'+seq,unloadTrailer=unloadTruck+'-TR';
+ const unloadBook=new(require('exceljs').Workbook)();
+ unloadBook.addWorksheet('Dispatch').addRows([['Horse','Trailer','Capacity','Transporter','Destination'],
+  [unloadTruck,unloadTrailer,30,'Synthetic Carrier','Synthetic Depot']]);
+ const unloadUpload={file_name:'synthetic-unload.xlsx',file_base64:Buffer.from(await unloadBook.xlsx.writeBuffer()).toString('base64')};
+ const unloadPreview=await api(dispatchPath+'/import-preview','admin',unloadUpload);
+ await api(dispatchPath,'admin',{...unloadUpload,preview_sha256:unloadPreview.file_sha256});
+ const unloadVehicle=(await api(dispatchPath+'?shipment_month='+shipment_month)).vehicles.find(vehicle=>vehicle.truck_no===unloadTruck);
+ const unloadArrival=await api('/loading-plans/arrivals/'+unloadVehicle.id,'admin',{...arrivalBody,trailer_one:unloadTrailer,
+  driver_name:'Synthetic unload driver '+seq,passport_no:'Synthetic unload passport '+seq});
+ const planForUnload=await api('/loading-plans/unified','admin',{...planBody,license_id:sameDay.id,arrival_id:unloadArrival.id,
+  allocation_ids:[startedReturnLot.id]});
+ let departureLoad=await api('/v31/loads','admin',{document_id:planForUnload.id,document_version:planForUnload.version,bundle_ids:[returnBundle.id]});
+ for(const [action,role,extra] of [
+  ['approve','site_supervisor',{}],['depart','logistics_field_operator',{actual_departure:true,outbound_date:today}],
+  ['logistics-approve','logistics_manager',{}]
+ ])departureLoad=await api('/v26/loads/'+departureLoad.id+'/'+action,role,{version:departureLoad.version,...extra});
+ assert.equal(departureLoad.workflow_state,'DEPARTED_PENDING');
+ const claims=async()=>(await c.query('SELECT * FROM lot_location_claims WHERE allocation_id=$1 ORDER BY id',[startedReturnLot.id])).rows;
+ const originalClaims=await claims();
+ assert(originalClaims.length&&originalClaims.every(claim=>claim.released_at),'Logistics review released the original location');
+ const {rows:legacy}=await c.query(`INSERT INTO outbound_corrections(loading_id,kind,status,reason,requested_by,
+  authorized_by,authorized_at,original_snapshot,proposed_data,bundle_snapshot)
+  SELECT l.id,'VEHICLE',previous.status,'Synthetic pre-upgrade vehicle correction',$2,$2,clock_timestamp(),
+   to_jsonb(l),jsonb_build_object('vehicle_no',l.vehicle_no),
+   (SELECT jsonb_agg(jsonb_build_object('bundle_id',i.bundle_id)) FROM loading_items i
+     WHERE i.loading_id=l.id AND NOT i.plan_removed)
+  FROM loading_orders l CROSS JOIN (VALUES ('APPLIED'),('AUTHORIZED')) previous(status)
+  WHERE l.id=$1 RETURNING *`,[departureLoad.id,adminId]);
+ const historic=legacy.find(row=>row.status==='APPLIED'),open=legacy.find(row=>row.status==='AUTHORIZED');
+ const blockedVehicle=await api(correctionBase,'admin',{loading_id:departureLoad.id,version:departureLoad.version,
+  kind:'VEHICLE',reason:'Synthetic test of retired vehicle correction',details:{vehicle_no:'SYNTH-RETIRED'}},409);
+ assert.equal(blockedVehicle.code,'V27_VEHICLE_CORRECTION_RETIRED');
+ assert.equal((await stage(open,'apply','admin',409)).code,'V27_VEHICLE_CORRECTION_RETIRED');
+ assert.equal((await stage(open,'reject')).status,'REJECTED');
+ const unloadRequest=await api(correctionBase,'admin',{loading_id:departureLoad.id,version:departureLoad.version,
+  kind:'CANCEL_LOAD',reason:'Synthetic unloading after vehicle correction',
+  details:{return_target:'PREPARED',physical_return_verified:true,physical_evidence:'Matching original slot, net weight and seal'}});
+ const authorizedUnload=await stage(unloadRequest,'authorize');
+ const competingWork=await P.approved(planApi,cu,plan.id,P.batch(cu,98));
+ const competingLot=await api('/v261/lots','logistics_field_operator',{preparation_plan_id:competingWork.id,
+  planned_location_id:returnSlot.id,items:[{bundle_id:other.id,sample_required:false}]});
+ assert.equal((await stage(authorizedUnload,'verify-return','admin',409)).code,'V27_RETURN_PREPARED_BLOCKED');
+ assert.equal((await api(correctionBase+'/'+unloadRequest.id)).status,'AUTHORIZED');
+ assert.deepEqual(await claims(),originalClaims);
+ await api('/v261/lots/'+competingLot.id+'/cancel','admin',{version:competingLot.version,
+  note:'Synthetic release of the competing lot',current_state_verified:true,observation:'Original slot still empty'});
+ const checkedUnload=await stage(authorizedUnload,'verify-return');
+ const unloadPath=correctionBase+'/'+checkedUnload.id+'/apply',unloadKey=crypto.randomUUID();
+ const completed=await request(unloadPath,'admin',body(checkedUnload),unloadKey);
+ assert.equal(completed.statusCode,200,completed.body);
+ const repeated=await request(unloadPath,'admin',body(checkedUnload),unloadKey);
+ assert.equal(repeated.statusCode,200,repeated.body);
+ assert.deepEqual(repeated.json(),completed.json());
+ assert.equal((await api('/loads/'+departureLoad.id)).status,'CANCELLED');
+ assert.equal((await api(correctionBase+'/'+unloadRequest.id)).preparation_recovery.state,'PRESERVED');
+ assert.equal((await api('/v261/lots/'+startedReturnLot.id)).workflow_state,'PREPARED');
+ const restoredClaims=await claims();
+ assert.deepEqual(restoredClaims.slice(0,-1),originalClaims);
+ assert.equal(restoredClaims.at(-1).location_id,returnSlot.id);
+ assert.equal(restoredClaims.at(-1).released_at,null);
+ assert.equal((await c.query('SELECT count(*)::int n FROM audit_logs WHERE action=$1 AND after_data->>\'correction_id\'=$2',
+  ['lot_location_claimed',unloadRequest.id])).rows[0].n,1);
+ assert.deepEqual((await c.query(`SELECT event_type,physical_delta::real delta FROM inventory_events
+  WHERE after_data->>'correction_id'=$1 ORDER BY id`,[unloadRequest.id])).rows,[{event_type:'UNLOAD',delta:0}]);
+ assert.deepEqual((await c.query('SELECT * FROM outbound_corrections WHERE id=$1',[historic.id])).rows[0],historic);
+ steps.push('verified unload reclaims the vacant original slot once, refuses competing lots and retains old vehicle correction evidence');
  const {rows:[uiLocation]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
   VALUES($1,$2,'P1-04','P1-04','FORMAL') RETURNING id`,[f.project,f.warehouse]);
  E.save(separateFixture?'v491-copper-snapshots-results.json':'rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no,bpCase,

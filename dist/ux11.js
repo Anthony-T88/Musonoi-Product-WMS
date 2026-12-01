@@ -39,14 +39,17 @@ window.LoadCorrections={
   const t=this.t,active=records.find(r=>['REQUESTED','AUTHORIZED','RETURN_VERIFIED'].includes(r.status));
   const returned=records.some(r=>r.kind!=='VEHICLE'&&r.status==='APPLIED');
   const ended=returned||['CANCELLED','REVERSED'].includes(load.status);
-  const types=load.workflow_state==='OUTBOUND'?['VEHICLE','RETURN_OUTBOUND']:
-   ['PENDING','READY','REJECTED','DEPARTED_PENDING','DEPARTED_CORRECTION'].includes(load.workflow_state)?['VEHICLE','CANCEL_LOAD']:[];
+  const kind=load.workflow_state==='OUTBOUND'?'RETURN_OUTBOUND':
+   ['PENDING','READY','REJECTED','DEPARTED_PENDING','DEPARTED_CORRECTION'].includes(load.workflow_state)?'CANCEL_LOAD':null;
   const section=document.createElement('section');
   section.id='ux11-load-corrections';
   section.className='ux11-corrections panel';
   section.innerHTML='<h2>'+t('更正与处理记录','Corrections and Resolution')+'</h2>'+
-   (active?'<p class="dialog-notice">'+t('本单已有处理中更正，请先完成该申请。','This order already has an open correction. Complete it first.')+'</p>':'')+
-   (!ended&&!active&&types.length&&Business.can('load:write')?'<button type="button" class="button secondary" id="ux11-correction-new">'+
+   (active?'<p class="dialog-notice">'+(active.kind==='VEHICLE'?
+    t('车辆信息关联更正已停用。请由有权人员驳回这条旧申请后再提交新申请。',
+     'Linked vehicle information correction has been discontinued. An authorized reviewer must reject this legacy request before a new request can be submitted.'):
+    t('本单已有处理中更正，请先完成该申请。','This order already has an open correction. Complete it first.'))+'</p>':'')+
+   (!ended&&!active&&kind&&Business.can('load:write')?'<button type="button" class="button secondary" id="ux11-correction-new">'+
     t('申请本单更正','Request Correction')+'</button>':'')+
    (plan&&returned&&Business.can('loading-plan:read')?'<a class="button secondary" href="/loading-plans/orders/'+esc(plan)+'">'+
     t('查看原装车计划','View Original Loading Plan')+'</a>':'')+
@@ -56,7 +59,7 @@ window.LoadCorrections={
   $('page-content').append(section);
   const cancel=$('v32-cancel'),create=$('ux11-correction-new');
   if(cancel)section.prepend(cancel.closest('details')||cancel);
-  if(create)create.onclick=()=>this.create(load,types,locations);
+  if(create)create.onclick=()=>this.create(load,kind,locations);
   for(const el of section.querySelectorAll('[data-correction-record]')){
    el.ontoggle=()=>{
     if(el.open&&!el.dataset.loaded)this.show(el.dataset.correctionRecord).then(()=>el.dataset.loaded='1').catch(e=>notify(e.message));
@@ -69,51 +72,45 @@ window.LoadCorrections={
  locationNames(rows){
   return rows.map(row=>row.code+' ('+row.bundle_count+' '+this.t('捆','bundles')+')').join(' / ');
  },
- async create(load,types,locations){
+ async create(load,kind,locations){
   const t=this.t,path=location.pathname,m=await Business.load();
   if(path!==location.pathname)return;
   const temporary=m.locations.filter(l=>l.active&&l.project_id===load.project_id&&l.map_usage==='TEMPORARY');
   const option=(value,zh,en)=>'<option value="'+value+'">'+t(zh,en)+'</option>';
   dialog(t('申请本单更正','Request Correction'),'<form id="ux11-correction-create" class="user-form" data-wms-validation>'+
    '<p data-no-i18n>'+esc(load.loading_plan?.packing_list_no||load.code)+' · '+esc(load.vehicle_no)+'</p>'+
-   '<label class="wms-field">'+t('处理类型','Correction Type')+'<select name="kind">'+
-    types.map(k=>'<option value="'+k+'">'+I18n.translate(V27Reliability.kind(k),true)+'</option>').join('')+'</select></label>'+
-   '<label class="wms-field" data-vehicle>'+t('更正后车牌','Corrected Truck Plate')+'<input name="vehicle_no" maxlength="80"></label>'+
-   '<div data-return><label class="wms-field">'+t('退回方式','Return To')+'<select name="return_target">'+option('','请选择','Select')+
+   '<p data-correction-kind="'+kind+'">'+t('处理类型','Correction Type')+' · '+I18n.translate(V27Reliability.kind(kind),true)+'</p>'+
+   '<div><label class="wms-field">'+t('退回方式','Return To')+'<select name="return_target" required>'+option('','请选择','Select')+
    (locations.length?option('PREPARED','已备货待装车','Prepared Stock Awaiting Loading'):'')+
    option('TEMPORARY','新生产捆包堆存区','New Production Bundles Stock Area')+'</select></label>'+
    '<p class="wms-feedback" data-prepared-location hidden>'+t('原备货货位','Original Preparation Locations')+' · <strong data-no-i18n>'+
     esc(this.locationNames(locations))+'</strong><br>'+t('请将实物退回对应原货位，并核对净重和铅封。','Return each bundle to its original location and check the net weight and seal.')+'</p>'+
    '<label class="wms-field" data-temporary-location hidden>'+t('退回货位','Return Location')+
     '<select name="return_location_id">'+option('','请选择','Select')+Business.options(temporary,null,'code')+'</select></label>'+
-   '<label class="check-label"><input name="physical_return_verified" type="checkbox">'+
+   '<label class="check-label"><input name="physical_return_verified" type="checkbox" required>'+
     t('已核查实物退回，仍须复核','Physical Return Checked; Verification Required')+'</label>'+
-   '<label class="wms-field">'+t('实物核查依据','Physical Evidence')+'<textarea name="physical_evidence" minlength="5" maxlength="1000"></textarea></label></div>'+
+   '<label class="wms-field">'+t('实物核查依据','Physical Evidence')+'<textarea name="physical_evidence" required minlength="5" maxlength="1000"></textarea></label></div>'+
    '<label class="wms-field">'+t('更正原因及依据','Correction Reason and Evidence')+
     '<textarea name="reason" required minlength="5" maxlength="2000"></textarea></label>'+
    '<p id="ux11-correction-error" class="wms-feedback error" role="alert"></p><button class="button primary">'+
    t('提交更正申请','Submit Correction Request')+'</button></form>');
   const form=$('ux11-correction-create');
   const toggle=()=>{
-   const fields=form.elements,vehicle=fields.kind.value==='VEHICLE',target=fields.return_target.value;
-   form.querySelector('[data-vehicle]').hidden=!vehicle;
-   form.querySelector('[data-return]').hidden=vehicle;
+   const fields=form.elements,target=fields.return_target.value;
    form.querySelector('[data-prepared-location]').hidden=target!=='PREPARED';
    form.querySelector('[data-temporary-location]').hidden=target!=='TEMPORARY';
-   fields.vehicle_no.required=vehicle;
-   fields.return_location_id.required=!vehicle&&target==='TEMPORARY';
-   for(const k of ['return_target','physical_return_verified','physical_evidence'])fields[k].required=!vehicle;
+   fields.return_location_id.required=target==='TEMPORARY';
   };
-  form.elements.kind.onchange=form.elements.return_target.onchange=toggle;
+  form.elements.return_target.onchange=toggle;
   toggle();
   form.onsubmit=event=>UI46Pages.submit(event,async()=>{
    const data=Object.fromEntries(new FormData(form));
-   const details=data.kind==='VEHICLE'?{vehicle_no:data.vehicle_no}:{
+   const details={
     return_target:data.return_target,physical_return_verified:data.physical_return_verified==='on',
     physical_evidence:data.physical_evidence,...(data.return_target==='TEMPORARY'?{return_location_id:data.return_location_id}:{})
    };
    const result=await API.request('/v27/corrections',{method:'POST',body:{
-    loading_id:load.id,version:load.version,kind:data.kind,reason:data.reason,details
+    loading_id:load.id,version:load.version,kind,reason:data.reason,details
    }});
    $('dialog').close();
    ProductContext.dirty=false;
@@ -232,8 +229,8 @@ window.LoadCorrections={
   const t=this.t,actions=[],recovery=c.preparation_recovery,recheck=c.preparation_recheck,cancelled=c.kind==='CANCEL_LOAD';
   const prepared=c.proposed_data.return_target==='PREPARED'||cancelled&&recovery?.state==='RESTORED';
   if(Business.can('outbound:approve')){
-   if(c.status==='REQUESTED')actions.push(['authorize','授权更正','Authorize']);
-   if(c.status==='RETURN_VERIFIED'||c.status==='AUTHORIZED'&&c.kind==='VEHICLE')
+   if(c.status==='REQUESTED'&&c.kind!=='VEHICLE')actions.push(['authorize','授权更正','Authorize']);
+   if(c.status==='RETURN_VERIFIED'&&c.kind!=='VEHICLE')
     actions.push(c.kind==='RETURN_OUTBOUND'?['apply','执行返厂冲销','Apply Return Reversal']:['apply','执行授权更正','Apply Correction']);
    if(['REQUESTED','AUTHORIZED','RETURN_VERIFIED'].includes(c.status))actions.push(['reject','驳回更正','Reject']);
    if(recovery?.state==='READY')actions.push(cancelled?
