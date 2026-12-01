@@ -6,7 +6,7 @@ const escapeExpression = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 window.I18n = {
  languageNames,
- languageSelectorLabel: '语言/Language',
+ get languageSelectorLabel() { return {'zh-CN':'语言',en:'Language',fr:'Langue'}[this.language]; },
  language: Object.hasOwn(languageNames, savedLanguage) ? savedLanguage : 'zh-CN',
  supported: Object.keys(languageNames),
  original: new WeakMap(),
@@ -132,8 +132,14 @@ window.I18n = {
   if (!this.supported.includes(language)) throw Error('Unsupported language');
   this.language=language;
   localStorage.setItem('musonoi-language',language);
-  document.querySelectorAll('[data-language]').forEach(select=>select.value=language);
+  document.querySelectorAll('[data-language]').forEach(select=>{
+   select.value=language;
+   select.setAttribute('aria-label',this.languageSelectorLabel);
+   const caption=select.previousElementSibling;
+   if(caption?.matches('[data-language-caption]'))caption.textContent=this.languageSelectorLabel;
+  });
   this.apply();
+  window.dispatchEvent(new Event('language-changed'));
  },
  async change(language) {
   const old=this.language;
@@ -168,6 +174,7 @@ window.I18n = {
   wrapper.className='system-language';
   const label=document.createElement('span');
   label.textContent=this.languageSelectorLabel;
+  label.dataset.languageCaption='';
   label.setAttribute('data-no-i18n','');
   wrapper.append(label,select);
   document.querySelector('.top-actions')?.prepend(wrapper);

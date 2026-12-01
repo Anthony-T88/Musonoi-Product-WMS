@@ -237,6 +237,60 @@ async function run(out){
    }
    return {landing:pathname(page),exports:['Metal Excel','Stock Excel'],netPrecision:4,estimatedPrecision:5,actualPrecision:5};
   });
+  for(const [language,field,action] of [
+   ['zh-CN',/出口许可证号/,/出库单的更正流程/],
+   ['en',/Export License No\./,/correction workflow on the stock issue/],
+   ['fr',/licence d’exportation/,/procédure de correction de la sortie de stock/]
+  ]){
+   await check('customs-required-license',R.CU,'admin',language,async page=>{
+    const base='/customs/packing-list',list=await api(page,base+'?page_size=100');
+    const row=list.items.find(item=>item.posted&&item.loading_plan_id&&item.lot_no);
+    assert(row,'Fixture needs a posted copper order with a loading plan');
+    return E.withMissingLegacyLicense(c,row.loading_plan_id,async()=>{
+     const filter='?'+new URLSearchParams({search:row.lot_no});
+     await go(page,base+filter);
+     await page.locator('[data-packing-select="'+row.id+'"]').click();
+     await page.locator('[data-packing-generate]').click();
+     const dialog=page.locator('#customs-document-generate');
+     await dialog.waitFor({state:'visible'});
+     const message=await dialog.locator('[role=alert]').innerText();
+     assert.match(message,field);
+     assert.match(message,action);
+     if(language!=='zh-CN')assert.doesNotMatch(message,/\p{Script=Han}/u);
+     assert(await dialog.locator('button[type=submit]').isDisabled());
+     const screenshot='customs-required-license-'+language+'.png';
+     await page.screenshot({path:path.join(out,screenshot),animations:'disabled'});
+     return {message,generateDisabled:true,screenshot};
+    });
+   },language==='fr'?M.phone:M.desktop);
+  }
+  await check('cobalt-preparation-from-receipt',R.CO,'admin','fr',async page=>{
+   const source='/receipts?status=RECEIVED';
+   await go(page,source);
+   const work=page.locator('[data-op-work]');
+   await work.waitFor({state:'visible'});
+   const target=await work.getAttribute('href');
+   assert.match(target,/^\/receipts\/[a-f0-9-]{36}#co469-work$/);
+   await work.click();
+   await ready(page);
+   await visible(page,'#co469-work');
+   assert.equal(M.comparable(page.url()),target);
+   await page.locator('#page-back').click();
+   await ready(page);
+   await visible(page,'#op-filter');
+   assert.equal(M.comparable(page.url()),source);
+   return {target:'Cobalt preparation work section',returnedWithFilter:true};
+  });
+  await check('locked-copper-loading-plan-bookmark',R.CU,'admin','en',async page=>{
+   const plan=(await c.query('SELECT id FROM loading_plan_documents WHERE cancelled_at IS NOT NULL ORDER BY cancelled_at DESC LIMIT 1')).rows[0];
+   assert(plan,'Fixture needs a cancelled copper loading plan');
+   const detail='/loading-plans/orders/'+plan.id;
+   await go(page,detail+'/edit');
+   assert.equal(pathname(page),detail);
+   await visible(page,'.loading-plan-facts');
+   assert.equal(await page.locator('#single-plan-form').count(),0);
+   return {readOnly:true};
+  });
   await check('injected-visual-regression',R.CU,'admin','en',async page=>{
    await go(page,'/loading-plans/query');
    const {inspect}=require('./uiux-audit.cjs');

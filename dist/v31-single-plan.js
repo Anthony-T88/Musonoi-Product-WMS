@@ -9,7 +9,14 @@ const SinglePlan={
     const document=data.documents[0],locked=['OUTBOUND','REVERSED','CANCELLED'].includes(document.status),next='/loading-plans/orders/'+document.id+(locked?'':'/edit');
     history.replaceState(history.state,'',next+location.search+location.hash);Router.current=next;
     return locked?this.detail(document.id):this.form(document.id);
-   }return this.legacyChoices(g,data.documents);}}if(d&&['OUTBOUND','REVERSED','CANCELLED'].includes(d.status)||g?.cancelled_at)throw Error('计划单已锁定或取消');const query=new URLSearchParams(location.search),returnFrom=!id&&!legacyGroup?query.get('return_from'):null;
+   }return this.legacyChoices(g,data.documents);}}
+  if(d&&['OUTBOUND','REVERSED','CANCELLED'].includes(d.status)){
+   const target='/loading-plans/orders/'+d.id;
+   history.replaceState(history.state,'',target+location.search+location.hash);Router.current=target;
+   return this.detail(d.id);
+  }
+  if(g?.cancelled_at)throw Error('计划单已锁定或取消');
+  const query=new URLSearchParams(location.search),returnFrom=!id&&!legacyGroup?query.get('return_from'):null;
  const returned=returnFrom?await API.request('/loading-plans/unified/documents/'+encodeURIComponent(returnFrom)):null;
  if(returnFrom&&returned.status!=='REVERSED')throw Error(I18n.label('原装车计划尚未完成冲销','The original loading plan has not been reversed'));
  const source=returned?{sales_plan_id:returned.sales_plan_id,transporter:returned.transporter,destination:returned.destination}:{};

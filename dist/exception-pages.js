@@ -2,7 +2,74 @@
 
 (() => {
   const element = id => document.getElementById(id);
-  const t = (zh, en) => (window.I18n?.language || document.documentElement.lang) === 'en' ? en : zh;
+  const french = {
+    'WMS could not start': 'Le WMS n’a pas pu démarrer',
+    'Some page resources did not load. Reload the page. If the problem continues, note when it happened and contact your WMS administrator.':
+      'Des ressources de la page n’ont pas pu être chargées. Rechargez la page. Si le problème persiste, notez l’heure et contactez votre administrateur WMS.',
+    'WMS is temporarily unavailable': 'Le WMS est temporairement indisponible',
+    'Try connecting again in a moment. If the problem continues, share the error reference or the time with your WMS administrator.':
+      'Réessayez de vous connecter dans un instant. Si le problème persiste, transmettez la référence de l’erreur ou l’heure à votre administrateur WMS.',
+    'Your device is offline': 'Votre appareil est hors ligne',
+    'Reconnect to a network that can reach WMS. Check the outcome of any pending submission first.':
+      'Reconnectez-vous à un réseau qui donne accès au WMS. Vérifiez d’abord le résultat de toute soumission en attente.',
+    'Your session has expired': 'Votre session a expiré',
+    'Sign in again to continue. You can reopen saved documents from their business list.':
+      'Reconnectez-vous pour continuer. Vous pourrez rouvrir les documents enregistrés depuis leur liste.',
+    'Your account was signed in on another device': 'Votre compte a été connecté sur un autre appareil',
+    'This session has ended. If you did not sign in on another device, contact your WMS administrator.':
+      'Cette session est terminée. Si vous n’êtes pas à l’origine de la connexion, contactez votre administrateur WMS.',
+    'You do not have access to this page': 'Vous n’avez pas accès à cette page',
+    'Open a module you are authorized to use. If you need access for work, contact your WMS administrator.':
+      'Ouvrez un module auquel vous avez accès. Si cette autorisation est nécessaire à votre travail, contactez votre administrateur WMS.',
+    'This page could not be found': 'Cette page est introuvable',
+    'The link may be out of date. Find the document in its list or open another module from the workspace.':
+      'Le lien a peut-être expiré. Retrouvez le document dans sa liste ou ouvrez un autre module depuis l’espace de travail.',
+    'The page could not load': 'La page n’a pas pu être chargée',
+    'Retry with the same filters. If the problem continues, share the error reference or the time with your WMS administrator.':
+      'Réessayez avec les mêmes filtres. Si le problème persiste, transmettez la référence de l’erreur ou l’heure à votre administrateur WMS.',
+    'The query timed out': 'La recherche a dépassé le délai imparti',
+    'The query did not finish in time. Retry with the same filters or narrow your search.':
+      'La recherche n’a pas abouti à temps. Réessayez avec les mêmes filtres ou affinez vos critères.',
+    'Connection interrupted': 'Connexion interrompue',
+    'WMS could not be reached. Check the network and retry with the same filters.':
+      'Le WMS est inaccessible. Vérifiez le réseau, puis réessayez avec les mêmes filtres.',
+    'This arrival record has changed': 'Cet enregistrement d’arrivée a été modifié',
+    'Your entries are preserved on this page. Review the latest record before continuing.':
+      'Vos saisies sont conservées sur cette page. Vérifiez l’enregistrement le plus récent avant de continuer.',
+    'Submission result is pending': 'Résultat de la soumission à confirmer',
+    'The submission may already have succeeded. Check the result before attempting it again.':
+      'La soumission a peut-être déjà abouti. Vérifiez son résultat avant de la renouveler.',
+    'Error reference and troubleshooting': 'Référence de l’erreur et diagnostic',
+    'Copy error reference': 'Copier la référence de l’erreur',
+    'Error reference copied.': 'Référence de l’erreur copiée.',
+    'Select the reference above to copy it manually.': 'Sélectionnez la référence ci-dessus pour la copier.',
+    'The query could not be completed. Try again in a moment.': 'La recherche a échoué. Réessayez dans un instant.',
+    'System status': 'État du système',
+    'Sign in again': 'Se reconnecter',
+    'Check connection': 'Vérifier la connexion',
+    Reconnect: 'Reconnecter',
+    'Reload page': 'Recharger la page',
+    'Product WMS': 'WMS Produits',
+    'Musonoi Project': 'Projet Musonoi',
+    'Still offline. Check your network and try again.': 'La connexion est toujours indisponible. Vérifiez le réseau puis réessayez.',
+    'Back to workspace': 'Retour à l’espace de travail',
+    'Back to list': 'Retour à la liste',
+    'Retry query': 'Relancer la recherche',
+    'Warehouse Management': 'Gestion des stocks',
+    'Stock query timed out': 'La recherche de stock a dépassé le délai imparti',
+    'Stock page could not load': 'La page de stock n’a pas pu être chargée',
+    'Edit filters': 'Modifier les filtres',
+    'View latest record': 'Voir le dernier enregistrement',
+    'Check submission result': 'Vérifier le résultat de la soumission'
+  };
+  const t = (zh, en) => {
+    let language = window.I18n?.language;
+    if (!language) {
+      try { language = localStorage.getItem('musonoi-language'); } catch {}
+    }
+    language ||= document.documentElement.lang;
+    return language === 'fr' ? french[en] || window.I18n?.label(zh, en) || en : language === 'en' ? en : zh;
+  };
   const escape = value => String(value).replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);

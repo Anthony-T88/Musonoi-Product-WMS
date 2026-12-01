@@ -1,6 +1,54 @@
 'use strict';
 const Shipping={
  canGenerate(){return Business.can('load:read')&&Business.can('document:generate')&&Business.can('inventory:export');},
+ generationMessage({code,details={},message=''}){
+  const T=(zh,en,fr)=>I18n.language==='fr'?fr:I18n.label(zh,en);
+  const list=values=>new Intl.ListFormat(I18n.locale).format(values);
+  switch(code){
+   case 'SHIPPING_TRANSPORT_REQUIRED':{
+    const fields={
+     packing_list_no:T('装箱单号','Packing List No.','N° de liste de colisage'),
+     eb_license:T('出口许可证号','Export License No.','N° de licence d’exportation'),
+     forwarder:T('运输商','Transporter','Transporteur'),
+     destination:T('目的地','Destination','Destination'),
+     vehicle_no:T('车牌号','Truck Plate','Immatriculation du camion'),
+     shipment_batch_no:T('发运批次号','Shipment Lot No.','N° de lot d’expédition')
+    };
+    const missing=list((details.fields||[]).map(field=>fields[field]).filter(Boolean));
+    const summary=T('装车计划单缺少必需信息：'+missing+'。','Required loading plan information is missing: '+missing+'.',
+     'Informations obligatoires manquantes dans le plan de chargement : '+missing+'.');
+    return summary+(details.posted
+     ?T('请通过出库单的更正流程补齐。',' Complete it through the correction workflow on the stock issue record.',
+      ' Renseignez-les via la procédure de correction de la sortie de stock.')
+     :T('请补齐装车计划单并重新提交物流审核。',' Update the loading plan and resubmit it for logistics review.',
+      ' Complétez le plan de chargement et soumettez-le à nouveau à la validation logistique.'));
+   }
+   case 'SHIPPING_DATE_REQUIRED':
+    return T('缺少出库日期申报，请在出库单中核对。','The declared stock issue date is missing. Check the stock issue record.',
+     'La date de sortie déclarée est manquante. Vérifiez le document de sortie de stock.');
+   case 'SHIPPING_WEIGHT_REQUIRED':{
+    const weights=(details.weights||[]).map(({bundle_no,kind})=>bundle_no+' ('+
+     (kind==='gross'?T('毛重','gross weight','poids brut'):T('净重','net weight','poids net'))+')');
+    return T('装车明细或原始重量缺失，请核查原装车记录。','Loading details or original weights are missing. Check the original loading order.',
+     'Des lignes de chargement ou des poids d’origine sont manquants. Vérifiez le bon de chargement initial.')+
+     (weights.length?' '+list(weights):'');
+   }
+   case 'SHIPPING_WEIGHT_INVALID':
+    return T('净重不符合每捆扣重 2.5 kg 的规则，请核查原装车记录：','The net weight does not reflect the 2.5 kg deduction per bundle. Check the original loading order: ',
+     'Le poids net ne tient pas compte de la déduction de 2,5 kg par fardeau. Vérifiez le bon de chargement initial : ')+details.bundle_no;
+   case 'SHIPPING_REVISION_CHANGED':
+    return T('单证或运输资料版本已变化，请刷新后重新生成。','The document or transport details changed. Refresh the page and try again.',
+     'Le document ou les données de transport ont changé. Actualisez la page puis réessayez.');
+   case 'SHIPPING_SOURCE_CHANGED':
+    return T('计划或装车资料已变化，请刷新核对后重新生成。','The plan or loading details changed. Refresh and verify the details before generating again.',
+     'Le plan ou les données de chargement ont changé. Actualisez la page et vérifiez les données avant de réessayer.');
+   case 'SHIPPING_NOT_ELIGIBLE':
+    return T('只有通过物流经理审批且业务有效的装车单可以生成、预览或下载装箱单。','Packing lists can be generated, previewed or downloaded for active loading orders approved by the logistics manager.',
+     'La génération, l’aperçu et le téléchargement des listes de colisage sont réservés aux bons de chargement actifs validés par le responsable logistique.');
+   default:
+    return I18n.translate(message,true);
+  }
+ },
  filters(route){const q=new URLSearchParams(location.search);return `<form id="shipping-filter" class="shipping-filters">${[['合同号','contract_no'],['客户名称','customer'],['出库单号','outbound_no'],['车牌号','vehicle_no']].map(([label,key])=>`<label><span>${label}</span><input name="${key}" value="${esc(q.get(key)||'')}" maxlength="160"></label>`).join('')}${route==='/export-shipments'?'<label>出库开始日期<input type="date" name="start" value="'+esc(q.get('start')||'')+'"></label><label>出库结束日期<input type="date" name="end" value="'+esc(q.get('end')||'')+'"></label>':''}<div class="business-toolbar"><button class="button primary">查询</button><a class="button secondary" href="${route}">重置</a></div></form>`;},
  bindFilters(route){$('shipping-filter').onsubmit=e=>{e.preventDefault();const q=new URLSearchParams(location.search);q.delete('page');for(const [k,v] of new FormData(e.target)){if(v.trim())q.set(k,v.trim());else q.delete(k);}Router.go(route+'?'+q);};},
  paging(data,route){return `<div class="business-toolbar shipping-pagination"><button id="shipping-prev" ${data.page===1?'disabled':''}>上一页</button><span>${data.page} / ${Math.max(1,Math.ceil(data.total/data.page_size))} · ${data.total} <span>条</span></span><button id="shipping-next" ${data.page*data.page_size>=data.total?'disabled':''}>下一页</button></div>`;},
@@ -33,8 +81,9 @@ const Shipping={
    <span data-no-i18n>${esc(r.reason)}</span> ${button('PL',t('预览归档装箱单','Preview Archived Packing List'))}
    ${r.includes_invoice?button('INV',t('预览归档发票','Preview Archived Invoice')):''} ${file}</p>`;
  }).join('');
- this.data=d;Router.page('装箱单 · '+d.outbound_no,`<p class="dialog-notice">${d.posted!==false?'已正式出库':'物流已审核 / 待正式出库'}</p><div class="shipping-kpis">${[['总捆包数',d.bundle_count],['总毛重（吨）',Tonnes.format(d.total_gross_weight)],['总净重（吨）',Tonnes.format(d.total_net_weight)],['单证版本',d.document?'r'+d.document.revision:'尚未生成']].map(([label,v])=>'<article><span>'+label+'</span><strong data-no-i18n>'+v+'</strong></article>').join('')}</div><p><span>客户</span>：<span data-no-i18n>${esc(d.customer_name)}</span> · <span>合同号</span>：<span data-no-i18n>${esc(d.contracts.join(' / ')||'—')}</span> · <span data-no-i18n>${t('发运日期','Shipping Date')}</span>：<span data-no-i18n>${esc(d.document_date||d.outbound_date||'—')}</span></p><p><span>销售计划</span>：${d.plans.map(p=>`<a data-no-i18n href="/preparation/plans/${p.id}/shipping">${esc(p.code)}</a>`).join(' / ')} · <span>备货批次</span>：<span data-no-i18n>${esc(d.lots.join(' / '))}</span></p>
- ${d.document_date_stale?'<p class="dialog-notice" data-no-i18n>'+dateNotice+'</p>':d.document_stale?'<p class="dialog-notice">装车、客户或运输资料已变更，请在清关批次列表重新生成单据。</p>':''}${d.missing_weights.length?'<p class="error">原始重量缺失，暂不能生成Packing List：'+esc(d.missing_weights.join(' / '))+'</p>':''}
+ this.data=d;Router.page('装箱单 · '+d.outbound_no,`<p class="dialog-notice">${d.posted!==false?'已正式出库':'物流已审核 / 待正式出库'}</p><div class="shipping-kpis">${[['总捆包数',d.bundle_count],['总毛重（吨）',Tonnes.format(d.total_gross_weight)],['总净重（吨）',Tonnes.format(d.total_net_weight)],['单证版本',d.document?'r'+d.document.revision:t('尚未生成','Not Generated')]].map(([label,v])=>'<article><span>'+label+'</span><strong data-no-i18n>'+v+'</strong></article>').join('')}</div><p><span>客户</span>：<span data-no-i18n>${esc(d.customer_name)}</span> · <span>合同号</span>：<span data-no-i18n>${esc(d.contracts.join(' / ')||'—')}</span> · <span data-no-i18n>${t('发运日期','Shipping Date')}</span>：<span data-no-i18n>${esc(d.document_date||d.outbound_date||'—')}</span></p><p><span>销售计划</span>：${d.plans.map(p=>`<a data-no-i18n href="/preparation/plans/${p.id}/shipping">${esc(p.code)}</a>`).join(' / ')} · <span>备货批次</span>：<span data-no-i18n>${esc(d.lots.join(' / '))}</span></p>
+ ${d.document_date_stale?'<p class="dialog-notice" data-no-i18n>'+dateNotice+'</p>':d.document_stale?'<p class="dialog-notice">装车、客户或运输资料已变更，请在清关批次列表重新生成单据。</p>':''}
+ ${d.generation_blocker?'<p class="error" role="alert" data-no-i18n>'+esc(this.generationMessage(d.generation_blocker))+'</p>':''}
  <div class="business-toolbar"><a class="button secondary" href="/outbounds/loads/${id}">查看原装车单</a>${download}</div>
  <section id="packing-list-preview" class="packing-list-preview" aria-label="Packing List预览">${d.document_stale?'<p>当前单据需更新。</p>':d.document?'<p>正在载入预览…</p>':'<p>尚未生成清关单据。</p>'}</section>
  <details class="shipping-history"><summary>单证生成与修改记录</summary>${(d.transport_changes||[]).map(c=>`<p><span>运输资料修改</span> · <span data-no-i18n>${esc(c.occurred_at)} · ${esc(c.actor_name||'')} · ${esc(c.reason||'')}</span></p>`).join('')}${archived||'<p>尚无生成记录</p>'}</details>`);

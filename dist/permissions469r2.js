@@ -56,7 +56,7 @@ window.Permissions469R2={
   }
   for(const [i,cell] of [...table.tHead.rows[0].cells].entries()){const title=t(...columns[i]);if(cell.textContent!==title)cell.textContent=title;}
   for(const row of table.tBodies[0].rows){
-   const definition=catalog[row.querySelector('input')?.value],title=definition?.[I18n.usesEnglish?'module_en':'module_zh'];
+   const definition=catalog[row.querySelector('input')?.value],title=definition&&t(definition.module_zh,definition.module_en);
    if(title&&row.cells[0].textContent!==title)row.cells[0].textContent=title;
   }
   for(const details of table.querySelectorAll('.s46-permission-items'))count(details);

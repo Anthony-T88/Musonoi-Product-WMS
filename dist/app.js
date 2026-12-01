@@ -35,7 +35,7 @@ function serviceError(error){
  $('rows').innerHTML=`<tr><td colspan="${inventoryColumnCount()}" class="empty"><strong>数据库查询失败</strong>${esc(error.message)}</td></tr>`;notify(error.message);
 }
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-function notify(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
+function notify(message,{localized=false}={}){const toast=$('toast');clearTimeout(toastTimer);toast.toggleAttribute('data-no-i18n',localized);toast.textContent=message;toast.hidden=false;toastTimer=setTimeout(()=>toast.hidden=true,4500);}
 const DialogDismiss={
  guard:null,
  configure(form){

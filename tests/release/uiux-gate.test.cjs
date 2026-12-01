@@ -27,7 +27,7 @@ test('strict quick and full UI matrices reject missing routes, forged images, wr
    const row={...r,renderedUrl,outcome:r.denied?'denied':'rendered',httpStatus:r.denied?403:200,
     ...(r.apiDenial?{apiStatus:403,apiPath:M.protectedEndpoint(r.key,fixtures)}:{}),
     metrics:{verifiedControls:Object.fromEntries(M.selectors(r.key,r.product,renderedUrl).map(s=>[s,true])),
-     overflow:0,actionClips:[],filterClips:[],noName:[],duplicates:[],contrastCandidates:[],forbiddenFields:[]}};
+     overflow:0,actionClips:[],filterClips:[],noName:[],duplicates:[],contrastCandidates:[],forbiddenFields:[],navigationFindings:[]}};
    if(screenshot){
     row.screenshot=M.imageName(row);
     const {width,height}=row.size,key=width+'x'+height;
@@ -56,6 +56,7 @@ test('strict quick and full UI matrices reject missing routes, forged images, wr
   await run('scenario row removed',e=>e.cases.splice(7,1),/Missing required case/);
   await run('synthetic fixture omitted',e=>{e.cases.find(r=>r.key==='cu-receipt-edit').outcome='fixture-missing';},/Missing required fixture/);
   await run('wrong URL despite successful HTTP and matching controls',e=>{e.cases.find(r=>r.key==='inventory').renderedUrl='/overview';},/Wrong landing URL/);
+  await run('unregistered related document',e=>e.cases.find(r=>r.key==='receipts').metrics.navigationFindings.push({issue:'unknown-route',href:'/receipts/missing/work'}),/Related link unknown-route/);
   await run('key control hidden',e=>{const r=e.cases.find(x=>x.key==='permissions'&&!x.denied);r.metrics.verifiedControls['#role-save']=false;},/Missing key control/);
   await run('clipped filter',e=>e.cases.find(r=>r.key==='loading-search').metrics.filterClips.push('Search'),/filterClips regression/);
   await run('inaccessible button',e=>e.cases.find(r=>r.key==='map').metrics.noName.push('button'),/noName regression/);

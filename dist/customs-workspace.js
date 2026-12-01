@@ -145,7 +145,7 @@ window.CustomsWorkspace={
    const data=await API.request(path);
    if(!button.isConnected)return;
    const title=data.document?t('生成新版本','Generate New Revision'):t('生成清关单据','Generate Customs Documents');
-   const blocked=!co&&data.missing_weights.length>0;
+   const blocker=co?null:data.generation_blocker;
    const fields=co?
     '<label class="wms-field" data-field-span="full">'+t('生成或修订原因（至少5个字符）','Generation or Revision Reason (At Least 5 Characters)')+
     '<textarea name="reason" required minlength="5" maxlength="1000"></textarea></label>':
@@ -156,11 +156,12 @@ window.CustomsWorkspace={
     dialog(title,'<form id="customs-document-generate" class="user-form" data-wms-validation data-no-i18n>'+
      '<div class="form-grid wms-field-grid"><label class="wms-field">'+t('发运日期','Shipping Date')+
      '<input readonly value="'+esc(shippingDate||'—')+'"></label>'+fields+'</div><p class="error" role="alert">'+
-    (blocked?t('原始重量缺失：','Missing original weights: ')+esc(data.missing_weights.join(' / ')):'')+
-    '</p><div class="wms-filter-actions"><button class="button primary"'+(blocked?' disabled':'')+'>'+
+    (blocker?esc(Shipping.generationMessage(blocker)):'')+
+    '</p><div class="wms-filter-actions"><button type="submit" class="button primary"'+(blocker?' disabled':'')+'>'+
     t('生成','Generate')+'</button></div></form>',{protectForm:'#customs-document-generate'});
    const form=$('customs-document-generate'),expected_revision=data.document?.revision||0;
    form.onsubmit=e=>UI46Pages.submit(e,async()=>{
+    if(blocker)throw Error(Shipping.generationMessage(blocker));
     const payload={expected_revision,source_signature:data.source_signature};
     if(co){
      payload.reason=form.elements.reason.value;
@@ -172,10 +173,10 @@ window.CustomsWorkspace={
      payload.unit_price_usd=form.elements.unit_price_usd.value;
     }
     try{await API.request(path+(co?'/generate':'/packing-list'),{method:'POST',body:payload});}
-    catch(error){throw Error(co?CobaltPackingUI.error(error):I18n.translate(error.message,true));}
+    catch(error){throw Error(co?CobaltPackingUI.error(error):Shipping.generationMessage(error));}
     if(form.isConnected){$('dialog').close();await Router.show();}
    });
-  }catch(error){if(button.isConnected)notify(co?CobaltPackingUI.error(error):I18n.translate(error.message,true));}
+  }catch(error){if(button.isConnected)notify(co?CobaltPackingUI.error(error):Shipping.generationMessage(error),{localized:true});}
   finally{if(button.isConnected)button.disabled=false;}
  },
  async packingHistory(history,path,detail){

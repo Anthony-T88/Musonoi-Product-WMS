@@ -15,6 +15,7 @@ async function examples(client,fixture){
   cuArrival:'SELECT dispatch_vehicle_id value FROM vehicle_arrivals ORDER BY registered_at DESC LIMIT 1',
   cuArrivalPending:'SELECT v.id value FROM sales_dispatch_vehicles v LEFT JOIN vehicle_arrivals a ON a.dispatch_vehicle_id=v.id WHERE a.id IS NULL AND v.cancelled_at IS NULL LIMIT 1',
   cuPlanDoc:'SELECT id value FROM loading_plan_documents ORDER BY created_at DESC LIMIT 1',
+  cuPlanDocEditable:"SELECT d.id value FROM loading_plan_documents d JOIN loading_plan_groups g ON g.id=d.group_id LEFT JOIN loading_plan_matches m ON m.document_id=d.id WHERE d.cancelled_at IS NULL AND g.cancelled_at IS NULL AND m.document_id IS NULL ORDER BY d.created_at DESC LIMIT 1",
   cuPlanGroup:"SELECT id value FROM loading_plan_groups WHERE name NOT LIKE 'Synthetic UIUX %' ORDER BY created_at DESC LIMIT 1",
   cuLoad:"SELECT id value FROM loading_orders WHERE code NOT LIKE 'UIUX-LEGACY-%' ORDER BY created_at DESC LIMIT 1",
   cuLoadPending:"SELECT id value FROM loading_orders WHERE code NOT LIKE 'UIUX-LEGACY-%' AND status NOT IN('OUTBOUND','CANCELLED') ORDER BY created_at DESC LIMIT 1",
@@ -165,7 +166,7 @@ function pages(ids){
  add('cu-plan-group-cancel','/loading-plans/:id/cancel',[CU],{example:'cuPlanGroup'});
  add('cu-plan-order-new','/loading-plans/:id/orders/new',[CU],{example:'cuPlanGroup'});
  add('cu-loading-plan','/loading-plans/orders/:id',[CU],{example:'cuPlanDoc',screenshot:true});
- add('cu-loading-plan-edit','/loading-plans/orders/:id/edit',[CU],{example:'cuPlanDoc'});
+ add('cu-loading-plan-edit','/loading-plans/orders/:id/edit',[CU],{example:'cuPlanDocEditable'});
  add('cu-loading-plan-cancel','/loading-plans/orders/:id/cancel',[CU],{example:'cuPlanDoc'});
  add('co-loading-plan','/loading-plans/orders/:id',[CO],{example:'coPlanDoc',state:'loading plan details with cancellation and history',screenshot:true});
  add('co-loading-edit','/loading-plans/:id/edit',[CO],{example:'coDraftPlan',state:'draft'});

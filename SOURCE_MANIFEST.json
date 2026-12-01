@@ -1,7 +1,7 @@
 {
-  "version": "4.9.1",
+  "version": "4.9.2",
   "auditRevision": "v488",
-  "revision": "4.9.1-ui5",
+  "revision": "4.9.2",
   "files": [
     {
       "path": ".dockerignore",
@@ -941,7 +941,7 @@
     },
     {
       "path": "dist/app.js",
-      "sha256": "770655cda6ccc4b107cfb5b88da545029756e2b07d85aee2875ef562d476ed9b"
+      "sha256": "b203e2884ee627f2849d30c74d333cd17403e57a35b2f5e7ebe13615f0cc7063"
     },
     {
       "path": "dist/approval-display468r10.css",
@@ -949,7 +949,7 @@
     },
     {
       "path": "dist/approval-display468r10.js",
-      "sha256": "06da4047c7ec03ef88a39972bd973f0bb268fa67cf6471932e0edc0ac3152ae6"
+      "sha256": "6d4eeb3483da478ab2add1c33e690cedc9603141ab60985d7d3a5be2ccf4e8db"
     },
     {
       "path": "dist/assets/field-icon.svg",
@@ -1009,7 +1009,7 @@
     },
     {
       "path": "dist/cobalt-management.js",
-      "sha256": "30144eeb2f5121ce8c3600ac7b65a3d8d8c0c1522d16007b7740710eae708977"
+      "sha256": "04c2de7cb9a47061edf88eb9b60b7a7accece61aaa2b225403d697c7959f54f1"
     },
     {
       "path": "dist/cobalt-map-site.js",
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "dist/cobalt-map465.js",
-      "sha256": "ccedc133c8985efecd0a0521cdccea1c39a1b206b197e3725f66e5aabda88065"
+      "sha256": "1686ff431294d95262694aa66234c3cfe7a75690368c7936cf22787abbabed43"
     },
     {
       "path": "dist/cobalt-metal.css",
@@ -1037,7 +1037,7 @@
     },
     {
       "path": "dist/cobalt-preparation469.js",
-      "sha256": "ce46125e2f13bf1edc6c637d9af38e138471ea1e154cec9c8aa5d2f365b3f977"
+      "sha256": "13a2b3fbb09ffbd39b0bd46143460b5cd61afebb953fc00b9be4d2e6be753a6d"
     },
     {
       "path": "dist/cobalt-refinement-ui.js",
@@ -1065,7 +1065,7 @@
     },
     {
       "path": "dist/cobalt-stock469r2.js",
-      "sha256": "5aa13c5887401933507912eafecc9d4915f4479bd275cd870dff85e1688067c3"
+      "sha256": "a74f6eea9a1bcb37d88171c3a28a4ceb2fcda504517e68fdb35129ad0bd925d2"
     },
     {
       "path": "dist/cobalt-ui.js",
@@ -1117,7 +1117,7 @@
     },
     {
       "path": "dist/employee-identity.js",
-      "sha256": "a5b1925be185a3700067338969d672662d8359116dc4c81833b3a05bb490c63b"
+      "sha256": "df1717603680c0affd515b731a88bf92b2eafd979357ab4ff3f51394552dc5ec"
     },
     {
       "path": "dist/export-licenses.js",
@@ -1193,7 +1193,7 @@
     },
     {
       "path": "dist/i18n.js",
-      "sha256": "5de0ce3755ab8350ed8c0802e0a63f585cdc59f911e44e658133ca389ecf2954"
+      "sha256": "0e6af54d6237f2ca974f57147a0a6839f3d6dd1d6d0c9a969a5e0ec7e78070e3"
     },
     {
       "path": "dist/import-ui.js",
@@ -1201,7 +1201,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "7537d00c667b30442ede7c850d214c533740c859f11db003e68edf4b10fbb2d5"
+      "sha256": "8c790368a4cfa603a5dbebaea9e00134eab1083e40c6999f01f5a70b20a7b6b4"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1237,11 +1237,11 @@
     },
     {
       "path": "dist/loading-filters469.css",
-      "sha256": "f3bf76976ee3db1078e5b2dcb6f5b9d76584ed752fc71eb35c895187015e2c92"
+      "sha256": "3b1d7ba5f9a3ca378a5f92f93462cb9d9bd02812163c43625e1540741a70b21f"
     },
     {
       "path": "dist/loading-filters469.js",
-      "sha256": "cb4c5d9257bc127d78ff387fd1e9d2c4a37ad3897b0c62e78904d64142103cc7"
+      "sha256": "bbac38edb2ee5d0c4f0fecbe445343037aab45765975d74ea82c07ad311a38d3"
     },
     {
       "path": "dist/login.css",
@@ -1269,11 +1269,11 @@
     },
     {
       "path": "dist/customs-bp-ui.js",
-      "sha256": "f1a0ace90b98b02b4a7b91c9150c50ca6974f68c613337a5e4b9444a10f72d98"
+      "sha256": "28d9a659a6c989d832e38b88a04b9ae9c86760ac9d6df66462660d7b9c29f5a3"
     },
     {
       "path": "dist/customs-workspace.js",
-      "sha256": "1552d314837259b8a829f72bd3674547eb9f7ed054c63c9f351ad2a2bf197a30"
+      "sha256": "1d23d77b4cdd382d5635374ef0f874255d2adc825c3adc1f6c04a5a6992cb7c4"
     },
     {
       "path": "dist/navigation.js",
@@ -1281,7 +1281,7 @@
     },
     {
       "path": "dist/network-ui.js",
-      "sha256": "705f875fb81c987ae6eef96dfd13d66fedf71ad7fe5e21d335304ae4963c84d0"
+      "sha256": "491cbc4eeba45f05d0f9fe736b3d4b45d0fd590ff288b1b47de1ea8e3787a37f"
     },
     {
       "path": "dist/next-steps467.js",
@@ -1297,7 +1297,7 @@
     },
     {
       "path": "dist/operation-workspace.js",
-      "sha256": "94d2a55d95fd1048397db44813e08eb939461fc30c2dc90641b68184afcae41d"
+      "sha256": "5e6c75543981455ae0be8a83809ceedabd48bd3e6cf8db8b9a30f021bac903bc"
     },
     {
       "path": "dist/operations468r3.css",
@@ -1377,7 +1377,7 @@
     },
     {
       "path": "dist/permissions469r2.js",
-      "sha256": "5b6e4712618f59374297b4ae54936951bcbb69883c000ad752c82ed98363c02a"
+      "sha256": "04b3451d9cde642eae7184242f0ecc7cc0dcf93df68d628f1cb509dd2a6d90c7"
     },
     {
       "path": "dist/plan-display.js",
@@ -1429,7 +1429,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "498577eb19ce7c0bafb743ef1db0c053c44efa6666e1d24a8f1946b9aa928080"
+      "sha256": "c0dc112f4c1986a81254081ba51f34858b2e3289aae74f0e612ef3669bfaf65f"
     },
     {
       "path": "dist/reports463.js",
@@ -1453,7 +1453,7 @@
     },
     {
       "path": "dist/sound467.js",
-      "sha256": "a663f021f6dc7ec522378e10461659bff8cf5d8cc75c393ce43fe72818f230d8"
+      "sha256": "7021cbe7994c1d0552cc0ff26d720883fbeed7618f686c838a1fccd4383cea4d"
     },
     {
       "path": "dist/stock-map-review.js",
@@ -1477,7 +1477,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "975ba3700cc06980dae379bc9ec7890199129561030c7e8d5da6dea439a88447"
+      "sha256": "d307b6cac0211148ef278cf263334e473eb99e9791aedab7e03588984a36b004"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1489,7 +1489,7 @@
     },
     {
       "path": "dist/system46.js",
-      "sha256": "6827158f59ce69e4d9fb39b79c1f818313f7217d61bee46575662fd367395ac2"
+      "sha256": "f99e6bc615b918eedbeeb553db70e2b440505908987738aa012c01417a7382d5"
     },
     {
       "path": "dist/task-notifications.js",
@@ -1577,7 +1577,7 @@
     },
     {
       "path": "dist/uiux-governance.css",
-      "sha256": "e9278fd14b70c71728f80ea69a640520d28ceecf108d91b42fa42a8ebb39b5a2"
+      "sha256": "9b9449d1b49a0a2300ecff6279d9a971012f5c0cc4b9dc336b5ddab9c2e518e6"
     },
     {
       "path": "dist/ux-r4.css",
@@ -1613,7 +1613,7 @@
     },
     {
       "path": "dist/v26-ui.js",
-      "sha256": "2bc2472921abccf8b195a27d0342e25e9d7d66f61db3a76042290917d08e2c16"
+      "sha256": "4b8f664776027962ff7ebc7123563e20dd5eefae468d76d15c83289443e12db1"
     },
     {
       "path": "dist/v261-ui.js",
@@ -1657,7 +1657,7 @@
     },
     {
       "path": "dist/v30-ui.js",
-      "sha256": "79882726b9e3924e6f0c2100dd591390297b450ab6667bbc1d185350ac9700bb"
+      "sha256": "326c5438266f6c53c694301943f7e04ca4961f4a141ab66b358407595490ed5d"
     },
     {
       "path": "dist/v30.css",
@@ -1685,7 +1685,7 @@
     },
     {
       "path": "dist/v31-single-plan.js",
-      "sha256": "f08bfa8292befc775499bcd168e19ae4c4f3966d20c8500ea9813c8539db404f"
+      "sha256": "104ad6f953271b7a03ec69ab3fcd8518b4e4ccda5f73ad59187419c573f8e57e"
     },
     {
       "path": "dist/v31-ui.js",
@@ -1713,7 +1713,7 @@
     },
     {
       "path": "dist/v34-ui.js",
-      "sha256": "f471c7a351795563d79919ecdc846cbff396c8d82dff3c48a2ae41bece01b92f"
+      "sha256": "5545e9e75596cf011502927e3bc549e255c953972dc593daae866bc393fddbf9"
     },
     {
       "path": "dist/v34.css",
@@ -1733,7 +1733,7 @@
     },
     {
       "path": "dist/v36.js",
-      "sha256": "20f5f94a129fadb8c936c997547683eb88853c351dd0a29b52bd10b984a9c27a"
+      "sha256": "2c6b40fe2b376bf006fc6071c1a82411198b28dab1fa16d074911460d6f37f3a"
     },
     {
       "path": "dist/v37.css",
@@ -1797,7 +1797,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "bba10701f839085290075abf70982698c3209e328330fc4eab46d36d5fd4098a"
+      "sha256": "dc964c2e9a1d8c128c7a1a4b016b74600df1b99fcac8f1248efc207027e2b3bb"
     },
     {
       "path": "pnpm-lock.yaml",
@@ -1809,7 +1809,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "f04a62232322a417d992cbe05a59321793cbb3c293c370c9c5b657de33565eda"
+      "sha256": "c60e243813b448e4e6fdb09f72a805580788aec9ec5ce458d34b4e9d0d1e3b59"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -1881,7 +1881,7 @@
     },
     {
       "path": "server/app.cjs",
-      "sha256": "1c83b14f46c24abefd322a98d7ae48c65a9b7e2170e2fa4252aa0a37fc4e2791"
+      "sha256": "78b70c52540ad648039e849c650c45a03ec64a25729e39675c5f316e8336bfae"
     },
     {
       "path": "server/approval-presentation.cjs",
@@ -2081,7 +2081,7 @@
     },
     {
       "path": "server/export-shipping.cjs",
-      "sha256": "082fe8f26b98cb29bad91718ea74ba7e92c2f00f355d416488dfb86b346ce5c4"
+      "sha256": "7c958092f7c7a77f23f091175515e8d31d4344dd5c7325fbe0c0f8827f16d8d4"
     },
     {
       "path": "server/gate-permits.cjs",
@@ -2273,7 +2273,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "c231721f8a07c586df49c00a8c3e9a77d23ba41099b17922e1cb9ddd3378b076"
+      "sha256": "f4b1c257a0bb94d2e0a44c564736462fd3926b860a9da9313779ae3b8d68e3bf"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2529,7 +2529,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "88e3d1a668a3f30d90a124537050c467090139295aee529d32f7100c08258f52"
+      "sha256": "bb906a372261eb294b4d43b6a1e4e6138b7219edb014f67c54c959b7a3cfa506"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -2557,7 +2557,7 @@
     },
     {
       "path": "tests/release/environment.cjs",
-      "sha256": "ee99d23607b246f6197d7301a046a5f31390d5451f9980300ca893520fa57a30"
+      "sha256": "503989d3ac0a1fac3f4e06bd08507e7ff34412eda01381c5bf2c31db7a42b18c"
     },
     {
       "path": "tests/release/export-license-load.cjs",
@@ -2637,7 +2637,7 @@
     },
     {
       "path": "tests/release/uiux-audit.cjs",
-      "sha256": "c25cbde4ee9f162243e810dcf805fe2096f7d73b351334376f5ed9b207c405ce"
+      "sha256": "270d274872ad9468631b5fa74977219441f3c1036f0a97d0b7999b0f247c9f68"
     },
     {
       "path": "tests/release/uiux-baselines/inventory_CU_CATHODE_zh-CN_admin_390.png",
@@ -2673,11 +2673,11 @@
     },
     {
       "path": "tests/release/uiux-fixtures.cjs",
-      "sha256": "f30c767d2525d822329ba8d07327344e1100815bf5b4f168c4d61fa42bf6243e"
+      "sha256": "99470d8c7f9e4ca914d5a6808a8685db313834ff7db88fdc1b931a435181ace4"
     },
     {
       "path": "tests/release/uiux-gate.test.cjs",
-      "sha256": "3f80d8569d858aa73bb947e0413562220c954356af11bdedc250921e066349ae"
+      "sha256": "b186350831982aec6a6f59f2924ebb255c9b3c6853d817ea0e9f799608fdea9c"
     },
     {
       "path": "tests/release/uiux-inventory.json",
@@ -2689,11 +2689,11 @@
     },
     {
       "path": "tests/release/uiux-quality.cjs",
-      "sha256": "b36c66e214d60b68200b9a9dd95381b5f6bf8cd25f364dcc7a3f427423947c39"
+      "sha256": "5e7ebe0837a94bd600b1322adc1f5c9eac8db2f00a6f11a0dab8c1728d00761b"
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "916194a4a4fdb33dfa8ab57fc9abdc82612b113f8fabbb509e4d73db9d331db8"
+      "sha256": "48cce4fb7e6c532c197b417abe57e8f4cb815e67637e6efc70557d7108989276"
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -2701,7 +2701,7 @@
     },
     {
       "path": "tests/release/uiux-workflows.cjs",
-      "sha256": "a516eb6ff9006dd47fe5a5289917f83444b14f022e06f9f532386e045e638496"
+      "sha256": "3db5e846181c902bebd0f427dd610252e3ec849d87fbbf90319457723cf61f63"
     },
     {
       "path": "tests/release/v473-performance.cjs",
@@ -2881,7 +2881,7 @@
     },
     {
       "path": "dist/exception-pages.js",
-      "sha256": "2a643fe66ff20217b16864bfe565d9bae3cd44348b970e1a005363cfaa682908"
+      "sha256": "5e28e134018bbd18b0d680f0e6ad8e5415a165cdf14c2bbdd07c13991f8a23ed"
     },
     {
       "path": "dist/wms-unavailable.html",
@@ -2969,7 +2969,7 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "b9ddaae8a7b59d8c0eeaa00150dbb5549335ecdc30eca70f55cc7ca057a75479"
+      "sha256": "2d2fbd4966433e4133d73cb8327b064a7f8025e8db819b784fdbfb8631d1b052"
     },
     {
       "path": "server/languages.cjs",

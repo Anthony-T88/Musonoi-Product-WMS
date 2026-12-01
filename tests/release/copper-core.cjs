@@ -559,6 +559,18 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(packingRow?.loading_plan_id,document.id);
  assert.equal(packingRow?.loading_date,bpRows[0].loading_date);
  assert(pendingPacking.customer_options.some(row=>row.id===customer.id));
+ assert.equal(shipping.generation_blocker,null);
+ const shippingPath='/shipping/'+load.id;
+ // Simulate a previously posted plan that predates required license validation.
+ await E.withMissingLegacyLicense(c,document.id,async()=>{
+  const incomplete=await api(shippingPath);
+  const expected={code:'SHIPPING_TRANSPORT_REQUIRED',details:{fields:['eb_license'],posted:true}};
+  assert.deepEqual(incomplete.generation_blocker,expected);
+  const denied=await api(shippingPath+'/packing-list','admin',{...generate,source_signature:incomplete.source_signature},409);
+  assert.equal(denied.code,expected.code);
+  assert.deepEqual(denied.details,expected.details);
+  assert.equal((await api(shippingPath)).document,null);
+ });
  await api('/shipping/'+load.id+'/packing-list','admin',{...generate,unit_price_usd:undefined},400);
  assert.equal((await api('/shipping/'+load.id)).document,null);
  await api('/shipping/'+load.id+'/packing-list','admin',{...generate,unit_price_usd:'-1'},400);

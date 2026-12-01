@@ -25,6 +25,25 @@ async function seed(client,name){
  for(const [label,permission] of [['limited_account_manager','users:manage'],['limited_role_manager','roles:manage'],['limited_viewer','inventory:read']]){const code='custom_'+crypto.randomBytes(8).toString('hex');await client.query('INSERT INTO roles(code,name,name_en,built_in,created_by) VALUES($1,$2,$2,false,$3)',[code,'Synthetic '+label,admin]);for(const p of new Set([permission,'inventory:read','master:read']))await client.query('INSERT INTO role_permissions VALUES($1,$2)',[code,p]);const password=crypto.randomBytes(18).toString('base64url'),username='audit_'+label,id=(await client.query('INSERT INTO users(username,display_name,password_hash,role_code) VALUES($1,$2,$3,$4) RETURNING id',[username,'Synthetic '+label,hashPassword(password),code])).rows[0].id;await client.query('INSERT INTO user_scopes(user_id,project_id) VALUES($1,$2)',[id,project]);accounts.push({id,role:label,username,password});}
  return {database:name,appCfg:appConfig(name),project,warehouse,location,accounts,customers};
 }
+async function withMissingLegacyLicense(client,documentId,run){
+ const [{database}]=(await client.query('SELECT current_database() database')).rows;
+ if(!/^musonoi_audit_[a-f0-9]{10}_test$/.test(database))throw Error('Legacy fixture requires an isolated TEST database');
+ const [{export_license_no:original}]=(await client.query('SELECT export_license_no FROM loading_plan_documents WHERE id=$1',[documentId])).rows;
+ if(!original)throw Error('Legacy fixture needs a populated license number');
+ const set=async value=>{
+  await client.query('BEGIN');
+  try{
+   // Simulate a legacy snapshot while keeping the posted-plan guard active during the test.
+   await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+   await client.query('ALTER TABLE loading_plan_documents DISABLE TRIGGER loading_plan_document_guard');
+   await client.query('UPDATE loading_plan_documents SET export_license_no=$2 WHERE id=$1',[documentId,value]);
+   await client.query('ALTER TABLE loading_plan_documents ENABLE TRIGGER loading_plan_document_guard');
+   await client.query('COMMIT');
+  }catch(error){await client.query('ROLLBACK');throw error;}
+ };
+ await set('');
+ try{return await run();}finally{await set(original);}
+}
 function receiptBundle(day,serial,daysEarlier=0){
  const date=new Date(day+'T00:00:00Z');
  date.setUTCDate(date.getUTCDate()-daysEarlier);
@@ -32,4 +51,4 @@ function receiptBundle(day,serial,daysEarlier=0){
  const ordinal=(date.getTime()-Date.UTC(year,0,1))/86400000;
  return {bundle_no:'MUS-'+year+'-'+String(ordinal).padStart(3,'0')+'-'+String(serial).padStart(2,'0'),production_date:date.toISOString().slice(0,10)};
 }
-module.exports={root,runtime,configuration,options,database,appConfig,save,fixture,seed,receiptBundle};
+module.exports={root,runtime,configuration,options,database,appConfig,save,fixture,seed,receiptBundle,withMissingLegacyLicense};

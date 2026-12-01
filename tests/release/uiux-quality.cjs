@@ -113,6 +113,8 @@ function compareLayout(evidence,dir,mode){
   const expected=M.expectedLanding(spec,row.product,evidence.fixtures);
   errorsIf(row.renderedUrl!==expected,'Wrong landing URL '+id+' '+row.renderedUrl+' expected '+expected);
   const m=row.metrics||{};
+  errorsIf(!Array.isArray(m.navigationFindings),'Missing related-link evidence '+id);
+  for(const link of m.navigationFindings||[])errors.push('Related link '+link.issue+' '+id+' '+link.href);
   for(const control of M.selectors(row.key,row.product,expected))errorsIf(m.verifiedControls?.[control]!==true,'Missing key control '+id+' '+control);
   errorsIf(!Number.isFinite(m.overflow)||m.overflow>2,'Document overflow '+id+' '+m.overflow);
   for(const metric of ['actionClips','filterClips','noName','duplicates','contrastCandidates','forbiddenFields']){

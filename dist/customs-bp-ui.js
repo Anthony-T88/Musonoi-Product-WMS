@@ -79,7 +79,7 @@ window.CustomsBP={
   const rows=d.items.map((row,i)=>'<tr><td><input type="checkbox" data-bp-select="'+i+'" aria-label="'+esc(t('选择批次 ','Select lot ')+(row.batch||row.truck))+
    '"></td><td>'+esc(row.batch||'—')+'</td><td>'+esc(row.customer)+
    '</td><td>'+esc(row.truck||'—')+'</td><td>'+esc(this.displayWeight(row.net_mt))+'</td><td>'+esc(BusinessTime.display(row.approved_at))+'</td></tr>');
-  Router.page(t('清关单据管理','Customs Documents'),'<div class="wms-page" data-page-composed data-no-i18n>'+CustomsWorkspace.nav('bp')+
+  Router.page(t('清关单据管理','Customs Documents'),'<div class="wms-page customs-bp-list" data-page-composed data-no-i18n>'+CustomsWorkspace.nav('bp')+
    '<div class="bp-list-toolbar"><nav class="bp-list-tabs" aria-label="'+t('BP表列表','BP Sheet Lists')+'">'+
    tab('batches',pendingTitle,d.total,!archive)+tab('documents',archiveTitle,d.document_total,archive)+'</nav><div class="bp-archive-actions">'+
    this.templateButton()+'</div></div>'+this.filter(q,d.customer_options,archive)+

@@ -27,8 +27,12 @@ async function seed(){
   };
   const check=async(name,fn)=>{try{await fn();prepared.push(name);}catch(e){blocked.push({name,reason:e.message});}};
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lubumbashi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const unique=Date.now(),coPlan=(await c.query("SELECT * FROM co_sales_plans WHERE remark='Synthetic rc2 flow' ORDER BY created_at DESC LIMIT 1")).rows[0];
+  const unique=Date.now(),coPlan=(await c.query(
+   'SELECT p.* FROM co_sales_plans p JOIN preparation_plans w ON w.sales_plan_id=p.id WHERE w.id=$1 AND w.product_code=$2',
+   [f.coUiWorkPlan,CO])).rows[0];
   for(const product of [CU,CO])await check('historical-ledger-'+product,async()=>{
+   const existing=await c.query('SELECT 1 FROM historical_movement_documents WHERE product_code=$1 AND voided_at IS NULL LIMIT 1',[product]);
+   if(existing.rowCount)return;
    const XLSX=require('xlsx'),co=product===CO,rows=Array.from({length:29},()=>[]),id='UIUX-HISTORY-'+unique;
    rows[0]=['PACKING LIST'];rows[2][3]='Packing List No:';rows[2][4]=id;rows[3][3]='Lot No:';rows[3][4]='UIUX-LOT';
    rows[6][3]='Shipping Date:';rows[6][4]='2020-01-02';
@@ -134,16 +138,72 @@ async function seed(){
    passport_no:truck_no+'-P',transporter:'Synthetic UI Carrier',destination:'Synthetic UI Destination'
   });
   await check('co-awaiting-arrival',()=>coDispatch('UIUX-CO-A-'+unique));
-  await check('co-draft-loading-plan',async()=>{
-   const truck='UIUX-CO-P-'+unique,v=await coDispatch(truck);
+  const coLoadingPlan=async(preparation,suffix)=>{
+   const truck='UIUX-CO-P-'+suffix+'-'+unique,v=await coDispatch(truck);
    const a=await request('logistics_field_operator',CO,'/cobalt/sales/arrivals/'+v.id,{dispatch_version:v.version,
-    arrived_at:new Date().toISOString(),trailer_one:truck+'-TR',driver_name:'Synthetic UI '+truck,passport_no:truck+'-P',
+    arrived_at:new Date().toISOString(),trailer_one:truck+'-TR',trailer_two:'N/A',driver_name:'Synthetic UI '+truck,passport_no:truck+'-P',
     transporter:'Synthetic UI Carrier',container_no:'',exception_remark:''});
-   const q=new URLSearchParams({sales_plan_id:coPlan.id,preparation_id:f.preparation,arrival_id:a.id});
+   const q=new URLSearchParams({sales_plan_id:coPlan.id,preparation_id:preparation,arrival_id:a.id});
    const pv=await request('admin',CO,'/cobalt/loading/preview?'+q);
-   const {items:licenses}=await request('logistics_manager',CO,'/cobalt/export-permits/options?sales_plan_id='+coPlan.id);
-   await request('logistics_manager',CO,'/cobalt/loading/plans',{...Object.fromEntries(q),...pv.versions,
-    planned_load_date:day,destination:'Synthetic UI Destination',invoice_no:'UIUX-'+unique,license_id:licenses[0]?.id});
+   const options='/cobalt/export-permits/options?'+new URLSearchParams({sales_plan_id:coPlan.id,planned_load_date:day});
+   let license=(await request('logistics_manager',CO,options)).items[0];
+   if(!license){
+    const base='/cobalt/export-permits',number='UIUX-CO-LIC-'+unique;
+    const draft=await request('sales_operator',CO,base,{contract_id:coPlan.contract_id,applied_on:day,
+     proforma_no:number,quantity:'30',unit_basis:'COBALT_MT',unit:'Co MT',currency:'USD'});
+    const action=await request('sales_operator',CO,base+'/'+draft.id+'/actions',{version:draft.version,action:'ISSUE',
+     reason:'Synthetic UIUX license',payload:{license_no:number,valid_from:day,valid_until:day}});
+    await request('sales_manager',CO,base+'/'+draft.id+'/actions/'+action.id,{decision:'APPROVED',note:'Synthetic UIUX approval'});
+    license=(await request('logistics_manager',CO,options)).items.find(item=>item.id===draft.id);
+   }
+   assert(license,'An issued cobalt permit is required');
+   const plan=await request('logistics_manager',CO,'/cobalt/loading/plans',{...Object.fromEntries(q),...pv.versions,
+    planned_load_date:day,auto_invoice:true,license_id:license.id});
+   return {plan,q};
+  };
+  await check('co-posted-stock-issue-and-customs',async()=>{
+   if((await c.query("SELECT 1 FROM co_load_executions WHERE state='OUTBOUND' LIMIT 1")).rowCount)return;
+   const {plan,q}=await coLoadingPlan(f.preparation,'POST');
+   const planPath='/cobalt/loading/plans/'+plan.id;
+   q.set('plan_id',plan.id);
+   const preview=await request('admin',CO,'/cobalt/loading/preview?'+q);
+   await request('admin',CO,planPath+'/match',{version:plan.version,preview_hash:preview.preview_hash});
+   const {order}=await request('admin',CO,planPath);
+   const execution='/cobalt/execution/orders/'+order.id;
+   for(const [action,fields] of [
+    ['start',{}],['confirm',{confirmation:'ALL_BAGS'}],['approve',{}],
+    ['depart',{actual_departure:true,outbound_date:day}],['submit-outbound',{}],['logistics-approve',{}],['production-approve',{}]
+   ]){
+    const d=await request('admin',CO,execution),version=action==='start'?{order_version:d.order.version}:{version:d.execution.version};
+    await request('admin',CO,execution+'/'+action,{...version,...fields,note:'Synthetic UIUX '+action});
+   }
+   const packing='/cobalt/packing/orders/'+order.id,detail=await request('admin',CO,packing);
+   await request('admin',CO,packing+'/generate',{expected_revision:0,source_signature:detail.source_signature,reason:'Synthetic UIUX packing list'});
+  });
+  await check('co-draft-loading-plan',async()=>{
+   if((await c.query("SELECT 1 FROM co_loading_plans WHERE status='DRAFT' LIMIT 1")).rowCount)return;
+   const P=require('./preparation-fixture.cjs'),work=await P.approved(request,CO,coPlan.id,P.batch(CO,230));
+   const prep=await request('admin',CO,'/cobalt/preparations',{
+    preparation_plan_id:work.id,project_id:f.project,warehouse_id:f.warehouse,total_bags:1,planned_location_id:f.location
+   });
+   const base='/cobalt/preparations/'+prep.id;
+   await request('admin',CO,base+'/submit',{version:prep.version});
+   let d=await request('admin',CO,base+'/work');
+   await request('admin',CO,base+'/work/save',{batch_version:d.work.version,bags:d.bags.map(b=>({
+    bag_id:b.bag_id,version:b.version,actual_gross_kg:'650',seal_no:'UIUX-DRAFT-CO-'+unique,sampled:true
+   }))});
+   d=await request('admin',CO,base+'/work');
+   const layout=await request('admin',CO,'/cobalt/stock/layout');
+   const location=layout.locations.find(l=>l.id===f.location);
+   const place={preparation_id:prep.id,batch_version:d.work.version,selection:'ALL',target_location_id:location.id,
+    target_version:location.version,source:'PREPARATION'};
+   const preview=await request('admin',CO,'/cobalt/stock/place-preview',place);
+   await request('admin',CO,'/cobalt/stock/place',{...place,preview_hash:preview.preview_hash});
+   await request('admin',CO,base+'/work/submit',{batch_version:d.work.version});
+   d=await request('admin',CO,base+'/work');
+   await request('admin',CO,base+'/work/approve',{batch_version:d.work.version});
+   await request('admin',CO,base+'/production-approve',{version:(await request('admin',CO,base)).version});
+   await coLoadingPlan(prep.id,'DRAFT');
   });
   await check('cu-awaiting-arrival',async()=>{
    const p=(await c.query("SELECT id FROM sales_plans WHERE remark='Synthetic rc2 copper' ORDER BY created_at DESC LIMIT 1")).rows[0];

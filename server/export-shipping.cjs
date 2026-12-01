@@ -8,6 +8,30 @@ const packingEligible='(('+posted+') OR ('+logisticsReady+'))';
 const scope=`EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=l.project_id AND(s.customer_id IS NULL OR s.customer_id=l.customer_id)) AND NOT EXISTS(SELECT 1 FROM loading_items ix JOIN bundles bx ON bx.id=ix.bundle_id JOIN locations lx ON lx.id=ix.original_location_id WHERE ix.loading_id=l.id AND NOT EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=l.project_id AND(s.customer_id IS NULL OR s.customer_id=l.customer_id) AND(s.warehouse_id IS NULL OR s.warehouse_id=lx.warehouse_id)))`;
 const LP=require('./loading-plans.cjs');
 const requiredTransport={packing_list_no:'装箱单号',eb_license:'出口许可证号',forwarder:'运输商',destination:'目的地',vehicle_no:'车牌号',shipment_batch_no:'发运批次号'};
+function generationError(code,message,details){
+ return Object.assign(C.error(409,message),{code,details});
+}
+function blockedGeneration({code,details}){
+ const messages={
+  SHIPPING_TRANSPORT_REQUIRED:()=> '装车计划单缺少必需信息：'+details.fields.map(key=>requiredTransport[key]).join('、')+
+   (details.posted?'。请通过出库单的更正流程补齐。':'。请补齐装车计划单并重新提交物流审核。'),
+  SHIPPING_DATE_REQUIRED:()=> '缺少出库日期申报，请在出库单中核对。',
+  SHIPPING_WEIGHT_REQUIRED:()=> '装车明细或原始重量缺失，请核查原装车记录。',
+  SHIPPING_WEIGHT_INVALID:()=> '原装车净重与每捆扣重 2.5 kg 的规则不符，请核查原记录：'+details.bundle_no
+ };
+ return generationError(code,messages[code](),details);
+}
+function generationBlocker({loading_plan,transport,posted,document_date,items,weights}){
+ const fields=loading_plan?Object.keys(requiredTransport).filter(key=>!transport.fields[key]?.trim()):[];
+ if(fields.length)return {code:'SHIPPING_TRANSPORT_REQUIRED',details:{fields,posted}};
+ if(!document_date)return {code:'SHIPPING_DATE_REQUIRED'};
+ if(!items.length||weights.length)return {code:'SHIPPING_WEIGHT_REQUIRED',details:{weights:weights.slice(0,5)}};
+ const invalid=items.find(item=>{
+  const gross=T.scaled(item.gross_weight,6),net=T.scaled(item.net_weight,6);
+  return gross<=2500n||net<=0n||gross-net!==2500n;
+ });
+ return invalid?{code:'SHIPPING_WEIGHT_INVALID',details:{bundle_no:invalid.bundle_no}}:null;
+}
 const transportFields={packing_list_no:80,shipment_batch_no:160,vehicle_no:80,trailer_one:80,trailer_two:80,driver_name:160,passport_no:80,container_no:40,container_seal_no:40,forwarder:160,destination:1000,buyer_information:1600,eb_license:160};
 const contact=l=>[l.customer_address||'',l.customer_email?'Email: '+l.customer_email:'',l.customer_phone?'Tel: '+l.customer_phone:''].filter(Boolean).join('\n');
 const format=n=>(n/1000000n)+'.'+String(n%1000000n).padStart(6,'0');
@@ -19,7 +43,7 @@ async function load(c,req,id,formal=true,stage){
  FROM loading_orders l JOIN copper_customers cu ON cu.id=l.customer_id WHERE l.id=$2 AND ${scope}`,[req.user.id,C.uuid(id)])).rows[0];
  if(!l)throw C.error(403,'装车记录不存在或超出授权范围');
  if(stage)await OperationAudit.copperLoading(c,req,l.id,stage,l);
- if(formal&&!l.packing_eligible)throw C.error(409,'物流经理审批通过后方可生成、预览或下载Packing List；已取消、驳回或冲销单据不可使用');return l;
+ if(formal&&!l.packing_eligible)throw generationError('SHIPPING_NOT_ELIGIBLE','只有通过物流经理审批且业务有效的装车单可以生成、预览或下载装箱单。');return l;
 }
 async function detail(c,req,id){
  const v31=await LP.enabled(c),selected=v31?' AND NOT i.plan_removed':'';const l=await load(c,req,id),items=(await c.query(`SELECT i.bundle_id,b.bundle_no,
@@ -36,11 +60,18 @@ async function detail(c,req,id){
  const authorized_correction=(await c.query("SELECT id,code,proposed_data->>'vehicle_no' vehicle_no,applied_revision FROM outbound_corrections WHERE loading_id=$1 AND kind='VEHICLE' AND status='APPLIED' ORDER BY applied_at DESC,id DESC LIMIT 1",[l.id])).rows[0]||null;const loading_plan=await LP.matched(c,l.id);transport.fields={vehicle_no:l.vehicle_no,forwarder:l.carrier||'',...transport.fields,...(loading_plan?LP.transport(loading_plan):{})};
  if(authorized_correction)transport.fields.vehicle_no=authorized_correction.vehicle_no;transport.fields.buyer_information=contact(l);const customer_contact={name:l.customer_name,address:l.customer_address,email:l.customer_email,phone:l.customer_phone},customer_contact_signature=PL.digest(Buffer.from(JSON.stringify(customer_contact)));
  const document=(await c.query("SELECT d.*,r.file_name,r.file_sha256,r.template_sha256,r.snapshot->>'customer_contact_signature' customer_contact_signature,r.snapshot->>'source_signature' source_signature,r.snapshot->>'generation_basis' generation_basis,coalesce(r.snapshot->>'document_date',r.snapshot->>'outbound_date',left(r.snapshot->>'outbound_at',10)) shipping_date,coalesce((r.snapshot->'included_sheets') ? 'INV',false) includes_invoice,r.snapshot->'commercial_invoice'->>'unit_price_usd' unit_price_usd FROM packing_list_documents d JOIN packing_list_revisions r ON r.loading_id=d.loading_id AND r.revision=d.revision WHERE d.loading_id=$1",[l.id])).rows[0]||null;
- const totals={gross:0n,net:0n},missing=[];for(const i of items){for(const key of ['gross','net']){const v=i[key+'_weight'];if(v==null)missing.push(i.bundle_no+' '+(key==='gross'?'毛重':'净重'));else totals[key]+=T.scaled(v,6);}}
+ const totals={gross:0n,net:0n},weights=[];
+ for(const item of items)for(const kind of ['gross','net']){
+  const value=item[kind+'_weight'];
+  if(value==null)weights.push({bundle_no:item.bundle_no,kind});
+  else totals[kind]+=T.scaled(value,6);
+ }
+ const missing=weights.map(({bundle_no,kind})=>bundle_no+' '+(kind==='gross'?'毛重':'净重'));
  const document_date=l.outbound_date,document_date_stale=!!document&&document.shipping_date!==document_date;
+ const blocker=generationBlocker({loading_plan,transport,posted:l.posted,document_date,items,weights});
  const source_signature=PL.digest(Buffer.from(JSON.stringify({loading_id:l.id,customer:l.customer_name,document_date,...(authorized_correction?{authorized_correction}:{}),actual_departed_at:l.actual_departed_at,logistics_review_at:l.logistics_review_at,plan:loading_plan?{id:loading_plan.id,version:loading_plan.version,fields:LP.transport(loading_plan)}:null,items})));
  const document_stale=!!document&&(document_date_stale||document.transport_version!==transport.version||!!authorized_correction&&!document.source_signature||!!document.source_signature&&document.source_signature!==source_signature||(document.customer_contact_signature?document.customer_contact_signature!==customer_contact_signature:!!contact(l)));
- return {authorized_correction,customer_contact,customer_contact_signature,posted:l.posted,packing_eligible:l.packing_eligible,document_date,document_date_stale,source_signature,document_stale,generation_basis:l.posted?'POSTED':'LOGISTICS_APPROVED',loading_plan,packing_list_no:loading_plan?.packing_list_no||null,loading_id:l.id,loading_code:l.code,outbound_no:loading_plan?.packing_list_no||document?.document_no||l.outbound_no,outbound_at:l.outbound_at?.toISOString(),outbound_date:l.outbound_date,vehicle_no:l.vehicle_no,customer_name:l.customer_name,customer_code:l.customer_code,
+ return {authorized_correction,customer_contact,customer_contact_signature,posted:l.posted,packing_eligible:l.packing_eligible,document_date,document_date_stale,source_signature,document_stale,generation_blocker:blocker,generation_basis:l.posted?'POSTED':'LOGISTICS_APPROVED',loading_plan,packing_list_no:loading_plan?.packing_list_no||null,loading_id:l.id,loading_code:l.code,outbound_no:loading_plan?.packing_list_no||document?.document_no||l.outbound_no,outbound_at:l.outbound_at?.toISOString(),outbound_date:l.outbound_date,vehicle_no:l.vehicle_no,customer_name:l.customer_name,customer_code:l.customer_code,
  items,bundle_count:items.length,total_net_weight:missing.some(x=>x.endsWith('净重'))?null:format(totals.net),total_gross_weight:missing.some(x=>x.endsWith('毛重'))?null:format(totals.gross),
  contracts:[...new Set(items.map(i=>i.contract_no).filter(Boolean))],lots:[...new Set(items.map(i=>i.lot_no).filter(Boolean))],plans:[...new Map(items.map(i=>[i.plan_id,{id:i.plan_id,code:i.plan_code}])).values()],
  transport,document,missing_weights:missing,transport_changes:(await c.query("SELECT a.occurred_at,a.before_data->'fields' before_fields,a.after_data->'fields' after_fields,a.after_data->>'reason' reason,u.display_name actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE a.entity_id=$1 AND a.action='export_transport_updated' ORDER BY a.id DESC",[l.id])).rows,revisions:(await c.query("SELECT revision,file_name,file_sha256,template_sha256,generated_at,generated_by,reason,coalesce((snapshot->'included_sheets') ? 'INV',false) includes_invoice FROM packing_list_revisions WHERE loading_id=$1 ORDER BY revision DESC",[l.id])).rows};
@@ -171,15 +202,15 @@ async function register({app,pool,permitted,csrf}){
  }));
  app.post('/api/v1/shipping/:id/packing-list',{preHandler:[permitted('document:generate'),permitted('load:read'),permitted('inventory:export'),csrf]},req=>C.mutate(pool,req,async c=>{
   const l=await load(c,req,req.params.id,true,'GENERATE_SHIPPING_DOCUMENTS');await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['packing-list:'+l.id]);const b=req.body||{},d=await detail(c,req,l.id);
-  if(b.expected_revision!==(d.document?.revision||0)||b.transport_version!==d.transport.version)throw C.error(409,'单证或运输资料版本已变化，请刷新后重新生成');
-  if(d.loading_plan){const labels=requiredTransport,missing=Object.keys(labels).filter(k=>!d.transport.fields[k]?.trim());if(missing.length)throw C.error(409,'装车计划单缺少必需信息：'+missing.map(k=>labels[k]).join('、')+(d.posted?'；请使用授权更正流程核实补充':'；请编辑装车计划单补齐，并重新进行物流审核'));}
-  if(b.source_signature!==undefined&&b.source_signature!==d.source_signature)throw C.error(409,'计划或装车资料已变化，请刷新核对后重新生成');
-  if(!d.document_date)throw C.error(409,'出库日期申报缺失，请到出库单据核对');
-  if(!d.bundle_count||d.missing_weights.length)throw C.error(409,'装车明细或原始重量缺失，不能生成Packing List：'+d.missing_weights.slice(0,5).join(' / '));
-  for(const i of d.items)if(T.scaled(i.gross_weight,6)<=2500n||T.scaled(i.net_weight,6)<=0n||T.scaled(i.gross_weight,6)-T.scaled(i.net_weight,6)!==2500n)throw C.error(409,'原装车净重与每捆扣2.5kg规则不一致，请先核查原记录：'+i.bundle_no);
+  if(b.expected_revision!==(d.document?.revision||0)||b.transport_version!==d.transport.version)
+   throw generationError('SHIPPING_REVISION_CHANGED','单证或运输资料版本已变化，请刷新后重新生成。');
+  if(d.generation_blocker?.code==='SHIPPING_TRANSPORT_REQUIRED')throw blockedGeneration(d.generation_blocker);
+  if(b.source_signature!==undefined&&b.source_signature!==d.source_signature)
+   throw generationError('SHIPPING_SOURCE_CHANGED','计划或装车资料已变化，请刷新核对后重新生成。');
+  if(d.generation_blocker)throw blockedGeneration(d.generation_blocker);
   const reason=b.reason===undefined?'根据已审核装车明细生成商业发票与装箱单':C.text(b.reason,'生成原因',1000);if(reason.length<5)throw C.error(400,'生成原因至少5个字');
   const invoice=require('./commercial-invoice.cjs'),commercial_invoice={unit_price_usd:invoice.unitPrice(b.unit_price_usd),freight_price_usd:invoice.freightPrice};
-  const revision=(d.document?.revision||0)+1,document_no=d.loading_plan?d.loading_plan.packing_list_no:d.document?.document_no||d.outbound_no+'-PL',snapshot={...d,transport:{...d.transport.fields},document_no,commercial_invoice,include_invoice:true,included_sheets:['INV','PL']};delete snapshot.document;delete snapshot.revisions;delete snapshot.document_stale;delete snapshot.document_date_stale;
+  const revision=(d.document?.revision||0)+1,document_no=d.loading_plan?d.loading_plan.packing_list_no:d.document?.document_no||d.outbound_no+'-PL',snapshot={...d,transport:{...d.transport.fields},document_no,commercial_invoice,include_invoice:true,included_sheets:['INV','PL']};delete snapshot.document;delete snapshot.revisions;delete snapshot.document_stale;delete snapshot.document_date_stale;delete snapshot.generation_blocker;
   snapshot.invoice_bank_details=await invoice.bankDetails(c,d.loading_plan);
   const activeTemplate=await require('./packing-templates.cjs').source(c,true);snapshot.template_revision=activeTemplate.revision||0;const rendered=await PL.render(snapshot,activeTemplate.content),file_name=documentFilename(snapshot);
   await c.query('INSERT INTO packing_list_documents(loading_id,document_no,revision,transport_version,generated_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(loading_id) DO UPDATE SET document_no=excluded.document_no,revision=excluded.revision,transport_version=excluded.transport_version,generated_by=excluded.generated_by,generated_at=clock_timestamp()',[l.id,document_no,revision,d.transport.version,req.user.id]);
