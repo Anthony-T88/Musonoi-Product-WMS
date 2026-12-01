@@ -100,7 +100,9 @@ async function seed(){
    const actor=f.accounts.find(a=>a.role==='admin').id;
    const plan=(await c.query("SELECT id FROM sales_plans WHERE project_id=$1 AND remark='Synthetic rc2 copper' ORDER BY created_at DESC LIMIT 1",[f.project])).rows[0];
    assert(plan,'Synthetic approved copper sales plan is required');
-   const lotOptions='/loading-plans/unified/lots?'+new URLSearchParams({sales_plan_id:plan.id});
+   const draft=(await c.query(`SELECT d.id FROM loading_plan_documents d JOIN loading_plan_groups g ON g.id=d.group_id
+    WHERE g.name='Synthetic UIUX draft' AND g.sales_plan_id=$1 AND d.cancelled_at IS NULL LIMIT 1`,[plan.id])).rows[0];
+   const lotOptions='/loading-plans/unified/lots?'+new URLSearchParams({sales_plan_id:plan.id,...(draft?{document_id:draft.id}:{})});
    if(!(await request('admin',CU,lotOptions)).items.length){
     const P=require('./preparation-fixture.cjs'),suggestion=await request('admin',CU,'/v261/lots/suggestion');
     const work=await P.approved(request,CU,plan.id,suggestion.lot_no);

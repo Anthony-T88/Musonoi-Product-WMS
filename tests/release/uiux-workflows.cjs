@@ -326,6 +326,14 @@ async function run(out){
    await page.screenshot({path:path.join(out,screenshot),animations:'disabled'});
    return {...layout,screenshot};
   },{width:1280,height:800});
+  await check('report-data-labels-french',R.CU,'admin','fr',async page=>{
+   await go(page,'/reports?kind=movement&tab=detail');
+   await visible(page,'.r463-table thead');
+   assert.match(await page.locator('.r463-table thead').innerText(),/Poids net \(t\)/);
+   const source=await page.locator('#r481-filter select[name=source] option[value=ONLINE]').textContent();
+   assert.equal(source,'En ligne');
+   return {headingsAndFiltersLocalized:true};
+  });
   await check('injected-visual-regression',R.CU,'admin','en',async page=>{
    await go(page,'/loading-plans/query');
    const {inspect}=require('./uiux-audit.cjs');

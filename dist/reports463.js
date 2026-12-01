@@ -10,6 +10,7 @@ window.Reports463={
  ],
  groups:[['date','按日','By Day'],['customer','按客户','By Customer'],['contract','按合同','By Contract'],['vehicle','按车辆','By Vehicle'],['lot','按批次号','By Lot Number']],
  t(zh,en){return I18n.label(zh,en);},
+ reportLabel(value){return I18n.language==='fr'?I18n.french(value):value;},
  captureDraft(){
   const form=document.querySelector('#r481-filter');
   return location.pathname==='/reports'&&form?{values:Object.fromEntries(new FormData(form)),advanced:!!form.querySelector('details[open]')}:null;
@@ -50,7 +51,7 @@ window.Reports463={
   this.current={q,data,view,page,product};
   const content='<div class="r463-page r481-report" data-no-i18n data-report-center>'+
    this.navigation(q)+'<section class="r463-card">'+this.filters(q,data,view)+'</section>'+
-   (error?'<div class="r463-empty" role="alert">'+esc(error.message)+'</div>':this.metrics(data)+this.results(data,q,view,page))+'</div>';
+   (error?'<div class="r463-empty" role="alert">'+esc(I18n.translate(error.message,true))+'</div>':this.metrics(data)+this.results(data,q,view,page))+'</div>';
   ProductContext.dirty=false;
   Router.page(this.t('统计报表','Business Reports'),content);
   const root=document.querySelector('[data-report-center]');
@@ -89,7 +90,7 @@ window.Reports463={
  },
  filters(q,data,view){
   const make=(name,zh,en,type='search',list)=>this.field(name,zh,en,type,q[name],list);
-  const fieldEnum=(key,zh,en,values)=>make(key,zh,en,'select',values.map(id=>({id,label:data?.labels[id]||id})));
+  const fieldEnum=(key,zh,en,values)=>make(key,zh,en,'select',values.map(id=>({id,label:this.reportLabel(data?.labels[id]||id)})));
   const dates=this.field('from','开始日期','Start Date','date',q.from||data?.from)+this.field('to','截止日期','End Date','date',q.to||data?.to);
   const monthly=q.kind==='balance'||q.kind==='sales';
   const month=this.field('month',q.kind==='balance'?'对账月份':'发运月',q.kind==='balance'?'Reconciliation Month':'Shipment Month','month',
@@ -121,8 +122,8 @@ window.Reports463={
    '<p class="error" role="alert" id="r481-error"></p></form>';
  },
  metrics(data){
-  return '<div class="r463-stats" role="group" aria-label="Report Metrics">'+data.metrics.map(({label,value,type})=>
-   '<div class="r463-stat"><span>'+esc(label)+'</span><strong>'+esc(this.number(value,type))+'</strong></div>').join('')+'</div>';
+  return '<div class="r463-stats" role="group" aria-label="'+esc(this.t('报表指标','Report Metrics'))+'">'+data.metrics.map(({label,value,type})=>
+   '<div class="r463-stat"><span>'+esc(this.reportLabel(label))+'</span><strong>'+esc(this.number(value,type))+'</strong></div>').join('')+'</div>';
  },
  number(v,type){
   if(v==null||v==='')return '—';
@@ -137,16 +138,18 @@ window.Reports463={
   const reason=row.pending_fields?.[col.key];
   if(reason&&(value==null||typeof value==='string'&&!value.trim())){
    const fallback=row.source==='HISTORICAL'?'HISTORICAL_SOURCE_MISSING':'ONLINE_SOURCE_MISSING';
-   return '<span class="r481-pending">'+esc(data.pendingLabels?.[reason]||data.pendingLabels?.[fallback]||this.t('因关联资料不足，待确认补充','Pending confirmation: linked details are incomplete.'))+'</span>';
+   const label=data.pendingLabels?.[reason]||data.pendingLabels?.[fallback];
+   return '<span class="r481-pending">'+esc(label?this.reportLabel(label):
+    this.t('因关联资料不足，待确认补充','Pending confirmation: linked details are incomplete.'))+'</span>';
   }
   if(col.type==='enum'){
    const text=data.labels[value]||value;
    if(!text)return '—';
    const notice=['HISTORICAL','INVOICE_PENDING','DOCUMENT_MISSING','IMPORTED_PACKING','OPEN','UNLINKED_HISTORY'].includes(value);
-   return '<span class="r463-badge'+(notice?' partial':'')+'">'+esc(text)+'</span>';
+   return '<span class="r463-badge'+(notice?' partial':'')+'">'+esc(this.reportLabel(text))+'</span>';
   }
   if(col.type==='percent'&&value!=null)return '<span class="r481-progress"><progress max="1" value="'+Math.min(1,Number(value))+
-   '" aria-label="'+esc(col.label)+'"></progress> '+esc(this.number(value,col.type))+'</span>';
+   '" aria-label="'+esc(this.reportLabel(col.label))+'"></progress> '+esc(this.number(value,col.type))+'</span>';
   return esc(this.number(value,col.type));
  },
  results(data,q,view,page){
@@ -166,8 +169,8 @@ window.Reports463={
    this.t('清除明细范围','Clear Detail Scope')+'</button></div>';
   const cellClass=col=>['number','weight','metal','percent'].includes(col.type)?' class="r481-number"':'';
   const table=!total?'<p class="r463-empty">'+this.t('当前筛选条件下暂无记录','No records under the current filters')+'</p>':
-   '<div class="r463-table-wrap" tabindex="0" role="region" aria-label="'+esc(data.title)+'"><table class="r463-table"><thead><tr>'+
-   columns.map(col=>'<th scope="col"'+cellClass(col)+'>'+esc(col.label)+'</th>').join('')+
+   '<div class="r463-table-wrap" tabindex="0" role="region" aria-label="'+esc(this.reportLabel(data.title))+'"><table class="r463-table"><thead><tr>'+
+   columns.map(col=>'<th scope="col"'+cellClass(col)+'>'+esc(this.reportLabel(col.label))+'</th>').join('')+
    (action?'<th scope="col">'+this.t('操作','Actions')+'</th>':'')+'</tr></thead><tbody>'+
    selected.map(row=>'<tr>'+columns.map(col=>'<td'+cellClass(col)+'>'+this.cell(row,col,data)+'</td>').join('')+
    (action?'<td><a href="'+esc(this.url({tab:'detail',scope:row.scope||null,page:null}))+'">'+this.t('查看明细','View Detail')+'</a></td>':'')+'</tr>').join('')+
@@ -178,7 +181,7 @@ window.Reports463={
   const note=q.kind==='balance'?this.t('历史发运单独列示。报表重量单位为 MT。','Historical shipments are shown separately. Weight is in MT.'):
    q.kind==='sales'?this.t('履约率按确认开票净重计算。重量单位为 MT。','Fulfilment uses invoice-confirmed net weight. Weight is in MT.'):
    q.kind==='shipping'&&q.group==='lot'?this.t('同一车次可归入多个批次。发运总车次已去重。','A trip can appear under several lots. Total trips are deduplicated.'):'';
-  return '<section class="r463-card" aria-label="'+esc(data.title)+'">'+header+scope+table+
+  return '<section class="r463-card" aria-label="'+esc(this.reportLabel(data.title))+'">'+header+scope+table+
    (note?'<p class="r463-note">'+esc(note)+'</p>':'')+pager+'<p id="r481-export-error" class="error" role="alert"></p></section>';
  },
  async export(button){

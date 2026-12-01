@@ -1814,8 +1814,8 @@
     },
     {
       "path": "dist/reports463.js",
-      "sha256": "56a4162d97a5b8f1248f28824a992fff77a7cfabc042a33c2826b49cc1945f78",
-      "bytes": 13482
+      "sha256": "7c1fa88a351585e54164e4f3251dea06c410c8ff29f9188c19363801e0d1eeeb",
+      "bytes": 13789
     },
     {
       "path": "dist/route-permissions.js",
@@ -3874,7 +3874,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "abd5300de8ee2698bfde05c8dd1589fb4c7ac59dc9f84a2c69769f82fc0ccd95",
+      "sha256": "b0e1364daeb83dd9982bbf4f1a385c8abc032144bfc1bfcfe8633ae2e1e988e6",
       "bytes": 111918
     },
     {
@@ -4159,8 +4159,8 @@
     },
     {
       "path": "tests/release/uiux-fixtures.cjs",
-      "sha256": "10ff4c9048e599000d2e66d8cb6ba5bcdea23f5bfde6a02cb7da0f86f86af7bf",
-      "bytes": 21141
+      "sha256": "692a77493b18b26d5d89f5b81d071336d0e74a3610f3e5f3217dfefa87a0ca01",
+      "bytes": 21417
     },
     {
       "path": "tests/release/uiux-gate.test.cjs",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "tests/release/uiux-workflows.cjs",
-      "sha256": "6d30edd54b79903d42800a6d4c72905b9be504640f138957267f21769694c4dd",
-      "bytes": 23124
+      "sha256": "ba7a2b79a19f33954502c32901b6b70a69335c396d55e603efbd1bc4d15bf95c",
+      "bytes": 23580
     },
     {
       "path": "tests/release/v473-performance.cjs",
@@ -4559,8 +4559,8 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "2d2fbd4966433e4133d73cb8327b064a7f8025e8db819b784fdbfb8631d1b052",
-      "bytes": 83405
+      "sha256": "51377bfc726d03ab1d55bc40077c76192c484c282a7aaab14d130dd4aed469bd",
+      "bytes": 85634
     },
     {
       "path": "server/languages.cjs",
