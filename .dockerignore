@@ -33,6 +33,7 @@
 !scripts/database-backup.cjs
 !scripts/nightly-backup.cjs
 !scripts/report-mail.cjs
+!scripts/restore-planned-vehicle.cjs
 !scripts/preproduction-cobalt-map.cjs
 !scripts/maintenance-connection.cjs
 !scripts/migration-chain.cjs

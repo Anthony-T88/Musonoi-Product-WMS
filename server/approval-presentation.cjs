@@ -44,6 +44,7 @@ Object.assign(titles,{
  RETURN_PREPARED:['退回已备货待装车','Returned to Prepared Stock'],
  RESTORE_PREPARATION:['恢复原备货单','Original Preparation Restored'],
  RESTORE_PREPARED:['核验并恢复备货待装车','Verified and Restored to Prepared Stock'],
+ RESTORE_PLANNED_VEHICLE:['核验后恢复原计划车号','Restored Planned Truck Plate After Verification'],
  REQUEST_PREPARATION_RECHECK:['申请重新核验','Reverification Requested'],
  APPROVE_PREPARATION_RECHECK:['重新核验审批通过','Reverification Approved'],
  REJECT_PREPARATION_RECHECK:['重新核验退回','Reverification Returned']

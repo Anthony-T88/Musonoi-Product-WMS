@@ -38,7 +38,7 @@ window.CustomsWorkspace={
     '" aria-pressed="false" aria-controls="customs-packing-preview" aria-label="'+esc(t('预览批次 ','Preview lot ')+(row.batch||row.code))+
     '">'+esc(row.batch||'—')+'</button>';
    const cells=[select,esc(row.truck||'—')+'<small>'+esc(row.customer||'—')+'</small>',
-    esc(row.weight),esc(row.number||'—'),this.packingStatus(row.revision,row.dateStale),esc(row.loadingDate||'—')];
+    esc(row.weight),esc(row.number||'—'),this.packingStatus(row.revision,row.stale),esc(row.loadingDate||'—')];
    return '<tr data-packing-row="'+esc(row.id)+'">'+cells.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>';
   });
   const template=this.can('packing-template:write')?'<a class="button secondary compact" data-packing-template href="/customs/templates">'+
@@ -83,7 +83,7 @@ window.CustomsWorkspace={
    truck:co?row.transport_snapshot?.truck_no:row.shipping_vehicle_no||row.vehicle_no,
    number:PlanDisplay.documentNo(row.document_no||row.packing_list_no,row.historical_import),weight:weight==null?'—':co?CobaltLoadingUI.mt(weight):Tonnes.format(weight),
    revision,generated:co?row.document_generated_at:row.generated_at,loadingDate:row.loading_date,
-   shippingDate:row.outbound_date,dateStale:row.document_date_stale,
+   shippingDate:row.outbound_date,stale:row.document_date_stale||row.document_vehicle_stale,
    planId:co?row.plan_id:row.loading_plan_id,planCode:row.loading_plan_code,
    transporter:row.transporter,destination:row.destination,posted:co||row.posted
   };
@@ -100,9 +100,9 @@ window.CustomsWorkspace={
    '<div class="wms-filter-actions"><button class="button primary">'+t('查询','Search')+
    '</button><a class="button secondary" data-wms-reset href="/customs/packing-list">'+t('重置','Reset')+'</a></div></form>';
  },
-  packingStatus(revision,dateStale){
-   return '<span class="packing-document-status '+(revision&&!dateStale?'is-generated':'is-pending')+'">'+
-    (dateStale?this.t('待重新生成','Needs Regeneration'):revision?this.t('已生成','Generated'):this.t('待生成','Awaiting Generation'))+'</span>';
+  packingStatus(revision,stale){
+   return '<span class="packing-document-status '+(revision&&!stale?'is-generated':'is-pending')+'">'+
+    (stale?this.t('待重新生成','Needs Regeneration'):revision?this.t('已生成','Generated'):this.t('待生成','Awaiting Generation'))+'</span>';
  },
  packingPreview(preview,row,co){
   const t=this.t,body=preview.querySelector('.packing-preview-body');
@@ -114,7 +114,7 @@ window.CustomsWorkspace={
    facts([[t('当前版本','Current Revision'),row.revision?'r'+esc(row.revision):t('待首次生成','Awaiting First Generation')],
     [t('生成时间','Generated At'),BusinessTime.display(row.generated)]])+'<div class="packing-revision-list" aria-live="polite"></div></details>';
   body.innerHTML='<div class="packing-preview-title"><div><h3>'+text(row.number||row.code)+'</h3><span>'+text(row.batch)+'</span></div>'+
-    this.packingStatus(row.revision,row.dateStale)+'</div>'+
+    this.packingStatus(row.revision,row.stale)+'</div>'+
    facts([[t('客户','Customer'),text(row.customer)],[t('车头号','Truck Plate'),text(row.truck)],
     [t('净重（吨）','Net Weight (MT)'),text(row.weight)],[t('业务节点','Workflow Stage'),row.posted?
      t('已正式出库','Stock Issue Posted'):t('物流经理已审批','Logistics Manager Approved')]])+
@@ -126,9 +126,9 @@ window.CustomsWorkspace={
    '<div class="business-toolbar"><a class="button primary" href="'+detail+'">'+t('单据详情','Document Details')+'</a>'+
    (Shipping.canGenerate()?'<button type="button" class="button secondary" data-packing-generate>'+
     (row.revision?t('生成新版本','Generate New Revision'):t('生成清关单据','Generate Customs Documents'))+'</button>':'')+
-    (row.revision&&(!row.dateStale||co)?'<a class="button secondary" href="'+detail+
-     (row.dateStale?'?preview=current':'?preview=archive')+'#packing-list-preview">'+t('预览 / 打印','Preview / Print')+'</a>':'')+
-    (row.revision&&!row.dateStale&&this.can('inventory:export')?
+    (row.revision&&(!row.stale||co)?'<a class="button secondary" href="'+detail+
+     (row.stale?'?preview=current':'?preview=archive')+'#packing-list-preview">'+t('预览 / 打印','Preview / Print')+'</a>':'')+
+    (row.revision&&!row.stale&&this.can('inventory:export')?
      '<button type="button" class="button secondary" data-packing-download>'+t('下载归档','Download Archive')+'</button>':'')+'</div>';
   const history=body.querySelector('details'),download=body.querySelector('[data-packing-download]'),
    generate=body.querySelector('[data-packing-generate]');

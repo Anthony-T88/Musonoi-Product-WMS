@@ -1237,20 +1237,80 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const claims=async()=>(await c.query('SELECT * FROM lot_location_claims WHERE allocation_id=$1 ORDER BY id',[startedReturnLot.id])).rows;
  const originalClaims=await claims();
  assert(originalClaims.length&&originalClaims.every(claim=>claim.released_at),'Logistics review released the original location');
+ const incorrectPlate='SYNTH-WRONG-'+seq;
  const {rows:legacy}=await c.query(`INSERT INTO outbound_corrections(loading_id,kind,status,reason,requested_by,
-  authorized_by,authorized_at,original_snapshot,proposed_data,bundle_snapshot)
+  authorized_by,authorized_at,applied_at,original_snapshot,proposed_data,bundle_snapshot)
   SELECT l.id,'VEHICLE',previous.status,'Synthetic pre-upgrade vehicle correction',$2,$2,clock_timestamp(),
-   to_jsonb(l),jsonb_build_object('vehicle_no',l.vehicle_no),
+   CASE WHEN previous.status='APPLIED' THEN clock_timestamp() END,to_jsonb(l),jsonb_build_object('vehicle_no',$3::text),
    (SELECT jsonb_agg(jsonb_build_object('bundle_id',i.bundle_id)) FROM loading_items i
      WHERE i.loading_id=l.id AND NOT i.plan_removed)
   FROM loading_orders l CROSS JOIN (VALUES ('APPLIED'),('AUTHORIZED')) previous(status)
-  WHERE l.id=$1 RETURNING *`,[departureLoad.id,adminId]);
+  WHERE l.id=$1 RETURNING *`,[departureLoad.id,adminId,incorrectPlate]);
+ departureLoad=(await c.query('UPDATE loading_orders SET vehicle_no=$2,version=version+1 WHERE id=$1 RETURNING *',
+  [departureLoad.id,incorrectPlate])).rows[0];
  const historic=legacy.find(row=>row.status==='APPLIED'),open=legacy.find(row=>row.status==='AUTHORIZED');
  const blockedVehicle=await api(correctionBase,'admin',{loading_id:departureLoad.id,version:departureLoad.version,
   kind:'VEHICLE',reason:'Synthetic test of retired vehicle correction',details:{vehicle_no:'SYNTH-RETIRED'}},409);
  assert.equal(blockedVehicle.code,'V27_VEHICLE_CORRECTION_RETIRED');
  assert.equal((await stage(open,'apply','admin',409)).code,'V27_VEHICLE_CORRECTION_RETIRED');
  assert.equal((await stage(open,'reject')).status,'REJECTED');
+ {
+ const shippingPath='/shipping/'+departureLoad.id,packingPath=shippingPath+'/packing-list';
+ const generateVersion=async d=>api(packingPath,'admin',{expected_revision:d.document?.revision||0,transport_version:d.transport.version,
+  source_signature:d.source_signature,unit_price_usd:'12000'});
+ const wrong=await api(shippingPath);
+ assert.equal(wrong.loading_plan.vehicle_no,unloadTruck);
+ assert.equal(wrong.transport.fields.vehicle_no,incorrectPlate);
+ assert.equal((await api('/loads/'+departureLoad.id)).shipping_vehicle_no,incorrectPlate);
+ const legacyArchive=await generateVersion(wrong);
+ assert.equal((await api(packingPath+'/preview')).snapshot.transport.vehicle_no,incorrectPlate);
+ const restore=require('../../scripts/restore-planned-vehicle.cjs').restore;
+ const data={loading:departureLoad.code,correction:historic.code,reviewer:f.accounts.find(a=>a.role==='admin').username,
+  truck:unloadTruck,'trailer-one':unloadTrailer,reason:'Synthetic gate record verifies the original tractor and trailer'};
+ await assert.rejects(restore(c,{apply:true,data:{...data,'trailer-one':'OTHER-TRAILER'}}),{message:'VEHICLE_RESTORE_PLAN_ARRIVAL_MISMATCH'});
+ await assert.rejects(restore(c,{apply:true,data:{...data,reviewer:f.accounts.find(a=>a.role==='production_operator').username}}),
+  {message:'Workflow permission or data scope denied'});
+ assert.equal((await c.query("SELECT has_function_privilege('musonoi_app','copper_restore_planned_vehicle(uuid,text,text,text,text,text)','EXECUTE') allowed")).rows[0].allowed,false);
+ const dry=await restore(c,{apply:false,data});
+ assert.equal(dry.status,'DRY_RUN_ROLLED_BACK');
+ assert.equal((await api(shippingPath)).transport.fields.vehicle_no,incorrectPlate);
+ const outcome=await restore(c,{apply:true,data});
+ assert.equal(outcome.vehicle_no,unloadTruck);
+ assert.equal(outcome.trailer_one,unloadTrailer);
+ await assert.rejects(restore(c,{apply:true,data}),{message:'VEHICLE_RESTORE_CORRECTION_CHANGED'});
+ const repaired=await api(shippingPath);
+ assert.equal(repaired.authorized_correction,null);
+ assert.equal(repaired.transport.fields.vehicle_no,unloadTruck);
+ assert.equal(repaired.transport.fields.trailer_one,unloadTrailer);
+ assert.equal(repaired.document_vehicle_stale,true);
+ departureLoad=await api('/loads/'+departureLoad.id);
+ assert.equal(departureLoad.shipping_vehicle_no,unloadTruck);
+ assert.equal(departureLoad.workflow_state,'DEPARTED_PENDING');
+ assert.equal(departureLoad.items[0].id,returnBundle.id);
+ const byLoad=(await api('/outbound-workspace?vehicle_no='+unloadTruck)).items.find(item=>item.id===departureLoad.id);
+ assert.equal(byLoad.shipping_vehicle_no,unloadTruck);
+ assert(!(await api('/outbound-workspace?vehicle_no='+incorrectPlate)).items.some(item=>item.id===departureLoad.id));
+ const customs='/customs/packing-list?'+new URLSearchParams({search:planForUnload.packing_list_no,document_status:'MISSING'});
+ const byDocument=(await api(customs)).items.find(item=>item.id===departureLoad.id);
+ assert.equal(byDocument.shipping_vehicle_no,unloadTruck);
+ assert.equal(byDocument.document_vehicle_stale,true);
+ assert.equal((await request(packingPath+'.xlsx')).statusCode,409);
+ const savedLegacy=await api(packingPath+'/preview?revision='+legacyArchive.revision);
+ assert.equal(savedLegacy.snapshot.transport.vehicle_no,incorrectPlate);
+ const savedFile=await request(packingPath+'.xlsx?revision='+legacyArchive.revision);
+ assert.equal(savedFile.statusCode,200);
+ assert.equal(crypto.createHash('sha256').update(savedFile.rawPayload).digest('hex'),legacyArchive.file_sha256);
+ const regenerated=await generateVersion(repaired);
+ assert.equal(regenerated.revision,legacyArchive.revision+1);
+ assert.equal((await api(packingPath+'/preview')).snapshot.transport.vehicle_no,unloadTruck);
+ const repairedFile=await request(packingPath+'.xlsx');
+ assert.equal(repairedFile.statusCode,200);
+ const issuedWorkbook=new(require('exceljs').Workbook)();
+ await issuedWorkbook.xlsx.load(repairedFile.rawPayload);
+ assert.equal(issuedWorkbook.getWorksheet('PL').getCell('E22').text,unloadTruck);
+ assert((await api(correctionBase+'/'+historic.id)).steps.some(step=>step.action==='restore-planned-vehicle'));
+ steps.push('verified vehicle restoration preserves the applied correction and old Excel, and marks the current document stale until regenerated');
+ }
  const unloadRequest=await api(correctionBase,'admin',{loading_id:departureLoad.id,version:departureLoad.version,
   kind:'CANCEL_LOAD',reason:'Synthetic unloading after vehicle correction',
   details:{return_target:'PREPARED',physical_return_verified:true,physical_evidence:'Matching original slot, net weight and seal'}});

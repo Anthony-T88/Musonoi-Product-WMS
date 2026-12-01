@@ -1,3 +1,17 @@
+# V4.9.2-ui3
+
+`238_v492_copper_vehicle_source.sql` 统一铜装车与单证的车号读源，增加旧车号恢复的独立审计记录。升级本身不修改业务行。公司生产在备份并应用 237、238 后，由运维按批准的实车证据逐单处理。
+
+在现有生产 Compose 配置下使用 `migrate` 维护服务。将下方变量设为本次核验值。复核人使用具有该单据范围和出库审批权限的系统账号，车头号及挂车 1 使用现场或门岗确认值。首次运行查看预检结果和单据编号。核对后追加 `--apply --confirm-database "$WMS_DB_NAME"`，用实际生产库名再次运行。
+
+```sh
+docker compose run --rm --no-deps migrate node scripts/restore-planned-vehicle.cjs \
+  --loading "$WMS_LOADING_CODE" --correction "$WMS_CORRECTION_CODE" --reviewer "$WMS_REVIEWER" \
+  --truck "$WMS_TRUCK" --trailer-one "$WMS_TRAILER_ONE" --reason "$WMS_REASON"
+```
+
+旧更正仍处于办理、同车存在新更正处理中、实车与关联计划或已确认的到厂资料不一致，以及单据已终审时，命令拒绝更改。恢复后在清关批次列表重新生成新版本并核对车头和挂车，旧版从历史版本下载。
+
 # V4.9.2-ui2
 
 `237_v492_authorized_loading_cancellation.sql` 更新授权装车撤销的数据库函数。退回原备货货位时，在审批事务内恢复空闲货位的独占锁并记入审计。停用新增和继续办理车辆信息关联更正，旧申请仍可依授权驳回，已有记录和库存行在迁移时不改写。

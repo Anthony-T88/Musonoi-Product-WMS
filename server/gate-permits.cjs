@@ -26,10 +26,11 @@ async function list(c,req,tasks=false){
  const from=co?`FROM co_loading_orders l JOIN co_sales_plans sp ON sp.id=l.sales_plan_id
   JOIN co_outbounds ob ON ob.order_id=l.id JOIN co_load_executions e ON e.order_id=l.id
   LEFT JOIN gate_permits g ON g.co_order_id=l.id WHERE l.status='OUTBOUND' AND e.state='OUTBOUND' AND ${scope}`:
-  `FROM loading_orders l JOIN copper_customers cu ON cu.id=l.customer_id LEFT JOIN gate_permits g ON g.cu_loading_id=l.id
+  `FROM loading_orders l JOIN copper_customers cu ON cu.id=l.customer_id
+  JOIN copper_loading_vehicle vehicle ON vehicle.loading_id=l.id LEFT JOIN gate_permits g ON g.cu_loading_id=l.id
   WHERE (${S.posted}) AND ${scope} AND NOT EXISTS(SELECT 1 FROM outbound_corrections cr
   WHERE cr.loading_id=l.id AND cr.kind='RETURN_OUTBOUND' AND cr.status IN('REQUESTED','AUTHORIZED','RETURN_VERIFIED','APPLIED'))`;
- const plate=co?"l.transport_snapshot->>'truck_no'":'l.vehicle_no';
+ const plate=co?"l.transport_snapshot->>'truck_no'":'vehicle.vehicle_no';
  const customer=co?"ob.snapshot->'customer'->>'name'":'cu.name',stamp=co?'ob.posted_at':'l.manager_at';
  const batch=co?"(SELECT preparation_batch_no FROM co_preparations WHERE id=l.preparation_id)":
   "(SELECT string_agg(DISTINCT a.lot_no,' / ' ORDER BY a.lot_no) FROM loading_items i JOIN reservations r ON r.id=i.reservation_id JOIN allocations a ON a.id=r.allocation_id WHERE i.loading_id=l.id AND NOT i.plan_removed)";

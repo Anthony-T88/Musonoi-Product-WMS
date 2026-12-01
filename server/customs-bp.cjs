@@ -33,8 +33,9 @@ const coSql=`SELECT l.id,l.code,l.version,d.version plan_version,e.version execu
  coalesce((SELECT k.document_no FROM co_packing_documents k WHERE k.order_id=l.id),d.packing_list_no) packing_list_no,
  round(l.actual_net_kg/1000,6)::text net_mt,round(l.actual_gross_kg/1000,6)::text gross_mt,
  to_jsonb(ARRAY[sp.warehouse_id]) warehouses ${coFrom}`;
-const cuTruck="coalesce(nullif(l.vehicle_no,''),d.vehicle_no,t.fields->>'vehicle_no')";
+const cuTruck='vehicle.vehicle_no';
 const cuFrom=withDetails=>`FROM loading_orders l JOIN copper_customers c ON c.id=l.customer_id
+ JOIN copper_loading_vehicle vehicle ON vehicle.loading_id=l.id
  LEFT JOIN loading_plan_matches m ON m.loading_id=l.id LEFT JOIN loading_plan_documents d ON d.id=m.document_id
  LEFT JOIN export_transport t ON t.loading_id=l.id
  ${withDetails?'LEFT JOIN vehicle_arrivals a ON a.id=d.arrival_id':''}

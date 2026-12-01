@@ -1490,6 +1490,7 @@ Destination Label=Libellé de la destination
 Return To=Destination du retour
 Correction Type=Type de correction
 Authorized Load Cancellation=Annulation autorisée du chargement
+Restored Planned Truck Plate After Verification=Immatriculation prévue rétablie après vérification
 Posted Stock Issue Physical Return=Retour physique après sortie de stock
 Linked Vehicle Information Correction=Correction des informations du véhicule associées
 Provide evidence that the goods were physically returned.=Fournissez les justificatifs du retour physique des marchandises.

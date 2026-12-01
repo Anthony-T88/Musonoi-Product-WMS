@@ -55,7 +55,7 @@ async function loads(c,x){if(x.loads)return x.loads;const permittedDocs=await do
  coalesce((SELECT sum(i.original_weight) FROM loading_items i WHERE i.loading_id=l.id AND NOT i.plan_removed),0)::text net_weight,
  (SELECT count(*)::int FROM loading_items i WHERE i.loading_id=l.id AND NOT i.plan_removed) bundles,
  (SELECT count(*)::int FROM loading_items i WHERE i.loading_id=l.id AND NOT i.plan_removed AND i.original_weight IS NULL) unknown_weights,
- EXISTS(SELECT 1 FROM outbound_corrections cr WHERE cr.loading_id=l.id AND cr.kind='RETURN_OUTBOUND' AND cr.status='APPLIED' AND coalesce(cr.applied_revision,0)<=$2) returned,(SELECT cr.proposed_data->>'vehicle_no' FROM outbound_corrections cr WHERE cr.loading_id=l.id AND cr.kind='VEHICLE' AND cr.status='APPLIED' AND coalesce(cr.applied_revision,0)<=$2 ORDER BY cr.applied_revision DESC,cr.applied_at DESC LIMIT 1) corrected_vehicle_no,
+ EXISTS(SELECT 1 FROM outbound_corrections cr WHERE cr.loading_id=l.id AND cr.kind='RETURN_OUTBOUND' AND cr.status='APPLIED' AND coalesce(cr.applied_revision,0)<=$2) returned,(SELECT cr.proposed_data->>'vehicle_no' FROM outbound_corrections cr WHERE cr.loading_id=l.id AND cr.kind='VEHICLE' AND cr.status='APPLIED' AND coalesce(cr.applied_revision,0)<=$2 AND NOT EXISTS(SELECT 1 FROM copper_vehicle_restorations restored WHERE restored.loading_id=l.id AND restored.revision_id<=$2) ORDER BY cr.applied_at DESC NULLS LAST,cr.id DESC LIMIT 1) corrected_vehicle_no,
  coalesce((SELECT string_agg(DISTINCT lot.lot_no,' / ' ORDER BY lot.lot_no)
   FROM loading_items i JOIN reservations r ON r.id=i.reservation_id JOIN allocations lot ON lot.id=r.allocation_id
   WHERE i.loading_id=l.id AND NOT i.plan_removed),a.lot_no,nullif(trim(d.shipment_batch_no),'')) preparation_batch_no,

@@ -259,6 +259,7 @@ window.LoadCorrections={
    'verify-return':['核验实物退回','Physical Return Verified'],apply:['更正生效','Correction Applied'],reject:['驳回更正','Correction Rejected'],
    'return-prepared':['退回已备货待装车','Returned to Prepared Stock'],
    'restore-prepared':['核验并恢复备货待装车','Verified and Restored to Prepared Stock'],
+   'restore-planned-vehicle':['核验后恢复原计划车号','Restored Planned Truck Plate After Verification'],
    'request-preparation-recheck':['提交重新核验','Submit Reverification'],
    'approve-preparation-recheck':['批准重新核验','Approve Reverification'],
    'reject-preparation-recheck':['驳回重新核验','Reject Reverification'],

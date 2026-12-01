@@ -949,6 +949,10 @@
     {
       "version": "237_v492_authorized_loading_cancellation.sql",
       "checksum": "ba0f9f61b4564ab463fd375b30fe6acfe43b0676155251880e463f391929d1c3"
+    },
+    {
+      "version": "238_v492_copper_vehicle_source.sql",
+      "checksum": "d23ab99c090d680bc880552030662d812025db4ae10aa7df0ed32f7992cc4e3a"
     }
   ]
 }
