@@ -100,12 +100,43 @@ async function seed(){
    const actor=f.accounts.find(a=>a.role==='admin').id;
    const plan=(await c.query("SELECT id FROM sales_plans WHERE project_id=$1 AND remark='Synthetic rc2 copper' ORDER BY created_at DESC LIMIT 1",[f.project])).rows[0];
    assert(plan,'Synthetic approved copper sales plan is required');
+   const lotOptions='/loading-plans/unified/lots?'+new URLSearchParams({sales_plan_id:plan.id});
+   if(!(await request('admin',CU,lotOptions)).items.length){
+    const P=require('./preparation-fixture.cjs'),suggestion=await request('admin',CU,'/v261/lots/suggestion');
+    const work=await P.approved(request,CU,plan.id,suggestion.lot_no);
+    const slot=(await c.query(`SELECT id FROM locations l WHERE l.project_id=$1 AND l.warehouse_id=$2 AND l.active
+     AND l.map_usage='FORMAL' AND NOT EXISTS(SELECT 1 FROM lot_location_claims x WHERE x.location_id=l.id AND x.released_at IS NULL)
+     ORDER BY l.code LIMIT 1`,[f.project,f.warehouse])).rows[0];
+    assert(slot,'Synthetic prepared lot requires an available formal location');
+    const bundle=E.receiptBundle(day,unique+1);
+    const username='uiux_receipt_'+unique,password=randomUUID();
+    const {id:receiver}=(await c.query(`INSERT INTO users(username,display_name,password_hash,role_code)
+     VALUES($1,'Synthetic scoped receipt operator',$2,'production_operator') RETURNING id`,
+     [username,require('../../server/security.cjs').hashPassword(password)])).rows[0];
+    await c.query('INSERT INTO user_scopes(user_id,project_id,warehouse_id) VALUES($1,$2,$3)',[receiver,f.project,f.warehouse]);
+    const origin=E.appConfig(f.database).origin;
+    const login=await app.inject({method:'POST',url:'/api/v1/auth/login',remoteAddress:'127.61.0.'+(++loginSequence),
+     headers:{origin},payload:{username,password}});
+    assert.equal(login.statusCode,200);
+    sessions.set('scoped_receiver',{origin,cookie:login.cookies.map(x=>x.name+'='+x.value).join('; '),'x-csrf-token':login.json().csrfToken});
+    let receipt=await request('scoped_receiver',CU,'/receipts',{project_id:f.project,
+     lines:[{...bundle,sheets_per_bundle:48,inbound_at:new Date().toISOString()}]});
+    const receiptPath='/receipts/'+receipt.id;
+    receipt=await request('scoped_receiver',CU,receiptPath+'/submit',{version:receipt.version});
+    await request('production_manager',CU,receiptPath+'/confirm',{version:receipt.version});
+    const {id:bundleId}=(await c.query('SELECT id FROM bundles WHERE bundle_no=$1',[bundle.bundle_no])).rows[0];
+    const created=await request('admin',CU,'/v261/lots',{preparation_plan_id:work.id,planned_location_id:slot.id,
+     items:[{bundle_id:bundleId,sample_required:false}]});
+    const lotPath='/v261/lots/'+created.id,detail=await request('admin',CU,lotPath);
+    const weighed=(await request('admin',CU,'/v262/lots/'+created.id+'/weigh',{version:detail.version,items:detail.items.map(b=>({
+     bundle_id:b.id,item_version:b.item_version,gross_weight:'2.0350',seal_no:'UIUX-CU-'+unique
+    }))})).lot;
+    const submitted=await request('admin',CU,lotPath+'/submit',{version:weighed.version});
+    await request('admin',CU,lotPath+'/approve',{version:submitted.version,all_weighed_and_stored:true});
+    assert((await request('admin',CU,lotOptions)).items.some(item=>item.id===created.id));
+   }
    await c.query('BEGIN');
    try{
-    const lot=(await c.query(`SELECT a.id FROM allocations a WHERE a.plan_id=$1 AND a.workflow_state IN('PREPARED','PARTIAL')
-     AND NOT EXISTS(SELECT 1 FROM loading_plan_lot_locks l WHERE l.allocation_id=a.id) ORDER BY a.created_at LIMIT 1`,[plan.id])).rows[0];
-    if(!lot)await c.query(`INSERT INTO allocations(code,plan_id,status,created_by,origin,lot_no,workflow_state,remark)
-     VALUES('UIUX-PLAN-LOT',$1,'LOCKED',$2,'LEGACY','RMM-CU-2097-97','PREPARED','Synthetic UIUX plan lot') ON CONFLICT(code) DO NOTHING`,[plan.id,actor]);
     for(const [kind,count] of [['draft',1],['multi',2]]){
      const name='Synthetic UIUX '+kind;
      let group=(await c.query('SELECT id FROM loading_plan_groups WHERE name=$1 AND sales_plan_id=$2',[name,plan.id])).rows[0];
@@ -121,10 +152,10 @@ async function seed(){
     await c.query('COMMIT');
    }catch(error){await c.query('ROLLBACK');throw error;}
   });
-  await check('bilingual-sales-approval',async()=>{
+  await check('localized-sales-approval',async()=>{
    const copper=(await c.query("SELECT customer_id,contract_id FROM sales_plans WHERE project_id=$1 AND remark='Synthetic rc2 copper' ORDER BY created_at DESC LIMIT 1",[f.project])).rows[0];
    for(const [product,table,endpoint,plan] of [[CU,'sales_plans','/plans',copper],[CO,'co_sales_plans','/cobalt/sales/plans',coPlan]]){
-    for(const language of ['zh-CN','en']){
+    for(const language of ['zh-CN','en','fr']){
      const remark='Synthetic UIUX approval '+language+' '+unique;
      if((await c.query('SELECT id FROM '+table+' WHERE project_id=$1 AND remark=$2',[f.project,remark])).rowCount)continue;
      await request('sales_operator',product,endpoint,{project_id:f.project,customer_id:plan.customer_id,contract_id:plan.contract_id,
@@ -132,6 +163,19 @@ async function seed(){
        {shipment_month:day.slice(0,7),planned_vehicle_count:1,status:'OPEN'})});
     }
    }
+  });
+  await check('cu-posted-stock-issue-and-customs',async()=>{
+   const {items}=await request('admin',CU,'/customs/packing-list?page_size=100');
+   if(items.some(row=>row.posted&&row.loading_plan_id&&row.lot_no))return;
+   const pending=(await c.query(`SELECT l.id,l.version FROM loading_orders l JOIN loading_plan_matches m ON m.loading_id=l.id
+    WHERE l.project_id=$1 AND l.workflow_state='DEPARTED_PENDING' AND l.logistics_review_at IS NOT NULL
+    ORDER BY l.created_at DESC LIMIT 1`,[f.project])).rows[0];
+   assert(pending,'Run the copper reliability suite to prepare a verified loading order');
+   await request('production_manager',CU,'/v26/loads/'+pending.id+'/manager-approve',{version:pending.version});
+   const loading='/shipping/'+pending.id,detail=await request('admin',CU,loading);
+   assert.equal(detail.generation_blocker,null);
+   await request('admin',CU,loading+'/packing-list',{expected_revision:0,transport_version:detail.transport.version,
+    source_signature:detail.source_signature,unit_price_usd:'1234.56'});
   });
   const coDispatch=truck_no=>request('logistics_manager',CO,'/cobalt/sales/plans/'+coPlan.id+'/dispatch/vehicles',{
    plan_version:coPlan.version,truck_no,capacity_tonnes:'30',trailer_no:truck_no+'-TR',driver_name:'Synthetic UI '+truck_no,

@@ -64,7 +64,8 @@ async function examples(client,fixture){
   const {rows}=await client.query(docSQL+' WHERE d.group_id=$1',[ids.cuPlanGroup]);
   if(rows.length===1){ids.cuGroupChild=rows[0].id;ids.cuGroupLocked=['OUTBOUND','CANCELLED'].includes(rows[0].status);}
  }
- if(ids.cuCorrection)ids.cuCorrectionLoad=(await client.query('SELECT loading_id FROM outbound_corrections WHERE id=$1',[ids.cuCorrection])).rows[0].loading_id;
+ for(const key of ['cuCorrection','cuPreparedReturn'])if(ids[key])
+  ids[key+'Load']=(await client.query('SELECT loading_id FROM outbound_corrections WHERE id=$1',[ids[key]])).rows[0].loading_id;
  const admin=fixture.accounts.find(a=>a.role==='admin').id;
  ids.coMapDefault=(await client.query(`SELECT w.id,w.project_id FROM warehouses w WHERE EXISTS(SELECT 1 FROM user_scopes s
   WHERE s.user_id=$1 AND s.project_id=w.project_id AND(s.warehouse_id IS NULL OR s.warehouse_id=w.id) AND s.customer_id IS NULL)

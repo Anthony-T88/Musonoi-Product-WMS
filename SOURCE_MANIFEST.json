@@ -1193,7 +1193,7 @@
     },
     {
       "path": "dist/i18n.js",
-      "sha256": "0e6af54d6237f2ca974f57147a0a6839f3d6dd1d6d0c9a969a5e0ec7e78070e3"
+      "sha256": "0fe52ac990605e2f9330d7aa1dd6380f631187f0e962bdb6af05dac74877ed86"
     },
     {
       "path": "dist/import-ui.js",
@@ -1237,7 +1237,7 @@
     },
     {
       "path": "dist/loading-filters469.css",
-      "sha256": "3b1d7ba5f9a3ca378a5f92f93462cb9d9bd02812163c43625e1540741a70b21f"
+      "sha256": "b967d6a18955f6d4c64b59c02ba6a2feb44e125caeb7602eb7b88551fbd674d6"
     },
     {
       "path": "dist/loading-filters469.js",
@@ -1549,7 +1549,7 @@
     },
     {
       "path": "dist/ui465.js",
-      "sha256": "7ce72893a106d16e0712733802171652bdd65c0759274a646b10401486cf5bef"
+      "sha256": "0fc20eb1c52c36e486aa37dd1fc9c11a38b1fa45ea2cce2edaa419bc91ba98ea"
     },
     {
       "path": "dist/ui468.css",
@@ -1577,7 +1577,7 @@
     },
     {
       "path": "dist/uiux-governance.css",
-      "sha256": "9b9449d1b49a0a2300ecff6279d9a971012f5c0cc4b9dc336b5ddab9c2e518e6"
+      "sha256": "ae538060296043452cddedc3a94ff657c0cad7b519727af8c210b72673622f23"
     },
     {
       "path": "dist/ux-r4.css",
@@ -2637,7 +2637,7 @@
     },
     {
       "path": "tests/release/uiux-audit.cjs",
-      "sha256": "270d274872ad9468631b5fa74977219441f3c1036f0a97d0b7999b0f247c9f68"
+      "sha256": "eee832cacf57800901c51748522dd457fb7ea73dcc74679110a89a8d0daf1553"
     },
     {
       "path": "tests/release/uiux-baselines/inventory_CU_CATHODE_zh-CN_admin_390.png",
@@ -2673,7 +2673,7 @@
     },
     {
       "path": "tests/release/uiux-fixtures.cjs",
-      "sha256": "99470d8c7f9e4ca914d5a6808a8685db313834ff7db88fdc1b931a435181ace4"
+      "sha256": "10ff4c9048e599000d2e66d8cb6ba5bcdea23f5bfde6a02cb7da0f86f86af7bf"
     },
     {
       "path": "tests/release/uiux-gate.test.cjs",
@@ -2685,7 +2685,7 @@
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
-      "sha256": "f7c9abd9b4af7c1f26bc8d93b144ba279256cb559b6a0e5d82a0ca07a1e81220"
+      "sha256": "e50f23483d5b960ee888370f32f956376b79245a6fa3e5b5fe4c9436be314332"
     },
     {
       "path": "tests/release/uiux-quality.cjs",
@@ -2693,7 +2693,7 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "48cce4fb7e6c532c197b417abe57e8f4cb815e67637e6efc70557d7108989276"
+      "sha256": "9eec14ef2e151d57330ee3f31d4bcdf31e9282eac0d08688a11b686688f649de"
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -2701,7 +2701,7 @@
     },
     {
       "path": "tests/release/uiux-workflows.cjs",
-      "sha256": "3db5e846181c902bebd0f427dd610252e3ec849d87fbbf90319457723cf61f63"
+      "sha256": "6d30edd54b79903d42800a6d4c72905b9be504640f138957267f21769694c4dd"
     },
     {
       "path": "tests/release/v473-performance.cjs",
@@ -2829,7 +2829,7 @@
     },
     {
       "path": "tests/release/v483-hotfix.cjs",
-      "sha256": "691299c3587a60b068fba01e766ebb10cfe12ec25597e5f0e58a4f32e9b44953"
+      "sha256": "b762470ed683d01fa55a106b474b824e43a20b62b99552ae55d91add36c5588d"
     },
     {
       "path": "deploy/remove-copper-test-chain.sql",

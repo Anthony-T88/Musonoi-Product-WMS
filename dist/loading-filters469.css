@@ -53,7 +53,7 @@ html[data-release-ui="46"] #page-content form.r9-document-filter .r9-filter-acti
   font-size:12px!important;
   box-sizing:border-box;
 }
-@media(max-width:1100px) {
+@media(max-width:1320px) {
   html[data-release-ui="46"] #page-content form.r9-document-filter,
   html[data-release-ui="46"] #page-content form.r9-document-filter.r9-plan-query {
     grid-template-columns:minmax(0,1fr);

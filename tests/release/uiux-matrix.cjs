@@ -62,6 +62,7 @@ function expectedLanding(spec,product,ids){
  const copper=product===R.CU,co=product===R.CO;
  const replacements={
   'customs-entry':'/customs/packing-list',
+  'templates-former-entry':'/customs/templates',
   'historical-former-entry':'/workbench/historical-movements',
   'historical-former-record':'/workbench/historical-movements/'+ids.cuHistorical,
   'master-customers-edit':'/customers',
@@ -75,6 +76,7 @@ function expectedLanding(spec,product,ids){
   'co-loading-execution':'/outbounds/'+ids.coLoad,
   'cu-corrections':'/outbounds',
   'cu-correction-detail':'/outbounds/loads/'+ids.cuCorrectionLoad+'?correction='+ids.cuCorrection,
+  'cu-prepared-return':'/outbounds/loads/'+ids.cuPreparedReturnLoad+'?correction='+ids.cuPreparedReturn,
   shipping:'/customs/packing-list',
   'historical-receipts':'/receipts',
   'historical-loading-plans':'/loading-plans/query',
@@ -114,7 +116,7 @@ function selectors(key,product,landing){
   'loading-search':['.r9-document-filter input','.r9-document-filter select','.r9-document-filter button'],
   metal:['#co-metal-filter','.co-metal-table, #page-content table'],
   'metal-confirmations':['#co-metal-filter','#page-content table'],
-  'metal-entry':['#co-metal-detail','#co-metal-history'],
+  'metal-entry':['#co-metal-detail','#co-metal-detail details:has(#co-metal-history) > summary'],
   'co-historical-metal':['.wms-historical-detail','#co-metal-detail'],
   'preparation-batch':['#preparation-plan-batch','#preparation-batch-paste','#preparation-occupied-filter'],
   'historical-movements':['#historical-upload','#historical-filter'],

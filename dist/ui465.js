@@ -11,7 +11,6 @@ window.UI465={
   if(co&&/^\/loading-plans\/execution\/[0-9a-f-]{36}$/.test(p))p=p.replace('/loading-plans/execution/','/outbounds/');
   if(co&&/^\/inventory\/[0-9a-f-]{36}\/history$/.test(p)){p=p.replace(/\/history$/,'');u.hash='#co-position-history';}
   if(co&&/^\/sales-plans\/[0-9a-f-]{36}\/shipping$/.test(p))p=p.replace(/\/shipping$/,'');
-  if(p==='/export-shipments'){p='/outbounds';q.set('state','OUTBOUND');}
   if(p==='/outbounds/corrections'){p='/outbounds';}
   u.pathname=p;return u.pathname+(q.size?'?'+q:'')+u.hash;
  },

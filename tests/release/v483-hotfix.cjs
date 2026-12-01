@@ -360,10 +360,13 @@ test('historical administrator reviews and cobalt map recovery in isolated TEST'
    for(const width of [390,1440]){
     await page.setViewportSize({width,height:900});
     const aligned=await page.locator('#co-stock-filter').evaluate(form=>{
-     const fields=[...form.querySelectorAll('select')].map(e=>e.getBoundingClientRect().bottom);
-     return Math.max(...fields)-Math.min(...fields)<3&&document.documentElement.scrollWidth<=innerWidth+2;
+     const bounds=form.getBoundingClientRect(),fields=[...form.querySelectorAll('select')].map(e=>e.getBoundingClientRect());
+     const inside=fields.every(r=>r.left>=bounds.left-2&&r.right<=bounds.right+2);
+     const rows=Map.groupBy(fields,r=>Math.round(r.top/4));
+     return inside&&[...rows.values()].every(row=>Math.max(...row.map(r=>r.bottom))-Math.min(...row.map(r=>r.bottom))<3)&&
+      document.documentElement.scrollWidth<=innerWidth+2;
     });
-    assert(aligned,'Cobalt map filter row at '+width);
+    assert(aligned,'Cobalt map filters align and fit at '+width);
    }
    const widths=await page.locator('#co-map-svg').evaluate(async svg=>{
     const bounds=svg.getBoundingClientRect(),samples=[];

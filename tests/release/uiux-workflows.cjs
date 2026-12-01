@@ -58,6 +58,11 @@ async function run(out){
   await c.connect();await app.listen({port,host:'127.0.0.1'});
   const ids=await R.examples(c,f),groups=(await c.query("SELECT g.id,g.name,array_agg(d.id ORDER BY d.cancelled_at NULLS FIRST,d.id) children FROM loading_plan_groups g JOIN loading_plan_documents d ON d.group_id=g.id WHERE g.name IN('Synthetic UIUX draft','Synthetic UIUX multi') GROUP BY g.id")).rows;
   const draft=groups.find(x=>x.name.endsWith('draft')),multi=groups.find(x=>x.name.endsWith('multi'));
+  const locked=(await c.query(`SELECT d.id,d.group_id FROM loading_plan_documents d
+   JOIN loading_plan_matches m ON m.document_id=d.id JOIN loading_orders l ON l.id=m.loading_id
+   WHERE d.cancelled_at IS NULL AND l.workflow_state='OUTBOUND'
+   AND (SELECT count(*) FROM loading_plan_documents sibling WHERE sibling.group_id=d.group_id)=1
+   ORDER BY l.created_at DESC LIMIT 1`)).rows[0];
   const begin=new Date().toISOString().replace(/\D/g,'').slice(0,14);
   for(const [route,suffix] of [['legacy-edit','/edit'],['legacy-order-new','/orders/new']]){
    await check(route+'-save',R.CU,'admin','zh-CN',async page=>{
@@ -82,13 +87,13 @@ async function run(out){
     return {landing:pathname(page),documentId:doc.id,method:'PATCH',status:response.status(),version:doc.version};
    });
    await check(route+'-locked',R.CU,'admin','en',async page=>{
-    assert(ids.cuGroupLocked,'Posted original fixture required');
-    await go(page,'/loading-plans/'+ids.cuPlanGroup+suffix);
-    const base='/loading-plans/orders/'+ids.cuGroupChild;
+    assert(locked,'Posted original fixture required');
+    await go(page,'/loading-plans/'+locked.group_id+suffix);
+    const base='/loading-plans/orders/'+locked.id;
     assert.equal(pathname(page),base);await visible(page,'.loading-plan-facts');
     assert.equal(await page.locator('#single-plan-form,a[href="'+base+'/edit"]').count(),0);
-    const doc=await api(page,'/loading-plans/unified/documents/'+ids.cuGroupChild);
-    assert.equal(doc.id,ids.cuGroupChild);assert.equal(doc.status,'OUTBOUND');
+    const doc=await api(page,'/loading-plans/unified/documents/'+locked.id);
+    assert.equal(doc.id,locked.id);assert.equal(doc.status,'OUTBOUND');
     return {landing:pathname(page),documentId:doc.id,status:doc.status};
    });
    await check(route+'-multi',R.CU,'admin','en',async page=>{
@@ -170,7 +175,7 @@ async function run(out){
     assert.equal(pathname(page),'/receipts');
     await page.unroute(endpoint);
     await row.press('Enter');
-    const open=preview.locator('[data-op-open-detail]');
+    const open=page.locator('#op-preview[data-preview-id="'+id+'"] [data-op-open-detail]');
     await open.waitFor();
     assert.equal(await preview.getAttribute('data-preview-id'),id);
     assert.equal(await preview.getAttribute('aria-busy'),'false');
@@ -291,6 +296,36 @@ async function run(out){
    assert.equal(await page.locator('#single-plan-form').count(),0);
    return {readOnly:true};
   });
+  await check('sales-shipping-related-packing-list',R.CU,'admin','en',async page=>{
+   const list=await api(page,'/customs/packing-list?page_size=100');
+   const posted=list.items.find(row=>row.posted&&row.loading_plan_id);
+   assert(posted,'Fixture needs a posted stock issue with a loading plan');
+   const source=await api(page,'/shipping/'+posted.id),plan=source.plans[0];
+   assert(plan,'Posted stock issue must have its related sales plan');
+   await go(page,'/sales-plans/'+plan.id+'/shipping');
+   const related=page.locator('#page-content a[href*="plan_id='+plan.id+'"]');
+   await related.waitFor({state:'visible'});
+   await related.click();
+   await visible(page,'#customs-packing-list [data-packing-select="'+posted.id+'"]');
+   assert.equal(M.comparable(page.url()),'/customs/packing-list?plan_id='+plan.id);
+   await go(page,'/export-shipments?plan_id='+plan.id);
+   assert.equal(M.comparable(page.url()),'/customs/packing-list?plan_id='+plan.id);
+   return {salesPlanFilterPreserved:true,bookmarkAndLinkMatch:true};
+  });
+  await check('bp-archive-toolbar',R.CU,'admin','fr',async page=>{
+   await go(page,'/customs/bp?view=documents');
+   await visible(page,'#customs-bp-documents [data-bp-expand]');
+   const layout=await page.evaluate(()=>{
+    const table=document.querySelector('#customs-bp-documents');
+    const scroll=table.closest('.business-table'),filter=document.querySelector('#customs-bp-filter');
+    return {width:innerWidth,document:document.documentElement.scrollWidth,
+     tableViewport:scroll.clientWidth,tableWidth:scroll.scrollWidth,filter:filter.getBoundingClientRect().right};
+   });
+   assert(layout.document<=layout.width+2&&layout.filter<=layout.width,'Only the archive table may scroll horizontally');
+   const screenshot='bp-archive-toolbar-fr-1280.png';
+   await page.screenshot({path:path.join(out,screenshot),animations:'disabled'});
+   return {...layout,screenshot};
+  },{width:1280,height:800});
   await check('injected-visual-regression',R.CU,'admin','en',async page=>{
    await go(page,'/loading-plans/query');
    const {inspect}=require('./uiux-audit.cjs');

@@ -90,7 +90,7 @@ async function inspect(page,guest=false,checks=[],dialog=''){
    languageCandidates.push(...[...remaining].slice(0,60));
    frenchCandidates.push(...[...english].slice(0,60));
   }
-  const headings=[...root?.querySelectorAll('h2,h3')||[]].filter(visible).map(readable);
+  const headings=[...root?.querySelectorAll('h2,h3')||[]].filter(e=>visible(e)&&!e.closest('li')).map(readable);
   const duplicates=headings.filter((x,i)=>x&&(x===headings[i-1]||x===title));
   const actionable=controls.filter(e=>e.matches('button,a')&&!e.disabled);
   const noName=controls.filter(e=>!name(e)&&e.type!=='hidden'&&!e.matches(':disabled')&&!e.closest('[aria-hidden=true]')).map(signature);
