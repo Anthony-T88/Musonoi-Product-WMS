@@ -813,6 +813,14 @@
       "template": "/loading-plans"
     },
     {
+      "key": "cu-arrivals-posted",
+      "products": [
+        "CU_CATHODE"
+      ],
+      "state": "posted arrival state and loading plan link across shipment months",
+      "template": "/loading-plans"
+    },
+    {
       "key": "cu-arrival",
       "products": [
         "CU_CATHODE"
@@ -883,7 +891,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "standard",
+      "state": "linked shipment month and current loading progress",
       "template": "/loading-plans/orders/:id"
     },
     {
@@ -986,7 +994,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "customs document preview with complete packing list numbers and authorized generation",
+      "state": "customs document preview, authorized generation and original copper packing number following verified reload",
       "template": "/customs/packing-list"
     },
     {

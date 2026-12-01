@@ -155,6 +155,7 @@ function pages(ids){
  add('cu-weigh-new','/outbounds/weighings/new',[CU]);
  add('cu-weigh','/outbounds/weighings/:id',[CU],{example:'cuWeigh',state:'retired permission'});
  add('arrivals','/loading-plans',BOTH,{screenshot:true,roles:['logistics_field_operator','logistics_manager'],state:'plate search, all shipment months, return to applied filters and historical arrivals'});
+ add('cu-arrivals-posted','/loading-plans',[CU],{query:'?shipment_month=&status=OUTBOUND',state:'posted arrival state and loading plan link across shipment months'});
  for(const [product,key,example] of [[CU,'cu-arrival','cuArrivalPending'],[CO,'co-arrival','coArrival']]){
   add(key,'/loading-plans',[product],{example,state:'waiting-arrival'});
   const entry=cases.at(-1);
@@ -166,7 +167,7 @@ function pages(ids){
  add('cu-plan-group-edit','/loading-plans/:id/edit',[CU],{example:'cuPlanGroup'});
  add('cu-plan-group-cancel','/loading-plans/:id/cancel',[CU],{example:'cuPlanGroup'});
  add('cu-plan-order-new','/loading-plans/:id/orders/new',[CU],{example:'cuPlanGroup'});
- add('cu-loading-plan','/loading-plans/orders/:id',[CU],{example:'cuPlanDoc',screenshot:true});
+ add('cu-loading-plan','/loading-plans/orders/:id',[CU],{example:'cuPlanDoc',screenshot:true,state:'linked shipment month and current loading progress'});
  add('cu-loading-plan-edit','/loading-plans/orders/:id/edit',[CU],{example:'cuPlanDocEditable'});
  add('cu-loading-plan-cancel','/loading-plans/orders/:id/cancel',[CU],{example:'cuPlanDoc'});
  add('co-loading-plan','/loading-plans/orders/:id',[CO],{example:'coPlanDoc',state:'loading plan details with cancellation and history',screenshot:true});
@@ -178,7 +179,7 @@ function pages(ids){
  add('customs','/customs/bp',BOTH,{screenshot:true,roles:['production_operator'],state:'pending lots, default BP template with issuer details and scoped template controls'});
  add('customs-bp-archive','/customs/bp',BOTH,{query:'?view=documents',state:'issued BP numbers, batch revision with original selection, number correction, archived print and Excel'});
  add('customs-bp-filtered','/customs/bp',BOTH,{query:'?document_no=UIUX-NO-MATCH',state:'archive number filter with no match'});
- add('customs-packing','/customs/packing-list',BOTH,{screenshot:true,state:'customs document preview with complete packing list numbers and authorized generation'});
+ add('customs-packing','/customs/packing-list',BOTH,{screenshot:true,state:'customs document preview, authorized generation and original copper packing number following verified reload'});
  add('customs-packing-empty','/customs/packing-list',BOTH,{query:'?search=UIUX-NO-PACKING-MATCH',state:'empty filtered packing workspace'});
  add('templates','/customs/templates',BOTH);
  add('templates-former-entry','/outbounds/templates',BOTH,{state:'redirected'});

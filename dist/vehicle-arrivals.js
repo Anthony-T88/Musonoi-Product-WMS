@@ -1,5 +1,6 @@
 'use strict';
 const LoadingYard={states:{WAITING_ARRIVAL:'待到厂登记',PENDING_CONFIRMATION:'待修改确认',WAITING_PLAN:'等待创建装车计划',PLANNED:'已创建装车计划',HISTORICAL_ARRIVED:'已到场（历史）',CANCELLED:'已取消'},fields:{trailer_one:'挂车1车牌号',trailer_two:'挂车2车牌号（选填）',driver_name:'司机全名',passport_no:'司机护照号',container_no:'集装箱号（选填）'},
+ loadStates:['MATCHED','LOADING','PENDING_OUTBOUND','OUTBOUND'],
  defaultMonth(q){if(q.has('shipment_month'))return q.get('shipment_month');const {year,month}=BusinessTime.parts(new Date());q.set('shipment_month',year+'-'+month);return q.get('shipment_month');},
  listUrl(filters,fallbackMonth){
   const q=new URLSearchParams(filters);q.delete('vehicle_id');q.set('tab','arrivals');
@@ -17,6 +18,7 @@ const LoadingYard={states:{WAITING_ARRIVAL:'待到厂登记',PENDING_CONFIRMATIO
   for(const key of ['customer_id','sales_plan_id','status','arrival_date','truck_no'])if(route.get(key))query.set(key,route.get(key));
   const [data,master]=await Promise.all([API.request('/loading-plans/arrivals?'+query),Business.load()]);
   const states=Object.entries(this.states);
+  const filterStates=[...states,...this.loadStates.map(state=>[state,ManagementLabels.text(state,false)])];
   const cards=states.map(([key,label])=>'<article><span>'+label+'</span><strong data-no-i18n>'+(data.state_counts[key]||0)+'</strong></article>').join('');
   const rows=data.items.map(r=>{
    const params=new URLSearchParams(query);params.set('vehicle_id',r.dispatch_vehicle_id);params.set('tab','arrivals');
@@ -25,15 +27,16 @@ const LoadingYard={states:{WAITING_ARRIVAL:'待到厂登记',PENDING_CONFIRMATIO
     '<a class="button secondary" href="/loading-plans?'+esc(params)+'">'+(isEdit?'编辑到厂登记':'登记车辆到厂')+'</a>':'';
    const plan=r.arrival_state==='WAITING_PLAN'&&Business.can('loading-plan:write')?
     '<a class="button primary" href="/loading-plans/new?sales_plan_id='+r.sales_plan_id+'&arrival_id='+r.arrival_id+'">创建装车计划</a>':'';
-   const detail=r.plan_document_id?'<a class="button secondary" href="/loading-plans/orders/'+r.plan_document_id+'">查看装车计划</a>':'';
+   const detail=r.plan_document_id&&Business.can('loading-plan:read')?
+    '<a class="button secondary" href="/loading-plans/orders/'+r.plan_document_id+'">查看装车计划</a>':'';
    return `<tr class="${r.arrival_id||r.historical_source_id?'yard-arrived':''}"><td data-no-i18n>${esc(r.customer_name)}<br>${esc(r.sales_plan_code)}</td>
     <td data-no-i18n>${esc(r.shipment_month)}</td><td data-no-i18n>${esc(r.truck_no)}</td><td>${r.capacity_tonnes?Tonnes.format(r.capacity_tonnes):'未提供'}</td>
-    <td data-no-i18n>${r.arrived_at?BusinessTime.display(r.arrived_at):'—'}</td><td>${this.states[r.arrival_state]}</td><td>${register+plan+detail}</td></tr>`;
+    <td data-no-i18n>${r.arrived_at?BusinessTime.display(r.arrived_at):'—'}</td><td>${this.states[r.arrival_state]||ManagementLabels.text(r.arrival_state,false)}</td><td>${register+plan+detail}</td></tr>`;
   }).join('');
   Router.page('车辆到厂登记',`<div class="business-toolbar yard-tabs"><a class="button primary" href="/loading-plans">车辆到厂登记</a>
    <a class="button secondary" href="/loading-plans/query">装车计划查询</a><span class="yard-step">派车单 → 到厂登记 → 装车计划 → 装车及出库</span></div>
    <div class="yard-counts">${cards}</div><form id="yard-filter" class="filters"><div class="form-grid"><label>状态<select name="status">
-   <option value="">全部状态</option>${states.map(([key,label])=>`<option value="${key}" ${route.get('status')===key?'selected':''}>${label}</option>`).join('')}
+   <option value="">全部状态</option>${filterStates.map(([key,label])=>`<option value="${key}" ${route.get('status')===key?'selected':''}>${label}</option>`).join('')}
    </select></label></div><button class="button secondary">查询</button></form>
    <div class="business-table yard-arrival-table"><table id="cu-arrivals-table" data-v34-server="true"><thead><tr><th>客户 / 销售计划</th><th>发运月份</th><th>车头号</th>
    <th>载重（吨）</th><th>到达时间</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows||'<tr><td colspan="7">当前筛选范围内没有车辆。</td></tr>'}</tbody></table></div>

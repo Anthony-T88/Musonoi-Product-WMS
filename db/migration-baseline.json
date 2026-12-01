@@ -953,6 +953,10 @@
     {
       "version": "238_v492_copper_vehicle_source.sql",
       "checksum": "d23ab99c090d680bc880552030662d812025db4ae10aa7df0ed32f7992cc4e3a"
+    },
+    {
+      "version": "239_v492_copper_packing_reissue.sql",
+      "checksum": "8cd3298d1f88afbacfbf81329da56a6dfbf5f0026b092eb8ba20e82f5a4cfe85"
     }
   ]
 }

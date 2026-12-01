@@ -2,8 +2,28 @@
 const B=require('./business-common.cjs'),Licenses=require('./export-license-plans.cjs');
 const fields={packing_list_no:80,export_license_no:160,transporter:160,destination:1000,vehicle_no:80,shipment_batch_no:160};
 const visible=`EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=p.project_id AND(s.customer_id IS NULL OR s.customer_id=p.customer_id))`;
+const arrivalJoin='LEFT JOIN vehicle_arrivals va ON va.id=d.arrival_id AND va.sales_plan_id=g.sales_plan_id';
+const shipmentMonth='coalesce(va.shipment_month,p.preparation_month)';
+function planState(returned=require('./copper-returns.cjs').applied('m.loading_id')){
+ return `CASE
+  WHEN ${returned} OR l.status='REVERSED' THEN 'REVERSED'
+  WHEN d.cancelled_at IS NOT NULL OR g.cancelled_at IS NOT NULL OR l.status='CANCELLED' THEN 'CANCELLED'
+  WHEN m.loading_id IS NULL THEN 'WAITING'
+  WHEN v31_load_posted(m.loading_id) THEN 'COMPLETED'
+  WHEN l.workflow_state='DEPARTED_PENDING' AND l.logistics_review_at IS NOT NULL THEN 'PENDING_OUTBOUND'
+  WHEN l.workflow_state IN('READY','DEPARTED_PENDING','DEPARTED_CORRECTION')
+   OR (l.workflow_state IS NULL AND l.status='LOADED') THEN 'LOADING'
+  ELSE 'MATCHED' END`;
+}
 const groupSQL=`SELECT g.*,(SELECT count(*)::int FROM loading_plan_documents d WHERE d.group_id=g.id) document_count,(SELECT count(*)::int FROM loading_plan_documents d JOIN loading_plan_matches m ON m.document_id=d.id WHERE d.group_id=g.id) matched_document_count,(SELECT count(*)::int FROM loading_plan_documents d JOIN loading_plan_matches m ON m.document_id=d.id WHERE d.group_id=g.id AND v31_load_posted(m.loading_id)) posted_document_count,p.project_id,p.customer_id,p.contract_id,p.code sales_plan_code,c.name customer_name,k.contract_no FROM loading_plan_groups g JOIN sales_plans p ON p.id=g.sales_plan_id JOIN copper_customers c ON c.id=p.customer_id LEFT JOIN customer_contracts k ON k.id=p.contract_id`;
-const docSQL=`SELECT d.*,g.sales_plan_id,g.code group_code,g.name group_name,p.project_id,p.customer_id,p.contract_id,p.code sales_plan_code,c.name customer_name,k.contract_no,m.loading_id,l.code loading_code,l.version loading_version,CASE WHEN ${require('./copper-returns.cjs').applied('m.loading_id')} THEN 'REVERSED' WHEN d.cancelled_at IS NOT NULL OR g.cancelled_at IS NOT NULL THEN 'CANCELLED' WHEN m.loading_id IS NULL THEN 'WAITING' WHEN v31_load_posted(m.loading_id) THEN 'OUTBOUND' WHEN l.workflow_state IN('READY','DEPARTED_PENDING','DEPARTED_CORRECTION') THEN 'LOADING' ELSE 'MATCHED' END status FROM loading_plan_documents d JOIN loading_plan_groups g ON g.id=d.group_id JOIN sales_plans p ON p.id=g.sales_plan_id JOIN copper_customers c ON c.id=p.customer_id LEFT JOIN customer_contracts k ON k.id=p.contract_id LEFT JOIN loading_plan_matches m ON m.document_id=d.id LEFT JOIN loading_orders l ON l.id=m.loading_id`;
+const docSQL=`SELECT d.*,g.sales_plan_id,g.code group_code,g.name group_name,p.project_id,p.customer_id,p.contract_id,
+ p.code sales_plan_code,c.name customer_name,k.contract_no,m.loading_id,l.code loading_code,l.version loading_version,
+ ${shipmentMonth} shipment_month,progress.state,
+ CASE progress.state WHEN 'COMPLETED' THEN 'OUTBOUND' WHEN 'PENDING_OUTBOUND' THEN 'LOADING' ELSE progress.state END status
+ FROM loading_plan_documents d JOIN loading_plan_groups g ON g.id=d.group_id JOIN sales_plans p ON p.id=g.sales_plan_id
+ JOIN copper_customers c ON c.id=p.customer_id LEFT JOIN customer_contracts k ON k.id=p.contract_id ${arrivalJoin}
+ LEFT JOIN loading_plan_matches m ON m.document_id=d.id LEFT JOIN loading_orders l ON l.id=m.loading_id
+ CROSS JOIN LATERAL (SELECT ${planState()} state) progress`;
 async function enabled(c){return (await c.query("SELECT to_regclass('public.loading_plan_documents') IS NOT NULL ok")).rows[0].ok;}
 async function group(c,req,id){const r=(await c.query(groupSQL+` WHERE g.id=$2 AND ${visible}`,[req.user.id,B.uuid(id)])).rows[0];if(!r)throw B.error(404,'装车计划不存在或超出授权范围');return r;}
 async function document(c,req,id){const r=(await c.query(docSQL+` WHERE d.id=$2 AND ${visible}`,[req.user.id,B.uuid(id)])).rows[0];if(!r)throw B.error(404,'装车计划单不存在或超出授权范围');return r;}
@@ -35,4 +55,4 @@ await write(c,req);const b=req.body||{},old=await document(c,req,req.params.id),
  app.get('/api/v1/loading-plan-documents/:id/lots',{preHandler:[permitted('loading-plan:read'),permitted('load:read')]},req=>lots(pool,req,req.params.id,req.query.loading_id));
  for(const edit of [false,true])app.route({method:edit?'PATCH':'POST',url:'/api/v1/v31/loads'+(edit?'/:id':''),preHandler:[permitted('load:write'),permitted('loading-plan:match'),csrf],handler:req=>B.mutate(pool,req,async c=>{const b=req.body||{},doc=edit?B.uuid(req.params.id):null,lp=b.document_id?B.uuid(b.document_id):null;if(lp){await c.query('SELECT pg_advisory_xact_lock(21004)');const d=await document(c,req,lp);await Licenses.beforeMatch(c,'CU_CATHODE',d.id,d.planned_load_date);if(d.arrival_id&&(await c.query('SELECT 1 FROM vehicle_arrivals a JOIN sales_dispatch_vehicles v ON v.id=a.dispatch_vehicle_id WHERE a.id=$1 AND v.cancelled_at IS NOT NULL',[d.arrival_id])).rowCount)throw B.error(409,'派车车辆已取消，请先核对并处理原装车计划');}let ids=null;if(b.bundle_ids!==undefined){if(!Array.isArray(b.bundle_ids))throw B.error(400,'捆包列表无效');ids=b.bundle_ids.map(B.uuid);}const r=(await c.query('SELECT * FROM v31_save_load($1,$2,$3,$4,$5,$6,$7)',[req.user.id,doc,edit?B.version(b.version):null,lp,lp?B.version(b.document_version):null,ids,b.note?B.text(b.note,'匹配说明',1000):'匹配装车计划单及实际装车捆包'])).rows[0];await B.audit(c,req,edit?'loading_plan_match_adjusted':'planned_loading_created','loading_orders',r.id,null,{document_id:lp,bundle_ids:ids,version:r.version});return r;})});
 }
-module.exports={lots,loadableCopperBundle,register,enabled,matched,transport,document,group,docSQL,groupSQL,visible,write};
+module.exports={lots,loadableCopperBundle,register,enabled,matched,transport,document,group,docSQL,groupSQL,visible,write,arrivalJoin,shipmentMonth,planState};

@@ -187,15 +187,27 @@ async function progress(c,req,id){
  allocations:related,shipments:shipmentList,unit:'MT'};
 }
 async function revision(c,req,id,archived){
- const d=await detail(c,req,id);
+ let version,transport_version;
  if(archived===undefined){
+  const d=await detail(c,req,id);
   if(!d.document)throw C.error(409,'请先生成Packing List');
   if(d.document_stale)throw C.error(409,d.document_date_stale?'出库日期已变更，请重新生成单据。旧修订保留。':'计划或运输资料已变更，请重新生成Packing List。旧修订保留。');
- }else if(typeof archived!=='string'||!/^[1-9]\d{0,8}$/.test(archived))throw C.error(400,'单证版本无效');
- const r=(await c.query('SELECT * FROM packing_list_revisions WHERE loading_id=$1 AND revision=$2',[id,archived===undefined?d.document.revision:Number(archived)])).rows[0];
+  version=d.document.revision;
+  transport_version=d.document.transport_version;
+ }else{
+  if(typeof archived!=='string'||!/^[1-9]\d{0,8}$/.test(archived))throw C.error(400,'单证版本无效');
+  const l=await load(c,req,id,false);
+  const {rows:[document]}=await c.query(
+   'SELECT transport_version,released_for_plan_id FROM packing_list_documents WHERE loading_id=$1',[l.id]);
+  if(!l.packing_eligible&&!document?.released_for_plan_id)
+   throw generationError('SHIPPING_NOT_ELIGIBLE','只有通过物流经理审批且业务有效的装车单可以生成、预览或下载装箱单。');
+  version=Number(archived);
+  transport_version=document?.transport_version;
+ }
+ const r=(await c.query('SELECT * FROM packing_list_revisions WHERE loading_id=$1 AND revision=$2',[id,version])).rows[0];
  if(!r)throw C.error(404,'单证版本不存在');
  if(PL.digest(r.content)!==r.file_sha256)throw C.error(409,'单证文件校验失败');
- return {...r,transport_version:d.document?.transport_version};
+ return {...r,transport_version};
 }
 async function download({pool,req,reply}){
  if(!req.user.permissions.includes('inventory:export'))throw C.error(403,'当前账号没有单证下载权限');

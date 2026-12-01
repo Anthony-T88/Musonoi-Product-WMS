@@ -30,7 +30,26 @@ const SinglePlan={
   });
   Router.page(en?'Select a Loading Plan':'选择装车计划单',LoadingPlans.context(group)+'<ul id="legacy-plan-documents">'+links.join('')+'</ul>');
  },
- async detail(id){const d=await API.request('/loading-plans/unified/documents/'+id),editable=this.can()&&!['OUTBOUND','REVERSED','CANCELLED'].includes(d.status),ready=d.status==='WAITING'&&d.lots.length;Router.page('装车计划 · '+(PlanDisplay.documentNo(d.invoice_no)||d.code),LoadingPlans.context(d)+ExportLicenses.planLink(d)+`<div class="business-toolbar">${d.status==='WAITING'&&!d.lots.length?'<span class="lp-badge lp-WAITING">待补全</span>':LoadingPlans.badge(d.status)}${editable?`<a class="button secondary" href="/loading-plans/orders/${id}/edit">编辑</a><a class="button secondary" href="/loading-plans/orders/${id}/cancel">取消</a>`:''}${this.replan(d)}${ready&&Business.can('loading-plan:match')&&Business.can('load:write')?`<a class="button primary" href="/outbounds/loads/new?document_id=${id}">创建装车单</a>`:''}${d.loading_id?`<a class="button primary" href="/outbounds/loads/${d.loading_id}">查看装车单</a>`:''}<a class="button secondary" href="/loading-plans/query">返回列表</a></div><dl class="lp-fields loading-plan-facts">${Object.entries(this.fields).map(([key,label])=>`<dt>${label}</dt><dd data-no-i18n>${esc((['invoice_no','packing_list_no'].includes(key)?PlanDisplay.documentNo(d[key]):d[key])?.slice(0,key==='planned_load_date'?10:1000)||'—')}</dd>`).join('')}<dt>批次号</dt><dd data-no-i18n>${esc(d.lots.map(a=>a.lot_no).join(' / ')||d.shipment_batch_no||I18n.translate('待补全',true))}</dd></dl>${!d.lots.length&&editable?'<p class="dialog-notice">请编辑并关联备货批次，完成后即可创建装车单。</p>':''}`);},
+ async detail(id){
+  const d=await API.request('/loading-plans/unified/documents/'+id);
+  const editable=this.can()&&!['OUTBOUND','REVERSED','CANCELLED'].includes(d.status);
+  const ready=d.status==='WAITING'&&d.lots.length,status=d.state==='PENDING_OUTBOUND'?d.state:d.status;
+  const badge=d.status==='WAITING'&&!d.lots.length?'<span class="lp-badge lp-WAITING">待补全</span>':
+   '<span class="lp-badge lp-'+esc(status)+'">'+esc(ManagementLabels.text(status,false))+'</span>';
+  const facts=Object.entries({...this.fields,shipment_month:'发运月份'}).map(([key,label])=>{
+   const value=['invoice_no','packing_list_no'].includes(key)?PlanDisplay.documentNo(d[key]):d[key];
+   return `<dt>${label}</dt><dd data-no-i18n>${esc(value?.slice(0,key==='planned_load_date'?10:1000)||'—')}</dd>`;
+  }).join('');
+  Router.page('装车计划 · '+(PlanDisplay.documentNo(d.invoice_no)||d.code),LoadingPlans.context(d)+ExportLicenses.planLink(d)+
+   `<div class="business-toolbar">${badge}
+   ${editable?`<a class="button secondary" href="/loading-plans/orders/${id}/edit">编辑</a><a class="button secondary" href="/loading-plans/orders/${id}/cancel">取消</a>`:''}
+   ${this.replan(d)}
+   ${ready&&Business.can('loading-plan:match')&&Business.can('load:write')?`<a class="button primary" href="/outbounds/loads/new?document_id=${id}">创建装车单</a>`:''}
+   ${d.loading_id?`<a class="button primary" href="/outbounds/loads/${d.loading_id}">查看装车单</a>`:''}
+   <a class="button secondary" href="/loading-plans/query">返回列表</a></div>
+   <dl class="lp-fields loading-plan-facts">${facts}<dt>批次号</dt><dd data-no-i18n>${esc(d.lots.map(a=>a.lot_no).join(' / ')||d.shipment_batch_no||I18n.translate('待补全',true))}</dd></dl>
+   ${!d.lots.length&&editable?'<p class="dialog-notice">请编辑并关联备货批次，完成后即可创建装车单。</p>':''}`);
+ },
  async resolve(group){const data=await API.request('/loading-plans/'+group);if(data.documents.length===1)return this.detail(data.documents[0].id);if(data.documents.length>1)return this.list();const g=data.group;Router.page(g.cancelled_at?'装车计划单 · 已取消':'装车计划单 · 待补全',LoadingPlans.context(g)+`<p>${g.cancelled_at?'计划单已取消。':'此记录为原有未完成计划，补齐车牌、批次和装车日期后即可使用，无需另建车辆计划单。'}</p><div class="business-toolbar">${this.can()&&!g.cancelled_at?`<a class="button primary" href="/loading-plans/${g.id}/edit">补全 / 编辑</a><a class="button secondary" href="/loading-plans/${g.id}/cancel">取消</a>`:''}<a class="button secondary" href="/loading-plans">返回列表</a></div>`);},
  replan(d){
   if(d.status!=='REVERSED'||!this.can())return '';

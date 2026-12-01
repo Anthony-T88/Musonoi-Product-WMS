@@ -1,20 +1,49 @@
 'use strict';
 const B=require('./business-common.cjs'),A=require('./allocations.cjs'),History=require('./historical-sales.cjs');
+const {planState}=require('./loading-plans.cjs');
 const driverFields={trailer_one:80,trailer_two:80,driver_name:160,passport_no:80,container_no:40};
 const noSecondTrailer=(value,field)=>field==='trailer_two'&&/^N\/A$/i.test(String(value??'').normalize('NFKC').replace(/\s+/gu,''));
 const enabled=async c=>(await c.query("SELECT to_regclass('vehicle_arrivals') IS NOT NULL ok")).rows[0].ok;
 const transport=a=>Object.fromEntries(Object.keys(driverFields).map(k=>[k,a[k]||'']));
 const arrivalScope=`v.cancellation_reason IS DISTINCT FROM 'MANUAL_DELETE' AND EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=p.project_id AND s.warehouse_id IS NULL AND(s.customer_id IS NULL OR s.customer_id=p.customer_id))`;
-const sql=`SELECT v.id dispatch_vehicle_id,coalesce(a.registered_at,(SELECT i.created_at FROM sales_dispatch_imports i WHERE i.id=v.import_id)) created_at,v.truck_no,v.trailer_no,v.capacity_tonnes,v.transporter dispatch_transporter,v.destination dispatch_destination,v.cancelled_at,vk.shipment_month,p.id sales_plan_id,p.code sales_plan_code,p.project_id,p.customer_id,p.contract_id,c.name customer_name,k.contract_no,a.id arrival_id,a.version,a.registration_phase,a.updated_at arrival_updated_at,a.arrived_at,a.registered_at,a.trailer_one,a.trailer_two,a.driver_name,a.passport_no,a.container_no,d.id plan_document_id,coalesce(d.packing_list_no,h.packing_list_no) packing_list_no,h.source_id historical_source_id,CASE WHEN v.cancelled_at IS NOT NULL THEN 'CANCELLED' WHEN d.id IS NOT NULL THEN 'PLANNED' WHEN h.source_id IS NOT NULL THEN 'HISTORICAL_ARRIVED' WHEN a.registration_phase='DRAFT' OR arrival_legacy_draft('CU_CATHODE',v.id,a.updated_at) THEN 'PENDING_CONFIRMATION' WHEN a.registration_phase='CONFIRMED' THEN 'WAITING_PLAN' ELSE 'WAITING_ARRIVAL' END arrival_state FROM sales_dispatch_vehicle_keys vk JOIN sales_dispatch_vehicles v ON v.id=vk.vehicle_id JOIN sales_plans p ON p.id=vk.sales_plan_id JOIN copper_customers c ON c.id=p.customer_id LEFT JOIN customer_contracts k ON k.id=p.contract_id LEFT JOIN vehicle_arrivals a ON a.dispatch_vehicle_id=v.id LEFT JOIN historical_sales_arrivals h ON h.cu_dispatch_id=v.id LEFT JOIN loading_plan_documents d ON d.arrival_id=a.id AND d.cancelled_at IS NULL WHERE ${arrivalScope}`;
+const registrationStates=['WAITING_ARRIVAL','PENDING_CONFIRMATION','WAITING_PLAN','PLANNED','HISTORICAL_ARRIVED','CANCELLED'];
+const loadStates=['MATCHED','LOADING','PENDING_OUTBOUND','OUTBOUND'];
+const sql=`SELECT v.id dispatch_vehicle_id,
+ coalesce(a.registered_at,(SELECT i.created_at FROM sales_dispatch_imports i WHERE i.id=v.import_id)) created_at,
+ v.truck_no,v.trailer_no,v.capacity_tonnes,v.transporter dispatch_transporter,v.destination dispatch_destination,
+ v.cancelled_at,vk.shipment_month,p.id sales_plan_id,p.code sales_plan_code,p.project_id,p.customer_id,p.contract_id,
+ c.name customer_name,k.contract_no,a.id arrival_id,a.version,a.registration_phase,a.updated_at arrival_updated_at,
+ a.arrived_at,a.registered_at,a.trailer_one,a.trailer_two,a.driver_name,a.passport_no,a.container_no,
+ CASE WHEN g.id IS NOT NULL THEN d.id END plan_document_id,
+ coalesce(CASE WHEN g.id IS NOT NULL THEN d.packing_list_no END,h.packing_list_no) packing_list_no,h.source_id historical_source_id,
+ registration.state registration_state,CASE WHEN registration.state<>'PLANNED' THEN registration.state
+  WHEN progress.state='COMPLETED' THEN 'OUTBOUND'
+  WHEN progress.state IN('MATCHED','LOADING','PENDING_OUTBOUND') THEN progress.state
+  ELSE 'PLANNED' END arrival_state
+ FROM sales_dispatch_vehicle_keys vk JOIN sales_dispatch_vehicles v ON v.id=vk.vehicle_id
+ JOIN sales_plans p ON p.id=vk.sales_plan_id JOIN copper_customers c ON c.id=p.customer_id
+ LEFT JOIN customer_contracts k ON k.id=p.contract_id
+ LEFT JOIN vehicle_arrivals a ON a.dispatch_vehicle_id=v.id AND a.sales_plan_id=p.id
+ LEFT JOIN historical_sales_arrivals h ON h.cu_dispatch_id=v.id
+ LEFT JOIN loading_plan_documents d ON d.arrival_id=a.id AND d.cancelled_at IS NULL
+ LEFT JOIN loading_plan_groups g ON g.id=d.group_id AND g.sales_plan_id=p.id AND g.cancelled_at IS NULL
+ LEFT JOIN loading_plan_matches m ON m.document_id=d.id AND g.id IS NOT NULL
+ LEFT JOIN loading_orders l ON l.id=m.loading_id
+ CROSS JOIN LATERAL (SELECT CASE WHEN v.cancelled_at IS NOT NULL THEN 'CANCELLED'
+  WHEN g.id IS NOT NULL THEN 'PLANNED' WHEN h.source_id IS NOT NULL THEN 'HISTORICAL_ARRIVED'
+  WHEN a.registration_phase='DRAFT' OR arrival_legacy_draft('CU_CATHODE',v.id,a.updated_at) THEN 'PENDING_CONFIRMATION'
+  WHEN a.registration_phase='CONFIRMED' THEN 'WAITING_PLAN' ELSE 'WAITING_ARRIVAL' END state) registration
+ CROSS JOIN LATERAL (SELECT ${planState()} state) progress WHERE ${arrivalScope}`;
 const arrivalOrder=B.documentOrder({pending:"arrival_state IN('WAITING_ARRIVAL','PENDING_CONFIRMATION','WAITING_PLAN')",id:'dispatch_vehicle_id'});
 function arrivalQuery(req,q){
  const month=q.shipment_month||'',status=q.status==='ALL'?'':q.status||'',arrivalDay=q.arrival_date?B.date(q.arrival_date):null;
  if(month&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw B.error(400,'发运月份无效');
- if(status&&!['WAITING_ARRIVAL','PENDING_CONFIRMATION','WAITING_PLAN','PLANNED','HISTORICAL_ARRIVED','CANCELLED'].includes(status))throw B.error(400,'车辆到厂状态无效');
+ if(status&&![...registrationStates,...loadStates].includes(status))throw B.error(400,'车辆到厂状态无效');
+ const stateField=registrationStates.includes(status)?'registration_state':'arrival_state';
  const id=q.vehicle_id?B.uuid(q.vehicle_id):null;
  return {values:[req.user.id,month,q.customer_id||'',q.sales_plan_id||'',status,arrivalDay,B.plateKey(q.truck_no),id],
   sql:'SELECT * FROM ('+sql+" AND($2='' OR vk.shipment_month=$2) AND($3='' OR p.customer_id::text=$3) AND($4='' OR p.id::text=$4)"+
-   " AND($8::uuid IS NULL OR v.id=$8)) filtered WHERE ($5='' OR arrival_state=$5) AND($6::date IS NULL OR (arrived_at AT TIME ZONE 'Africa/Lubumbashi')::date=$6)"+
+   " AND($8::uuid IS NULL OR v.id=$8)) filtered WHERE ($5='' OR "+stateField+"=$5) AND($6::date IS NULL OR (arrived_at AT TIME ZONE 'Africa/Lubumbashi')::date=$6)"+
    " AND ($7='' OR "+B.plateContains('truck_no','$7')+")"};
 }
 async function list(c,req,q={}){
@@ -32,11 +61,11 @@ async function listing(c,req){
  const page=Number(q.page),size=50;
  if(!Number.isInteger(page)||page<1||page>100000)throw B.error(400,'页码无效');
  const {rows:[result]}=await c.query(`WITH matched AS MATERIALIZED (${data.sql}), stats AS (
-   SELECT arrival_state,count(*)::int n FROM matched GROUP BY arrival_state
+   SELECT registration_state,count(*)::int n FROM matched GROUP BY registration_state
   ), shown AS (SELECT * FROM matched ORDER BY ${arrivalOrder} LIMIT 50 OFFSET $9)
   SELECT coalesce((SELECT jsonb_agg(shown) FROM shown),'[]'::jsonb) items,
    coalesce((SELECT sum(n)::int FROM stats),0) total,
-   coalesce((SELECT jsonb_object_agg(arrival_state,n) FROM stats),'{}'::jsonb) state_counts`,[...data.values,(page-1)*size]);
+   coalesce((SELECT jsonb_object_agg(registration_state,n) FROM stats),'{}'::jsonb) state_counts`,[...data.values,(page-1)*size]);
  return {...result,page,page_size:size,month_options};
 }
 async function resolve(c,req,b,p,old){const id=b.arrival_id||old?.arrival_id;if(!id){if(old&&!old.arrival_required)return null;throw B.error(409,'请先选择已登记到厂、等待创建装车计划的车辆');}const a=(await c.query(`SELECT a.*,v.truck_no,v.cancelled_at,v.transporter dispatch_transporter,v.destination dispatch_destination,arrival_legacy_draft('CU_CATHODE',v.id,a.updated_at) legacy_draft FROM vehicle_arrivals a JOIN sales_dispatch_vehicles v ON v.id=a.dispatch_vehicle_id WHERE a.id=$1 FOR UPDATE OF a,v`,[B.uuid(id)])).rows[0];if(!a||a.sales_plan_id!==p.id||a.cancelled_at)throw B.error(409,'到厂车辆已取消或不属于当前销售计划');if(a.registration_phase!=='CONFIRMED'||a.legacy_draft)throw B.error(409,'车辆到场登记尚未确认，不能创建装车计划');await B.scope(c,req,p.project_id,null,p.customer_id);await History.assertNotArrived(c,req,a.dispatch_vehicle_id);if(b.vehicle_no&&b.vehicle_no.toUpperCase().replace(/[\s-]/g,'')!==a.truck_no.toUpperCase().replace(/[\s-]/g,''))throw B.error(409,'计划车号必须与到厂登记车辆一致');if((await c.query('SELECT 1 FROM loading_plan_documents WHERE arrival_id=$1 AND id IS DISTINCT FROM $2 AND cancelled_at IS NULL',[a.id,old?.id||null])).rowCount)throw B.error(409,'该到厂车辆已创建装车计划');return a;}

@@ -1208,7 +1208,16 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const {rows:[returnBundle]}=await c.query('SELECT id FROM bundles WHERE bundle_no=$1',[returnUnit.bundle_no]);
  const {rows:[returnSlot]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
   VALUES($1,$2,'P1-05','P1-05','FORMAL') RETURNING id`,[f.project,f.warehouse]);
- const returnWork=await P.approved(planApi,cu,plan.id,P.batch(cu,97));
+ const priorMonth=new Date(shipment_month+'-01T00:00:00Z');
+ priorMonth.setUTCMonth(priorMonth.getUTCMonth()-1);
+ const unloadMonth=priorMonth.toISOString().slice(0,7);
+ const unloadSale=await api('/plans','sales_operator',{project_id:f.project,customer_id:customer.id,contract_id:contract.id,
+  target_weight:'20',quantity_tolerance:'5',preparation_month:unloadMonth,remark:'Synthetic cross-month vehicle reload'});
+ for(const role of ['sales_manager','commerce_manager']){
+  const pending=await api('/sales-workflow/plans/'+unloadSale.id);
+  await api('/sales-workflow/plans/'+unloadSale.id+'/review',role,{version:pending.approval_version,decision:'APPROVED'});
+ }
+ const returnWork=await P.approved(planApi,cu,unloadSale.id,P.batch(cu,97));
  const startedReturnLot=await api('/v261/lots','logistics_field_operator',{preparation_plan_id:returnWork.id,
   planned_location_id:returnSlot.id,items:[{bundle_id:returnBundle.id,sample_required:false}]});
  let returnLotForCancel=await api('/v261/lots/'+startedReturnLot.id,'logistics_field_operator');
@@ -1221,19 +1230,40 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  unloadBook.addWorksheet('Dispatch').addRows([['Horse','Trailer','Capacity','Transporter','Destination'],
   [unloadTruck,unloadTrailer,30,'Synthetic Carrier','Synthetic Depot']]);
  const unloadUpload={file_name:'synthetic-unload.xlsx',file_base64:Buffer.from(await unloadBook.xlsx.writeBuffer()).toString('base64')};
- const unloadPreview=await api(dispatchPath+'/import-preview','admin',unloadUpload);
- await api(dispatchPath,'admin',{...unloadUpload,preview_sha256:unloadPreview.file_sha256});
- const unloadVehicle=(await api(dispatchPath+'?shipment_month='+shipment_month)).vehicles.find(vehicle=>vehicle.truck_no===unloadTruck);
+ const unloadDispatch='/plans/'+unloadSale.id+'/dispatch';
+ const unloadPreview=await api(unloadDispatch+'/import-preview','admin',unloadUpload);
+ await api(unloadDispatch,'admin',{...unloadUpload,preview_sha256:unloadPreview.file_sha256});
+ const unloadVehicle=(await api(unloadDispatch+'?shipment_month='+unloadMonth)).vehicles.find(vehicle=>vehicle.truck_no===unloadTruck);
  const unloadArrival=await api('/loading-plans/arrivals/'+unloadVehicle.id,'admin',{...arrivalBody,trailer_one:unloadTrailer,
   driver_name:'Synthetic unload driver '+seq,passport_no:'Synthetic unload passport '+seq});
- const planForUnload=await api('/loading-plans/unified','admin',{...planBody,license_id:sameDay.id,arrival_id:unloadArrival.id,
+ const planForUnload=await api('/loading-plans/unified','admin',{...planBody,sales_plan_id:unloadSale.id,
+  license_id:repairLicense.id,arrival_id:unloadArrival.id,
   allocation_ids:[startedReturnLot.id]});
+ assert.equal(planForUnload.shipment_month,unloadMonth);
+ const arrivalPath='/loading-plans/arrivals?vehicle_id='+unloadVehicle.id;
+ const arrivalProgress=async status=>{
+  const {items}=await api(arrivalPath+'&status='+status);
+  assert.equal(items.length,1,status);
+  assert.equal(items[0].plan_document_id,planForUnload.id);
+  assert.equal(items[0].shipment_month,unloadMonth);
+  assert.equal(items[0].arrival_state,status);
+ };
+ await arrivalProgress('PLANNED');
  let departureLoad=await api('/v31/loads','admin',{document_id:planForUnload.id,document_version:planForUnload.version,bundle_ids:[returnBundle.id]});
+ await arrivalProgress('MATCHED');
  for(const [action,role,extra] of [
   ['approve','site_supervisor',{}],['depart','logistics_field_operator',{actual_departure:true,outbound_date:today}],
   ['logistics-approve','logistics_manager',{}]
- ])departureLoad=await api('/v26/loads/'+departureLoad.id+'/'+action,role,{version:departureLoad.version,...extra});
+ ]){
+  departureLoad=await api('/v26/loads/'+departureLoad.id+'/'+action,role,{version:departureLoad.version,...extra});
+  if(action==='approve')await arrivalProgress('LOADING');
+ }
  assert.equal(departureLoad.workflow_state,'DEPARTED_PENDING');
+ await arrivalProgress('PENDING_OUTBOUND');
+ const earlierLoadDetail=await api('/loads/'+departureLoad.id);
+ assert.equal(earlierLoadDetail.loading_plan.shipment_month,unloadMonth);
+ assert.equal(earlierLoadDetail.weight_summary.shipment_month,unloadMonth);
+ assert.equal(earlierLoadDetail.weight_summary.limit_source,'DISPATCH');
  const claims=async()=>(await c.query('SELECT * FROM lot_location_claims WHERE allocation_id=$1 ORDER BY id',[startedReturnLot.id])).rows;
  const originalClaims=await claims();
  assert(originalClaims.length&&originalClaims.every(claim=>claim.released_at),'Logistics review released the original location');
@@ -1311,6 +1341,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert((await api(correctionBase+'/'+historic.id)).steps.some(step=>step.action==='restore-planned-vehicle'));
  steps.push('verified vehicle restoration preserves the applied correction and old Excel, and marks the current document stale until regenerated');
  }
+ const oldPackingArchive='/shipping/'+departureLoad.id+'/packing-list.xlsx';
+ const issuedBeforeUnload=await request(oldPackingArchive+'?revision=2');
+ assert.equal(issuedBeforeUnload.statusCode,200);
  const unloadRequest=await api(correctionBase,'admin',{loading_id:departureLoad.id,version:departureLoad.version,
   kind:'CANCEL_LOAD',reason:'Synthetic unloading after vehicle correction',
   details:{return_target:'PREPARED',physical_return_verified:true,physical_evidence:'Matching original slot, net weight and seal'}});
@@ -1343,9 +1376,70 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   WHERE after_data->>'correction_id'=$1 ORDER BY id`,[unloadRequest.id])).rows,[{event_type:'UNLOAD',delta:0}]);
  assert.deepEqual((await c.query('SELECT * FROM outbound_corrections WHERE id=$1',[historic.id])).rows[0],historic);
  steps.push('verified unload reclaims the vacant original slot once, refuses competing lots and retains old vehicle correction evidence');
+ await arrivalProgress('PLANNED');
+ const originalPlan=await api('/loading-plans/unified/documents/'+planForUnload.id);
+ assert.equal(originalPlan.status,'WAITING');
+ assert.equal((await request(oldPackingArchive)).statusCode,409);
+ const cancelledArchive=await request(oldPackingArchive+'?revision=2');
+ assert.equal(cancelledArchive.statusCode,200);
+ assert.deepEqual(cancelledArchive.rawPayload,issuedBeforeUnload.rawPayload);
+ assert.equal((await request(oldPackingArchive+'?revision=2','limited_viewer')).statusCode,403);
+ await assert.rejects(c.query('SELECT v32_assert_packing_number($1,$2,NULL)',
+  [originalPlan.packing_list_no.toLowerCase(),document.id]),{code:'23514'});
+ assert.equal((await c.query(`SELECT has_column_privilege('musonoi_app','packing_list_documents',
+  'released_for_plan_id','UPDATE') can_release`)).rows[0].can_release,false);
+ let rebuilt=await api('/v31/loads','admin',{document_id:originalPlan.id,document_version:originalPlan.version,
+  bundle_ids:[returnBundle.id]});
+ for(const [action,role,extra] of [
+  ['approve','site_supervisor',{}],['depart','logistics_field_operator',{actual_departure:true,outbound_date:today}],
+  ['logistics-approve','logistics_manager',{}],['manager-approve','production_manager',{}]
+ ])rebuilt=await api('/v26/loads/'+rebuilt.id+'/'+action,role,{version:rebuilt.version,...extra});
+ await arrivalProgress('OUTBOUND');
+ const legacyFilter=await api(arrivalPath+'&status=PLANNED');
+ assert.equal(legacyFilter.items[0].arrival_state,'OUTBOUND');
+ for(const [month,expected] of [[unloadMonth,true],[shipment_month,false]]){
+  const params=new URLSearchParams({shipment_month:month,truck_no:unloadTruck,status:'COMPLETED'});
+  const result=await api('/v34/lists/loading?'+params);
+  assert.equal(result.items.some(row=>row.id===originalPlan.id&&row.loading_id===rebuilt.id),expected);
+ }
+ const Excel=require('exceljs'),exportedPlans=await request('/v34/lists/loading/export','admin',
+  {shipment_month:unloadMonth,truck_no:unloadTruck,status:'COMPLETED'});
+ assert.equal(exportedPlans.statusCode,200);
+ const planExcel=new Excel.Workbook();
+ await planExcel.xlsx.load(exportedPlans.rawPayload);
+ assert.equal(planExcel.worksheets[0].getRow(2).getCell(2).text,unloadMonth);
+ assert.equal(planExcel.worksheets[0].getRow(2).getCell(9).text,'已完成');
+ const exportedArrival=await request('/loading-plans/arrivals/export','admin',
+  {shipment_month:unloadMonth,truck_no:unloadTruck,status:'OUTBOUND'});
+ assert.equal(exportedArrival.statusCode,200);
+ const excel=new Excel.Workbook();
+ await excel.xlsx.load(exportedArrival.rawPayload);
+ assert.equal(excel.worksheets[0].getRow(7).getCell(7).text,'已正式出库');
+ const rebuiltShipping=await api('/shipping/'+rebuilt.id);
+ const issuePath='/shipping/'+rebuilt.id+'/packing-list',issueBody={expected_revision:0,
+  transport_version:rebuiltShipping.transport.version,source_signature:rebuiltShipping.source_signature,unit_price_usd:'12000'};
+ const issuedTogether=await Promise.all([request(issuePath,'admin',issueBody),request(issuePath,'admin',issueBody)]);
+ assert.deepEqual(issuedTogether.map(result=>result.statusCode).sort(),[200,409]);
+ const rebuiltPacking=issuedTogether.find(result=>result.statusCode===200).json();
+ assert.equal(rebuiltPacking.document_no,originalPlan.packing_list_no);
+ const reissuePreview=await api(issuePath+'/preview');
+ assert.equal(reissuePreview.snapshot.transport.vehicle_no,unloadTruck);
+ assert.equal(reissuePreview.snapshot.document_date,today);
+ assert.equal(reissuePreview.snapshot.loading_plan.shipment_month,unloadMonth);
+ const originalNumber=await c.query(`SELECT loading_id,released_for_plan_id FROM packing_list_documents WHERE document_no=$1`,
+  [originalPlan.packing_list_no]);
+ assert.deepEqual(new Map(originalNumber.rows.map(row=>[row.loading_id,row.released_for_plan_id])),
+  new Map([[departureLoad.id,originalPlan.id],[rebuilt.id,null]]));
+ assert.equal((await c.query(`SELECT count(*)::int n FROM audit_logs
+  WHERE action='copper_packing_number_released' AND after_data->>'correction_id'=$1`,[unloadRequest.id])).rows[0].n,1);
+ assert.equal((await c.query(`SELECT count(*)::int n FROM inventory_events
+  WHERE bundle_id=$1 AND event_type='OUTBOUND'`,[returnBundle.id])).rows[0].n,1);
+ steps.push('verified pre-posting cancellation transfers the current number to the reloaded original plan and preserves the old Excel');
+ steps.push('linked dispatch month and posted loading state agree across detail, arrival filters, plan query and Excel');
  const {rows:[uiLocation]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
   VALUES($1,$2,'P1-04','P1-04','FORMAL') RETURNING id`,[f.project,f.warehouse]);
  E.save(separateFixture?'v491-copper-snapshots-results.json':'rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no,bpCase,
-  correctionCase:{id:keepApplied.id,reversed:nextLoad.id,active:preparedLoad.id,lot:lot.id,earlierPlan:nextDocument.id,sale:plan.id}});
+  correctionCase:{id:keepApplied.id,reversed:nextLoad.id,active:preparedLoad.id,lot:lot.id,earlierPlan:nextDocument.id,sale:plan.id},
+  reissueCase:{load:rebuilt.id,plan:originalPlan.id,truck:unloadTruck,month:unloadMonth,packingList:rebuiltPacking.document_no}});
  }finally{await app?.close();await c.end();}
 });

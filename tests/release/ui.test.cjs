@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),path=requir
 const release=require('../../server/release.cjs');
 test('loading correction controls and approval history stay on the current document',async()=>{
  const f=E.fixture(),fixture=require('node:fs').readFileSync(path.join(E.runtime,'rc2-copper-results.json'),'utf8');
- const {database,correctionCase}=JSON.parse(fixture);
+ const {database,correctionCase,reissueCase}=JSON.parse(fixture);
  assert.equal(database,f.database);
  assert(correctionCase,'Run the copper return acceptance before the browser suite');
  const origin='http://127.0.0.1:4409',admin=f.accounts.find(account=>account.role==='admin');
@@ -39,6 +39,34 @@ test('loading correction controls and approval history stay on the current docum
   await license.waitFor();
   assert.equal(await license.getAttribute('required'),'');
   assert.equal(await license.inputValue(),'');
+  const arrivals='/loading-plans?'+new URLSearchParams({shipment_month:reissueCase.month,truck_no:reissueCase.truck,status:'OUTBOUND'});
+  const planHref='/loading-plans/orders/'+reissueCase.plan;
+  const row=page.locator('#cu-arrivals-table tr').filter({has:page.locator('a[href="'+planHref+'"]')});
+  for(const width of [390,1280]){
+   await page.setViewportSize({width,height:850});
+   await page.evaluate(url=>Router.go(url),arrivals);
+   await row.getByText('已正式出库',{exact:true}).waitFor();
+   assert.equal(await row.locator('td').nth(1).textContent(),reissueCase.month);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  }
+  await row.locator('a[href="'+planHref+'"]').click();
+  await page.locator('.loading-plan-facts').getByText(reissueCase.month,{exact:true}).waitFor();
+  await page.locator('a[href="/outbounds/loads/'+reissueCase.load+'"]').click();
+  const transport=page.locator('.loading465-transport');
+  await transport.locator('summary').click();
+  await transport.getByText(reissueCase.month,{exact:true}).waitFor();
+  const packing='/customs/packing-list?'+new URLSearchParams({search:reissueCase.packingList});
+  await page.evaluate(url=>Router.go(url),packing);
+  await page.locator('[data-packing-select="'+reissueCase.load+'"]').click();
+  await page.locator('[data-packing-generate]').click();
+  const generate=page.locator('#customs-document-generate');
+  await generate.locator('[name=unit_price_usd]').fill('12139.75');
+  const issued=page.waitForResponse(response=>response.request().method()==='POST'&&
+   response.url().endsWith('/api/v1/shipping/'+reissueCase.load+'/packing-list'));
+  await generate.locator('button[type=submit]').click();
+  const response=await issued;
+  assert.equal(response.status(),200,await response.text());
+  assert.equal((await response.json()).document_no,reissueCase.packingList);
  }finally{await browser?.close();await app.close();}
 });
 test('an issued BP sheet can replace its lot selection on a narrow screen',async()=>{

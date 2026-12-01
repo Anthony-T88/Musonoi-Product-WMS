@@ -208,6 +208,7 @@ test('isolated migration, initialization, business permission and concurrency ac
    };
    const before=await snapshot(),beforeCatalog=(await catalog()).filter(row=>
     row.name!=='co_dispatch_vehicle_import_plan_fk'&&
+    row.name!=='packing_list_documents_document_no_key'&&
     !(row.relation==='bundle_corrections'&&row.definition.includes('requester_id IS DISTINCT FROM reviewer_id'))&&
     !(row.relation==='preparation_reversals'&&row.definition.includes('reviewed_by <> requested_by')));
    await assert.rejects(()=>migrate(c,{environment:'production',apply:true,backupVerified:true}),{code:'MIGRATION_TEST_CONVERSION_FORBIDDEN'});
@@ -257,6 +258,10 @@ test('isolated migration, initialization, business permission and concurrency ac
     return {...row,definition};
    };
    assert.deepEqual(afterCatalog.filter(({kind,relation,name})=>priorKeys.has([kind,relation,name].join('/'))).map(normalizeType),beforeCatalog);
+   const {rows:[packingIndex]}=await c.query(`SELECT i.indisunique,pg_get_expr(i.indpred,i.indrelid) predicate,
+    pg_get_indexdef(i.indexrelid,1,true) column_name FROM pg_index i
+    WHERE i.indexrelid='packing_list_active_number'::regclass`);
+   assert.deepEqual(packingIndex,{indisunique:true,predicate:'(released_for_plan_id IS NULL)',column_name:'document_no'});
    assert(afterCatalog.some(row=>row.relation==='co_dispatch_vehicles'&&row.definition.includes('FOREIGN KEY (import_id) REFERENCES co_dispatch_imports(id)')));
    assert(!afterCatalog.some(row=>row.name==='co_dispatch_vehicle_import_plan_fk'));
    assert(afterCatalog.some(row=>row.name==='stocktakes_task_type_check'&&row.definition.includes("'SEMIANNUAL'")));
