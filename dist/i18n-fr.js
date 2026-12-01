@@ -1561,6 +1561,7 @@ Location Directory=Liste des emplacements
 Location Preview=Aperçu de l’emplacement
 No Batch at Location=Aucun lot à cet emplacement
 Generate New Revision=Générer une nouvelle version
+Generate=Générer
 Generation or Revision Reason (At Least 5 Characters)=Motif de génération ou de révision (5 caractères minimum)
 Commercial Invoice Unit Price (USD/MT)=Prix unitaire de la facture commerciale (USD/t)
 Freight Rate (USD/MT)=Tarif du fret (USD/t)

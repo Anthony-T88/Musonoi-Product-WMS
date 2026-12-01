@@ -1577,7 +1577,7 @@
     },
     {
       "path": "dist/uiux-governance.css",
-      "sha256": "ae538060296043452cddedc3a94ff657c0cad7b519727af8c210b72673622f23"
+      "sha256": "9e57db3467b0e1396c758d05c7ef1e662c6f2aa8f4c39dd16c249d00187f5a85"
     },
     {
       "path": "dist/ux-r4.css",
@@ -1809,7 +1809,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c60e243813b448e4e6fdb09f72a805580788aec9ec5ce458d34b4e9d0d1e3b59"
+      "sha256": "57189716ebbc32bdf2de28d365bd70117d3fc50b3fe59125a47b05e99340324d"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2701,7 +2701,7 @@
     },
     {
       "path": "tests/release/uiux-workflows.cjs",
-      "sha256": "ba7a2b79a19f33954502c32901b6b70a69335c396d55e603efbd1bc4d15bf95c"
+      "sha256": "9eaa98d8a557d989c809fd3cf35a7f19a19fb0bc6db0c03591e0291119400fa2"
     },
     {
       "path": "tests/release/v473-performance.cjs",
@@ -2969,7 +2969,7 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "51377bfc726d03ab1d55bc40077c76192c484c282a7aaab14d130dd4aed469bd"
+      "sha256": "e3cdc6a5cd399dbe0eec9c17de07578f6e2b7b594cd0820ee6a6ba41206086a8"
     },
     {
       "path": "server/languages.cjs",

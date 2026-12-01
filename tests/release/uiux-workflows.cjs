@@ -263,6 +263,7 @@ async function run(out){
      assert.match(message,action);
      if(language!=='zh-CN')assert.doesNotMatch(message,/\p{Script=Han}/u);
      assert(await dialog.locator('button[type=submit]').isDisabled());
+     if(language==='fr')assert.equal(await dialog.locator('button[type=submit]').innerText(),'Générer');
      const screenshot='customs-required-license-'+language+'.png';
      await page.screenshot({path:path.join(out,screenshot),animations:'disabled'});
      return {message,generateDisabled:true,screenshot};

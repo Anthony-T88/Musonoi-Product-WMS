@@ -1150,7 +1150,8 @@ html[data-release-ui="46"] #page-content .bp-list-tabs [aria-current="page"]{col
 .bp-archive-version{display:inline-block;margin-inline-start:var(--uix-gap-xs);padding-inline:var(--uix-gap-xs);border-radius:var(--uix-pill);background:var(--uix-success-soft);color:var(--uix-success);font-size:var(--uix-caption)}
 #customs-bp-documents .bp-batch-expansion[hidden]{display:none}
 #customs-bp-documents :is(th,td):last-child:not([colspan]) { min-inline-size:15rem; }
-#customs-bp-documents .bp-archive-actions .button { inline-size:auto; min-inline-size:max-content; }
+#customs-bp-documents .bp-archive-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+#customs-bp-documents .bp-archive-actions .button { inline-size:100%; min-inline-size:0; white-space:normal; line-height:1.25; }
 .bp-archive-actions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:var(--uix-gap-xs)}
 .bp-batch-panel{padding:var(--uix-gap-sm);border-radius:var(--uix-radius);background:var(--uix-soft);min-inline-size:0}
 .customs-bp-review,#customs-bp-form,#customs-bp-form .wms-section{min-inline-size:0;max-inline-size:100%}
