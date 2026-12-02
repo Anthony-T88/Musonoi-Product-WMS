@@ -2,6 +2,16 @@
 const gateSheet=document.querySelector('.sheet');
 const gateArea=document.querySelector('.print-area');
 const gatePrint=document.getElementById('gate-print');
+const gateSetup=document.getElementById('gate-print-setup');
+const gateSetupConfirmation='musonoi.gatePrint.setupConfirmed';
+
+// A closed guide records the operator's confirmation. Printing preferences live in the driver.
+try{gateSetup.open=localStorage.getItem(gateSetupConfirmation)!=='1';}catch{}
+document.getElementById('gate-print-setup-done').addEventListener('click',()=>{
+ try{localStorage.setItem(gateSetupConfirmation,'1');}catch{}
+ gateSetup.open=false;
+ gateSetup.querySelector('summary').focus();
+});
 
 function fitGatePermit(){
  const width=gateSheet.scrollWidth;

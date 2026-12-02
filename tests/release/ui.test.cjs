@@ -301,7 +301,7 @@ test('BP sheets fit ordinary fields on one line and keep full long text on lands
   }
  }finally{await browser?.close();await new Promise(resolve=>site.close(resolve));}
 });
-test('copper and cobalt gate permits print within one tractor form using the selected paper',async()=>{
+test('copper and cobalt gate permits print within one tractor form and remember the setup guide',async()=>{
  const fs=require('node:fs/promises'),http=require('node:http'),Zip=require('jszip'),Gate=require('../../server/gate-render.cjs');
  const permits=new Map(),output=path.join(E.runtime,'gate-print');
  const driver='SYNTHETIC DRIVER WITH AN EXTENDED NAME FOR LONG TEXT';
@@ -342,7 +342,8 @@ test('copper and cobalt gate permits print within one tractor form using the sel
  let browser;
  try{
   browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
-  const page=await browser.newPage({viewport:{width:390,height:844}});
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const page=await context.newPage();
   await page.addInitScript(()=>{
    window.print=()=>{
     window.gatePrintRequests=(window.gatePrintRequests??0)+1;
@@ -350,10 +351,16 @@ test('copper and cobalt gate permits print within one tractor form using the sel
    };
   });
   const origin='http://127.0.0.1:'+site.address().port;
+  let setupConfirmed=false;
   for(const route of permits.keys()){
    await page.goto(origin+route);
    await page.locator('.sheet[data-fit-ready="1"]').waitFor();
-   assert.match(await page.locator('.print-tools').innerText(),/241\.3 毫米、走纸 139\.7 毫米/);
+   const setup=page.locator('#gate-print-setup'),setupSummary=setup.locator('summary');
+   assert.equal(await setup.evaluate(el=>el.open),!setupConfirmed,route+' guide state');
+   assert.match(await setup.textContent(),/241\.3 毫米、走纸 139\.7 毫米/);
+   assert.equal(await setup.locator('a').getAttribute('href'),'ms-settings:printers');
+   const fitsToolbar=await page.locator('.print-tools').evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+   assert(fitsToolbar,route+' setup fits on a narrow screen');
    const print=page.getByRole('button',{name:'打印 / Print',exact:true});
    await page.emulateMedia({media:'print'});
    assert(await page.locator('.print-tools').isHidden());
@@ -399,7 +406,23 @@ test('copper and cobalt gate permits print within one tractor form using the sel
    const printHeight=await page.locator('.print-page').evaluate(el=>el.getBoundingClientRect().height*25.4/96);
    assert(printHeight<=122,route+' print content leaves at least 17 mm before the perforation');
    await page.emulateMedia({media:'screen'});
+   if(!setupConfirmed){
+    assert(await setup.evaluate(el=>el.open),'Closing the print dialog alone does not confirm setup');
+    await page.screenshot({path:path.join(output,'setup-first-use.png')});
+    await setup.getByRole('button',{name:/试打正常/}).click();
+    assert.equal(await setup.evaluate(el=>el.open),false);
+    assert(await setupSummary.evaluate(el=>el===document.activeElement));
+    setupConfirmed=true;
+   }else{
+    await setupSummary.click();
+    assert(await setup.evaluate(el=>el.open),'The confirmed guide can be opened again');
+    await setupSummary.click();
+   }
   }
+  const reopened=await context.newPage();
+  await reopened.goto(origin+'/CU_CATHODE');
+  await reopened.locator('.sheet[data-fit-ready="1"]').waitFor();
+  assert.equal(await reopened.locator('#gate-print-setup').evaluate(el=>el.open),false,'New print windows retain the confirmation');
  }finally{await browser?.close();await new Promise(resolve=>site.close(resolve));}
 });
 test('real browser: current cobalt stock, independent permissions and both languages at desktop/mobile widths',async()=>{

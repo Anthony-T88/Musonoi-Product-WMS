@@ -114,10 +114,19 @@ function html(layout,title){
 @page{size:auto;margin:0}
 *{box-sizing:border-box}
 body{margin:0;background:#edf2ef}
-.print-tools{font:14px Arial,"Microsoft YaHei",sans-serif;padding:14px 20px;background:#f8faf9;border-bottom:1px solid #d6e2da;display:flex;align-items:center;gap:16px}
+.print-tools{font:14px Arial,"Microsoft YaHei",sans-serif;color:#203e35;padding:14px 20px;background:#f8faf9;border-bottom:1px solid #d6e2da;display:grid;grid-template-columns:max-content minmax(0,56rem);align-items:start;gap:8px 16px}
 .print-tools button{background:#276c60;color:white;padding:10px 22px;border:0;border-radius:5px;cursor:pointer;white-space:nowrap}
 .print-tools button:disabled{opacity:.55;cursor:wait}
-.print-tools span{line-height:1.6;color:#425a4e}
+.print-setup summary{color:#20584c;cursor:pointer;font-weight:600;padding:8px 0;line-height:1.4}
+.print-setup ol{margin:4px 0 12px;padding-inline-start:22px;line-height:1.5}
+.print-setup li+li{margin-top:8px}
+.print-setup a{color:#20584c;font-weight:600}
+.print-setup small{display:block;font-size:13px;color:#425a4e}
+.print-tools .print-setup-done{background:white;color:#20584c;border:1px solid #97b6ab;white-space:normal;text-align:start}
+@media screen and (max-width:550px){
+ .print-tools{grid-template-columns:minmax(0,1fr);padding:12px}
+ #gate-print{justify-self:start}
+}
 .print-viewport{overflow-x:auto;padding:24px}
 .print-page{width:${widthMm}mm;height:${heightMm}mm;padding:${topMm}mm ${sideMm}mm ${bottomMm}mm;background:white;margin:0 auto;box-shadow:0 2px 12px #0002}
 .print-area{position:relative;width:100%;height:100%}
@@ -138,7 +147,24 @@ td{padding:2px;line-height:normal}
 </style>
 </head>
 <body>
-<div class="print-tools"><button id="gate-print" type="button" disabled>打印 / Print</button><span>选择<strong>「复写 9.5 × 5.5 英寸」</strong>（宽 ${widthMm} 毫米、走纸 ${heightMm} 毫米），布局选<strong>「纵向」</strong>，使用实际大小（100%）。确认预览为 1 页，打印 1 份。纸型未列出时，在浏览器打印预览底部选择「使用系统对话框打印」，再打开打印机首选项。<br><span lang="en">Select the <strong>9.5 × 5.5 in tractor form</strong> (${widthMm} mm wide × ${heightMm} mm feed), <strong>Portrait</strong> and Actual size (100%). Confirm one page and print one copy. If the form is missing, use the system print dialog and open printer preferences.</span></span></div>
+<div class="print-tools">
+ <button id="gate-print" type="button" disabled>打印 / Print</button>
+ <details id="gate-print-setup" class="print-setup" open>
+  <summary>连续纸设置 / <span lang="en">Tractor paper setup</span></summary>
+  <ol>
+   <li><a href="ms-settings:printers">打开 Windows 打印机设置</a>，选 EPSON LQ-610KII → 打印首选项。在「布局」选<strong>「纵向」</strong>，到「高级」选<strong>「复写 9.5 × 5.5 英寸」</strong>（宽 ${widthMm} 毫米、走纸 ${heightMm} 毫米），点「确定」保存。也可从 Windows「设置 → 蓝牙和设备 → 打印机和扫描仪」进入。
+    <small lang="en">Windows Settings → Printers &amp; scanners → Epson → Printing preferences. Save Portrait and the 9.5 × 5.5 in tractor form under Advanced.</small>
+   </li>
+   <li>回到此页点「打印」。首次在 Edge 里选同一台 Epson、同一纸型和方向，缩放用「实际大小」。确认预览为 1 页后试打 1 份。
+    <small lang="en">Print one copy from Edge with the same printer, paper and orientation, at Actual size. Check the one-page preview.</small>
+   </li>
+   <li>随后在同一个 Edge 配置中直接打印。若 Edge 又显示 A4 或缺少纸型，按 <kbd>Ctrl+Shift+P</kbd> 打开系统打印对话框，使用保存的 Epson 首选项。
+    <small lang="en">Keep using the same Edge profile. If it returns to A4 or the form is missing, open the system print dialog with Ctrl+Shift+P and use the saved Epson preferences.</small>
+   </li>
+  </ol>
+  <button class="print-setup-done" id="gate-print-setup-done" type="button">试打正常，完成设置 / <span lang="en">Tested, close guide</span></button>
+ </details>
+</div>
 <div class="print-viewport"><div class="print-page"><div class="print-area" data-fit-width="${fitWidth}" data-fit-height="${fitHeight}"><main class="sheet">${table}${images}</main></div></div></div>
 <script src="/gate-print.js?rev=${require('./release.cjs').frontendRevision}"></script>
 </body>
