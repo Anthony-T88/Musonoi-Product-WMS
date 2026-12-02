@@ -2,10 +2,48 @@
 const fs=require('fs'),path=require('path'),Zip=require('jszip'),PL=require('./packing-list.cjs'),Excel=require('exceljs');
 const escape=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const coord=a=>{const m=a.match(/([A-Z]+)(\d+)/);return {row:Number(m[2]),col:[...m[1]].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)};};
-const gatePaper={widthMm:241.3,heightMm:139.7,sideMm:12.7,endMm:8.5};
+// The site tractor printer can print at most 208.3 mm across the 241.3 mm form.
+const gatePaper={widthMm:241.3,heightMm:139.7,sideMm:20,topMm:8.5,bottomMm:18};
 const pxPerMm=96/25.4;
+const spacerHeights=new Map([[7,10],[8,8],[10,14],[12,4],[13,4]]);
+const sheetFile='xl/worksheets/sheet1.xml';
 
-// Read the archived workbook itself: historical revisions retain their own layout.
+function printRowHeight(row,height,packingListNo){
+ const length=String(packingListNo??'').length;
+ if(row===5&&length>34){
+  // Excel does not auto-fit the approved row. Allow extra lines for long, hyphenated references.
+  const lines=Math.ceil(length/12)+1;
+  return Math.max(height,lines*19);
+ }
+ return Math.min(height,spacerHeights.get(row)??height);
+}
+
+function printSheet(xml,packingListNo){
+ const {widthMm,heightMm,sideMm,topMm,bottomMm}=gatePaper;
+ const inches=mm=>Number((mm/25.4).toFixed(4));
+ return xml
+  .replace(/<printOptions\b[^>]*\/>/,'<printOptions horizontalCentered="1"/>')
+  .replace(/<pageMargins\b[^>]*\/>/,
+   `<pageMargins left="${inches(sideMm)}" right="${inches(sideMm)}" top="${inches(topMm)}" bottom="${inches(bottomMm)}" header="0" footer="0"/>`)
+  // Use the selected printer form in Office, which ignores custom dimensions in SpreadsheetML.
+  .replace(/<pageSetup\b[^>]*\/>/,
+   `<pageSetup paperWidth="${widthMm}mm" paperHeight="${heightMm}mm" fitToWidth="1" fitToHeight="1" usePrinterDefaults="1"/>`)
+  .replace(/<row\b[^>]*>/g,tag=>{
+   const row=Number(tag.match(/\sr="(\d+)"/)?.[1]);
+   return tag.replace(/\sht="([^"]+)"/,(_,height)=>' ht="'+printRowHeight(row,Number(height),packingListNo)+'"');
+  });
+}
+
+async function printWorkbook(buffer,packingListNo){
+ const zip=await Zip.loadAsync(buffer);
+ const xml=await zip.file(sheetFile).async('string');
+ const updated=printSheet(xml,packingListNo);
+ if(updated===xml)return buffer;
+ zip.file(sheetFile,updated);
+ return zip.generateAsync({type:'nodebuffer'});
+}
+
+// Read the archived values and apply the current paper layout without changing the archive.
 async function preview(buffer,sheetName='Sheet1 (2)',businessDate){
  const book=new Excel.Workbook();await book.xlsx.load(buffer);
  const sheet=book.getWorksheet(sheetName);if(!sheet)throw Object.assign(Error('GATE_TEMPLATE_SHEET_MISSING'),{statusCode:404});
@@ -18,7 +56,7 @@ async function preview(buffer,sheetName='Sheet1 (2)',businessDate){
   for(const side of ['top','bottom'])for(let c=a.col;c<=b.col;c++){const edge=sheet.getCell(side==='top'?a.row:b.row,c)?.border?.[side];if(edge?.style)edges[side]=edge;}
   mergedBorders.set(first,edges);
  }
- const rows=[];
+ const rows=[],packingListNo=sheet.getCell('C5').text;
  for(let n=1;n<=lastRow;n++){
   const row=sheet.getRow(n),cells=[];
   for(let i=1;i<=7;i++){
@@ -31,7 +69,7 @@ async function preview(buffer,sheetName='Sheet1 (2)',businessDate){
    }
    cells.push({address:c.address,text,font:{name:c.font?.name||'Times New Roman',size:c.font?.size||11,bold:c.font?.bold,italic:c.font?.italic,color:color(c.font?.color)},fill:c.fill?.type==='pattern'&&c.fill.pattern==='solid'?color(c.fill.fgColor):null,runs:v?.richText?.map(run=>({text:run.text,font:run.font||{}})),alignment:c.alignment,border:Object.fromEntries(['top','bottom','left','right'].map(k=>[k,{style:borders[k]?.style,color:color(borders[k]?.color)}]))});
   }
-  rows.push({number:n,height:row.height||sheet.properties.defaultRowHeight||15,cells});
+  rows.push({number:n,height:printRowHeight(n,row.height||sheet.properties.defaultRowHeight||15,packingListNo),cells});
  }
  return {columns:Array.from({length:7},(_,i)=>sheet.getColumn(i+1).width||8.43),rows,merges:sheet.model.merges,paper_size:gatePaper.widthMm+' × '+gatePaper.heightMm+' mm',orientation:'landscape',
   images:sheet.getImages().map(x=>{const i=book.getImage(x.imageId),anchor=a=>({row:a.nativeRow,col:a.nativeCol,x:(a.nativeColOff||0)/9525,y:(a.nativeRowOff||0)/9525});return {extension:i.extension,base64:i.buffer.toString('base64'),tl:anchor(x.range.tl),br:x.range.br?anchor(x.range.br):null,ext:x.range.ext?{width:x.range.ext.width,height:x.range.ext.height}:null};})};
@@ -42,19 +80,19 @@ async function render(snapshot){
  if(!info?.fields)throw Error('GATE_TEMPLATE_MAPPING_MISSING');
  const original=fs.readFileSync(path.join(__dirname,'../templates/gate-permits',info.file));
  if(PL.digest(original)!==info.template_sha256)throw Object.assign(Error('GATE_TEMPLATE_CHANGED'),{statusCode:409});
- const z=await Zip.loadAsync(original);let sheet=await z.file('xl/worksheets/sheet1.xml').async('string');
+ const z=await Zip.loadAsync(original);let sheet=await z.file(sheetFile).async('string');
  const values={business_date:(Date.parse(snapshot.business_date+'T00:00:00Z')-Date.UTC(1899,11,30))/86400000,document_no:snapshot.document_no,truck_no:snapshot.truck_no,driver_name:snapshot.driver_name,packing_list_no:snapshot.packing_list_no,quantity:snapshot.quantity,sheets:snapshot.sheets,net_kg:snapshot.net_kg+' KG',remark:snapshot.remark||'',total_quantity:snapshot.quantity,total_sheets:snapshot.sheets,total_net_kg:snapshot.net_kg+' KG',applicant:snapshot.applicant};
  for(const [field,address]of Object.entries(info.fields))if(address)sheet=PL.cell(sheet,address,values[field]);
- z.file('xl/worksheets/sheet1.xml',sheet);
+ z.file(sheetFile,printSheet(sheet,values.packing_list_no));
  const buffer=await z.generateAsync({type:'nodebuffer'}),layout=await preview(buffer);
  return {buffer,layout,template_sha256:info.template_sha256,file_sha256:PL.digest(buffer)};
 }
 
 function html(layout,title){
- const {widthMm,heightMm,sideMm,endMm}=gatePaper;
+ const {widthMm,heightMm,sideMm,topMm,bottomMm}=gatePaper;
  const widths=layout.columns.map(w=>w*7.1),width=widths.reduce((a,b)=>a+b,0),rows=layout.rows,height=rows.reduce((n,r)=>n+r.height*4/3,0);
  const fitWidth=(widthMm-2*sideMm)*pxPerMm-2;
- const fitHeight=(heightMm-2*endMm)*pxPerMm-2;
+ const fitHeight=(heightMm-topMm-bottomMm)*pxPerMm-2;
  const scale=Math.min(fitWidth/width,fitHeight/height),merges=new Map(),skip=new Set();
  for(const m of layout.merges){const [aa,bb]=m.split(':'),a=coord(aa),b=coord(bb);merges.set(aa,{rows:b.row-a.row+1,cols:b.col-a.col+1});for(let r=a.row;r<=b.row;r++)for(let c=a.col;c<=b.col;c++)if(r!==a.row||c!==a.col)skip.add(r+':'+c);}
  const border=b=>!b?.style?'none':(['medium','thick','double'].includes(b.style)?'2px':'1px')+' '+(b.style==='double'?'double':b.style==='dashed'?'dashed':'solid')+' '+(b.color||'#000000');
@@ -81,7 +119,7 @@ body{margin:0;background:#edf2ef}
 .print-tools button:disabled{opacity:.55;cursor:wait}
 .print-tools span{line-height:1.6;color:#425a4e}
 .print-viewport{overflow-x:auto;padding:24px}
-.print-page{width:${widthMm}mm;height:${heightMm}mm;padding:${endMm}mm ${sideMm}mm;background:white;margin:0 auto;box-shadow:0 2px 12px #0002}
+.print-page{width:${widthMm}mm;height:${heightMm}mm;padding:${topMm}mm ${sideMm}mm ${bottomMm}mm;background:white;margin:0 auto;box-shadow:0 2px 12px #0002}
 .print-area{position:relative;width:100%;height:100%}
 .sheet{position:absolute;top:0;left:50%;width:${width}px;min-height:${height}px;transform-origin:top center;transform:translateX(-50%) scale(var(--gate-print-scale,${scale}))}
 table{border-collapse:collapse;table-layout:fixed;width:${width}px}
@@ -100,10 +138,10 @@ td{padding:2px;line-height:normal}
 </style>
 </head>
 <body>
-<div class="print-tools"><button id="gate-print" type="button" disabled>打印 / Print</button><span>三联二等分连续纸。选择宽 ${widthMm} 毫米、走纸 ${heightMm} 毫米的纸型，使用纸型原方向和实际大小（100%），打印 1 份。<br><span lang="en">3-part half-page tractor forms. Select ${widthMm} mm wide × ${heightMm} mm feed, native orientation, Actual size (100%) and 1 copy.</span></span></div>
+<div class="print-tools"><button id="gate-print" type="button" disabled>打印 / Print</button><span>三联二等分连续纸。选择宽 ${widthMm} 毫米、走纸 ${heightMm} 毫米的纸型，使用纸型原方向和实际大小（100%），确认预览为 1 页，打印 1 份。<br><span lang="en">3-part half-page tractor forms. Select ${widthMm} mm wide × ${heightMm} mm feed, native orientation and Actual size (100%). Confirm a one-page preview and print 1 copy.</span></span></div>
 <div class="print-viewport"><div class="print-page"><div class="print-area" data-fit-width="${fitWidth}" data-fit-height="${fitHeight}"><main class="sheet">${table}${images}</main></div></div></div>
 <script src="/gate-print.js?rev=${require('./release.cjs').frontendRevision}"></script>
 </body>
 </html>`;
 }
-module.exports={render,html,escape,preview};
+module.exports={render,html,escape,preview,printWorkbook};

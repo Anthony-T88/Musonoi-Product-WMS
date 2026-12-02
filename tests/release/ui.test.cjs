@@ -302,15 +302,33 @@ test('BP sheets fit ordinary fields on one line and keep full long text on lands
  }finally{await browser?.close();await new Promise(resolve=>site.close(resolve));}
 });
 test('copper and cobalt gate permits print on one landscape continuous form',async()=>{
- const fs=require('node:fs/promises'),http=require('node:http'),Gate=require('../../server/gate-render.cjs');
+ const fs=require('node:fs/promises'),http=require('node:http'),Zip=require('jszip'),Gate=require('../../server/gate-render.cjs');
  const permits=new Map(),output=path.join(E.runtime,'gate-print');
  const driver='SYNTHETIC DRIVER WITH AN EXTENDED NAME FOR LONG TEXT';
  const packingList='SYNTHETIC-CONTINUOUS-FORM-LONG-PACKING-LIST-1234567890-PL';
+ await fs.mkdir(output,{recursive:true});
  for(const product of ['CU_CATHODE','CO_HYDROXIDE']){
   const draft=await Gate.render({product_code:product,business_date:'2026-11-20',document_no:'TEST-'+product,
    truck_no:'TEST-PLATE',driver_name:driver,packing_list_no:packingList,quantity:15,sheets:784,net_kg:'30895.5',remark:'Synthetic permit'});
   const layout=await Gate.preview(draft.buffer);
   permits.set('/'+product,Gate.html(layout,'Synthetic Gate Permit'));
+  const name=product==='CU_CATHODE'?'copper':'cobalt';
+  const archived=await fs.readFile(path.join(E.root,'templates/gate-permits',name+'.xlsx'));
+  const copy=await Gate.printWorkbook(archived);
+  assert.notDeepEqual(copy,archived);
+  assert.deepEqual(await Gate.printWorkbook(copy),copy,'Historical print copies can be downloaded again');
+  assert.deepEqual(await Gate.printWorkbook(draft.buffer,packingList),draft.buffer,'New permits already have the print layout');
+  for(const buffer of [draft.buffer,copy]){
+   const file=await Zip.loadAsync(buffer),xml=await file.file('xl/worksheets/sheet1.xml').async('string');
+   assert.match(xml,/<pageSetUpPr\b[^>]*\bfitToPage="1"/);
+   assert.match(xml,/<pageSetup\b[^>]*\bfitToWidth="1"[^>]*\bfitToHeight="1"[^>]*\busePrinterDefaults="1"/);
+   assert.match(xml,/<pageMargins left="0\.7874" right="0\.7874"/);
+   assert.doesNotMatch(xml,/<pageSetup\b[^>]*\b(?:paperSize|scale)="|verticalCentered="1"/);
+   assert.match(await file.file('xl/workbook.xml').async('string'),/_xlnm\.Print_Area[^>]*>[^<]*\$A\$1:\$G\$13</);
+  }
+  const originalLayout=await Gate.preview(archived),printLayout=await Gate.preview(copy);
+  assert.deepEqual(printLayout,originalLayout,'The print copy retains archived business values, borders and logo');
+  await fs.writeFile(path.join(output,product+'.xlsx'),draft.buffer);
  }
  const script=await fs.readFile(path.resolve('dist/gate-print.js'));
  const site=http.createServer((req,res)=>{
@@ -323,51 +341,57 @@ test('copper and cobalt gate permits print on one landscape continuous form',asy
  await new Promise(resolve=>site.listen(0,'127.0.0.1',resolve));
  let browser;
  try{
-  await fs.mkdir(output,{recursive:true});
   browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
   const page=await browser.newPage({viewport:{width:390,height:844}});
-  await page.addInitScript(()=>{window.print=()=>{window.gatePrintRequested=true;};});
+  await page.addInitScript(()=>{
+   window.print=()=>{
+    window.gatePrintRequests=(window.gatePrintRequests??0)+1;
+    window.gatePrintPaperActive=!document.getElementById('gate-paper-size').sheet.disabled;
+    window.dispatchEvent(new Event('beforeprint'));
+   };
+  });
   const origin='http://127.0.0.1:'+site.address().port;
   for(const route of permits.keys()){
    await page.goto(origin+route);
    await page.locator('.sheet[data-fit-ready="1"]').waitFor();
    assert.match(await page.locator('.print-tools').innerText(),/241\.3 毫米、走纸 139\.7 毫米/);
    const print=page.getByRole('button',{name:'打印 / Print',exact:true});
-   await print.click();
-   assert(await page.evaluate(()=>window.gatePrintRequested&&document.getElementById('gate-paper-size').sheet.disabled));
-   await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
-   assert(await page.evaluate(()=>!document.getElementById('gate-paper-size').sheet.disabled));
    await page.emulateMedia({media:'print'});
    assert(await page.locator('.print-tools').isHidden());
-   assert.match(await page.locator('.sheet table').innerText(),/Security Inspector/i);
+   const sideMargin=await page.locator('.print-page').evaluate(el=>Number.parseFloat(getComputedStyle(el).paddingLeft)*25.4/96);
+   assert(Math.abs(sideMargin-20)<0.1,route+' carries a 20 mm side margin for the tractor printer');
+   for(const label of ['Applicant','Sales Manager','Logistics Manager','Commerce Department Manager','Financial Manager','Security Inspector']){
+    assert(await page.locator('.sheet table').getByText(label,{exact:false}).isVisible(),route+' '+label);
+   }
    assert.match(await page.locator('.sheet table').innerText(),/SYNTHETIC DRIVER/);
    const fit=await page.locator('.print-area').evaluate(area=>{
     const frame=area.getBoundingClientRect();
-    const nodes=[...area.querySelectorAll('table,img')];
+    const nodes=[...area.querySelectorAll('table,img,[data-cell="B9"],[data-cell="D9"],[data-cell="G9"],[data-cell="B11"],[data-cell="D11"],[data-cell="G11"]')];
     return nodes.map(node=>{
      const bounds=node.getBoundingClientRect();
-     return {node:node.tagName,bounds:bounds.toJSON(),frame:frame.toJSON(),fits:bounds.left>=frame.left-1&&bounds.right<=frame.right+1&&bounds.top>=frame.top-1&&bounds.bottom<=frame.bottom+1};
+     const lined=node.tagName!=='TD'||getComputedStyle(node).borderBottomStyle!=='none';
+     return {node:node.dataset.cell||node.tagName,bounds:bounds.toJSON(),frame:frame.toJSON(),fits:lined&&bounds.left>=frame.left-1&&bounds.right<=frame.right+1&&bounds.top>=frame.top-1&&bounds.bottom<=frame.bottom+1};
     });
    });
    assert(fit.every(x=>x.fits),route+' table and logo fit into the printable area '+JSON.stringify(fit));
    // A dedicated tractor form supplies its physical width and feed length in that order.
-   for(const [mode,options,expectedHeight] of [
-    ['document',{preferCSSPageSize:true},396],
-    ['tractor-half',{width:'9.5in',height:'5.5in'},396],
-    ['tractor-full',{width:'9.5in',height:'11in'},792]
-   ]){
-    if(mode!=='document'){
-     await page.emulateMedia({media:'screen'});
-     await print.click();
-     await page.emulateMedia({media:'print'});
-    }
+   for(const [index,[mode,options]] of [
+    ['document',{format:'Letter',preferCSSPageSize:true}],
+    ['tractor-half',{width:'9.5in',height:'5.5in'}]
+   ].entries()){
+    await page.emulateMedia({media:'screen'});
+    await print.click();
+    assert.deepEqual(await page.evaluate(()=>[window.gatePrintRequests,window.gatePrintPaperActive]),[index+1,true]);
+    await page.emulateMedia({media:'print'});
     assert(await page.locator('.print-tools').isHidden());
     const pdf=await page.pdf({path:path.join(output,route.slice(1)+'-'+mode+'.pdf'),printBackground:true,...options});
     const bytes=pdf.toString('latin1'),size=bytes.match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/);
     assert.equal(bytes.match(/\/Type\s*\/Page\b/g)?.length,1,route+' '+mode);
     assert(size,route+' '+mode+' media box');
-    assert(Math.abs(Number(size[1])-684)<1&&Math.abs(Number(size[2])-expectedHeight)<1,route+' '+mode+' '+size[0]);
+    assert(Math.abs(Number(size[1])-684)<1&&Math.abs(Number(size[2])-396)<1,route+' '+mode+' '+size[0]);
     assert.doesNotMatch(bytes,/\/Rotate\s+(90|180|270)\b/,route+' '+mode+' rotated');
+    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    assert(await page.evaluate(()=>!document.getElementById('gate-paper-size').sheet.disabled));
    }
    await page.emulateMedia({media:'screen'});
   }

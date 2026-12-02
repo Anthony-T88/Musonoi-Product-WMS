@@ -659,6 +659,13 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(printed.revisions[0].file_sha256,issued.revisions[0].file_sha256);
  assert.equal(printed.revisions[0].snapshot.business_date,issued.revisions[0].snapshot.business_date);
  assert(printed.history.some(row=>row.after_data?.job_id===job.job_id&&row.after_data.business_date===changedDate));
+ const gateFile=gatePath+'/revisions/'+job.revision+'/file';
+ const gateOriginal=await request(gateFile),gatePrintCopy=await request(gateFile+'?layout=print');
+ assert.equal(gateOriginal.statusCode,200);
+ assert.equal(gatePrintCopy.statusCode,200);
+ assert.match(gatePrintCopy.headers['content-disposition'],/-print\.xlsx/);
+ assert.equal(crypto.createHash('sha256').update(gateOriginal.rawPayload).digest('hex'),issued.revisions[0].file_sha256);
+ assert.deepEqual(gatePrintCopy.rawPayload,gateOriginal.rawPayload,'New Excel permits are already set to print on one page');
  await api(gatePath+'/exit','sales_manager',{version:printed.permit.version,actual_exit_at:new Date().toISOString(),actual_exit:true,printed_permit_checked:true});
  await api(reuse,'admin',{...arrivalBody,version:arrivals[1].version});
 
