@@ -49,8 +49,8 @@
     },
     {
       "path": "db/MIGRATIONS.md",
-      "sha256": "4b2e7044f7138c0b4cec80b6cbae9e928627231203b5bc97c580cd4cc03a7a80",
-      "bytes": 7936
+      "sha256": "0e23893eb282a27a5742d9eab125c72cd07f0df236b564c1db1626a24fa6fe45",
+      "bytes": 7949
     },
     {
       "path": "db/migrations/001_foundation.sql",
@@ -1524,7 +1524,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "65522cd75d6257639c068e5e8b3a15e1c0901fdca477ba858c3b185dc477d992",
+      "sha256": "5c4b6450f6b0f5d14ca107bb04d341273a0bdb268ccf65623682280caa8fb74b",
       "bytes": 15280
     },
     {
@@ -1809,7 +1809,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "d08b5eb651d6feef50d7df7053f5450bd311c9d2694716dd324d52d7a6039b2f",
+      "sha256": "6a65931666529c3559b481a256eb1b298041ad639469ed252afd49f548ca3450",
       "bytes": 572
     },
     {
@@ -1869,7 +1869,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "0146d730b3a61012701795b871ff06a974d68790b1405342de25d383915c559f",
+      "sha256": "6d297c1eb58c2b31328566292a6bd25f05c46acbd121ab073218f000ebc14536",
       "bytes": 2984
     },
     {
@@ -2474,13 +2474,13 @@
     },
     {
       "path": "docs/uiux/COVERAGE.md",
-      "sha256": "43dd10ec05e307bf45f6693fe02ccaa8d57cf15de1e2a10706eaa486aa71e15d",
-      "bytes": 40945
+      "sha256": "2e82e01b5199133f3b6fc350c663d75b1d17e56f1f4092b3920b941688d223a3",
+      "bytes": 40938
     },
     {
       "path": "docs/uiux/DESIGN.md",
-      "sha256": "fe2847fe82935756351b3a4ca5eb5ce6313d9bd1e5828279b33f3bbd2c69d098",
-      "bytes": 30113
+      "sha256": "650886787520e4b7bda00a55a2a30f6a93fc695075c9b492856f306b7786be8d",
+      "bytes": 30179
     },
     {
       "path": "docs/uiux/QUALITY.md",
@@ -3069,8 +3069,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "ea52f5bdca95643410dba968684f26abfc40a09919ea6e79a26440d2af0062d1",
-      "bytes": 24164
+      "sha256": "a61acc3ab9d9685b2439c523ed8b9f964003bfde063ea096e73c49eedd661215",
+      "bytes": 24392
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -3424,8 +3424,8 @@
     },
     {
       "path": "server/gate-render.cjs",
-      "sha256": "466f9e722dd6dcffe6d803c3ab3789dc5e14de6a503cfa0dee05221f96870c99",
-      "bytes": 12330
+      "sha256": "65364c8f10ce1f4cf22f690b7b085247f3be5400f6c4d240abd3d2249b682f82",
+      "bytes": 12611
     },
     {
       "path": "server/handover467.cjs",
@@ -3654,7 +3654,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "dc006433b259bc51f9127ada6b4f9b0348c465ec6aa74f08433227ddb93deaaf",
+      "sha256": "e3ac175b4f8b9741f609f9d2a7be244a4f6c1e3c32ed470455a93a9dcf6ddbec",
       "bytes": 213
     },
     {
@@ -3874,7 +3874,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "373708b743e5b27c4055b91b248bb5cfb290b3fdf0b169fabc9b670a3fe883d8",
+      "sha256": "d91661e6a2e554f73a54816268db615066aba511f6069af22933ae34ebaa9267",
       "bytes": 112568
     },
     {
@@ -4104,8 +4104,8 @@
     },
     {
       "path": "tests/release/ui.test.cjs",
-      "sha256": "b595cad2490a9fc3e60b9ce6ec9f9d11c9d4f2f072611e5438dab3362e45cbba",
-      "bytes": 86178
+      "sha256": "32a5cb168b528a8e7057651adea2211fa866c4aaddb6d34ed2eda5279153bdf2",
+      "bytes": 86430
     },
     {
       "path": "tests/release/uiux-accessibility.json",
@@ -4169,8 +4169,8 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "bc1c09315254c6602e435836a9415ef4759906332a2556e70170fc888e5ffcde",
-      "bytes": 39404
+      "sha256": "c1d70373edc7615722f8580a2414b69261f3b8f9e559c35311399ed42f1f6227",
+      "bytes": 39419
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -4184,8 +4184,8 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "513524c062a3e3e0eb555b32fc3c7d4c1810064ec71d2183c7c6f5cf2eed4dfa",
-      "bytes": 26528
+      "sha256": "84a9172688325cc70fef5d5c88b50e98045797805a7ed3762fa6d0da8e4d3013",
+      "bytes": 26543
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -4741,5 +4741,5 @@
   "sourceFiles": 773,
   "runtimeRequiredMigrations": 239,
   "format": 2,
-  "status": "V4.9.2-ui5"
+  "status": "V4.9.2-ui6"
 }

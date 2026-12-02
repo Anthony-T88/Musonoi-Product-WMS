@@ -301,7 +301,7 @@ test('BP sheets fit ordinary fields on one line and keep full long text on lands
   }
  }finally{await browser?.close();await new Promise(resolve=>site.close(resolve));}
 });
-test('copper and cobalt gate permits print on one landscape continuous form',async()=>{
+test('copper and cobalt gate permits print within one tractor form using the selected paper',async()=>{
  const fs=require('node:fs/promises'),http=require('node:http'),Zip=require('jszip'),Gate=require('../../server/gate-render.cjs');
  const permits=new Map(),output=path.join(E.runtime,'gate-print');
  const driver='SYNTHETIC DRIVER WITH AN EXTENDED NAME FOR LONG TEXT';
@@ -346,7 +346,6 @@ test('copper and cobalt gate permits print on one landscape continuous form',asy
   await page.addInitScript(()=>{
    window.print=()=>{
     window.gatePrintRequests=(window.gatePrintRequests??0)+1;
-    window.gatePrintPaperActive=!document.getElementById('gate-paper-size').sheet.disabled;
     window.dispatchEvent(new Event('beforeprint'));
    };
   });
@@ -374,25 +373,31 @@ test('copper and cobalt gate permits print on one landscape continuous form',asy
     });
    });
    assert(fit.every(x=>x.fits),route+' table and logo fit into the printable area '+JSON.stringify(fit));
-   // A dedicated tractor form supplies its physical width and feed length in that order.
-   for(const [index,[mode,options]] of [
-    ['document',{format:'Letter',preferCSSPageSize:true}],
-    ['tractor-half',{width:'9.5in',height:'5.5in'}]
+   const tractorPaper={width:'9.5in',landscape:false};
+   // Check the native half sheet and the site's reported Edge fallback as distinct selections.
+   for(const [index,[mode,options,widthInPoints,heightInPoints]] of [
+    ['tractor-half',{...tractorPaper,height:'5.5in'},684,396],
+    ['a4-landscape-selection',{format:'A4',landscape:true},841.89,595.28],
+    ['reduced-printable-height',{...tractorPaper,height:'131.3mm'},684,372.19]
    ].entries()){
     await page.emulateMedia({media:'screen'});
     await print.click();
-    assert.deepEqual(await page.evaluate(()=>[window.gatePrintRequests,window.gatePrintPaperActive]),[index+1,true]);
+    assert.equal(await page.evaluate(()=>window.gatePrintRequests),index+1);
     await page.emulateMedia({media:'print'});
     assert(await page.locator('.print-tools').isHidden());
-    const pdf=await page.pdf({path:path.join(output,route.slice(1)+'-'+mode+'.pdf'),printBackground:true,...options});
+    const pdf=await page.pdf({
+     path:path.join(output,route.slice(1)+'-'+mode+'.pdf'),printBackground:true,
+     preferCSSPageSize:true,...options
+    });
     const bytes=pdf.toString('latin1'),size=bytes.match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/);
     assert.equal(bytes.match(/\/Type\s*\/Page\b/g)?.length,1,route+' '+mode);
     assert(size,route+' '+mode+' media box');
-    assert(Math.abs(Number(size[1])-684)<1&&Math.abs(Number(size[2])-396)<1,route+' '+mode+' '+size[0]);
+    assert(Math.abs(Number(size[1])-widthInPoints)<1&&Math.abs(Number(size[2])-heightInPoints)<1,route+' '+mode+' '+size[0]);
     assert.doesNotMatch(bytes,/\/Rotate\s+(90|180|270)\b/,route+' '+mode+' rotated');
     await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
-    assert(await page.evaluate(()=>!document.getElementById('gate-paper-size').sheet.disabled));
    }
+   const printHeight=await page.locator('.print-page').evaluate(el=>el.getBoundingClientRect().height*25.4/96);
+   assert(printHeight<=122,route+' print content leaves at least 17 mm before the perforation');
    await page.emulateMedia({media:'screen'});
   }
  }finally{await browser?.close();await new Promise(resolve=>site.close(resolve));}

@@ -109,9 +109,9 @@ function html(layout,title){
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title>
-<style id="gate-paper-size">@page{size:${widthMm}mm ${heightMm}mm}</style>
 <style>
-@page{page-orientation:upright;margin:0}
+/* The printer's selected form controls paper dimensions and feed orientation. */
+@page{size:auto;margin:0}
 *{box-sizing:border-box}
 body{margin:0;background:#edf2ef}
 .print-tools{font:14px Arial,"Microsoft YaHei",sans-serif;padding:14px 20px;background:#f8faf9;border-bottom:1px solid #d6e2da;display:flex;align-items:center;gap:16px}
@@ -128,7 +128,7 @@ td{padding:2px;line-height:normal}
  body{background:white}
  .print-tools{display:none}
  .print-viewport{overflow:visible;padding:0}
- .print-page{width:100%;max-width:${widthMm}mm;height:calc(${heightMm}mm - 1px);margin:0;box-shadow:none;break-inside:avoid;overflow:hidden}
+ .print-page{width:100%;max-width:${widthMm}mm;height:calc(${heightMm}mm - ${bottomMm}mm);padding-bottom:0;margin:0;box-shadow:none;break-inside:avoid;overflow:hidden}
  .print-area{container-type:inline-size}
  @supports (width:calc(10px * (10px / 10px))){
   .sheet{transform:translateX(-50%) scale(min(var(--gate-print-scale,${scale}),calc((100cqw - 2px) / var(--gate-sheet-width,${width}px))))}
@@ -138,7 +138,7 @@ td{padding:2px;line-height:normal}
 </style>
 </head>
 <body>
-<div class="print-tools"><button id="gate-print" type="button" disabled>打印 / Print</button><span>三联二等分连续纸。选择宽 ${widthMm} 毫米、走纸 ${heightMm} 毫米的纸型，使用纸型原方向和实际大小（100%），确认预览为 1 页，打印 1 份。<br><span lang="en">3-part half-page tractor forms. Select ${widthMm} mm wide × ${heightMm} mm feed, native orientation and Actual size (100%). Confirm a one-page preview and print 1 copy.</span></span></div>
+<div class="print-tools"><button id="gate-print" type="button" disabled>打印 / Print</button><span>选择<strong>「复写 9.5 × 5.5 英寸」</strong>（宽 ${widthMm} 毫米、走纸 ${heightMm} 毫米），布局选<strong>「纵向」</strong>，使用实际大小（100%）。确认预览为 1 页，打印 1 份。纸型未列出时，在浏览器打印预览底部选择「使用系统对话框打印」，再打开打印机首选项。<br><span lang="en">Select the <strong>9.5 × 5.5 in tractor form</strong> (${widthMm} mm wide × ${heightMm} mm feed), <strong>Portrait</strong> and Actual size (100%). Confirm one page and print one copy. If the form is missing, use the system print dialog and open printer preferences.</span></span></div>
 <div class="print-viewport"><div class="print-page"><div class="print-area" data-fit-width="${fitWidth}" data-fit-height="${fitHeight}"><main class="sheet">${table}${images}</main></div></div></div>
 <script src="/gate-print.js?rev=${require('./release.cjs').frontendRevision}"></script>
 </body>
