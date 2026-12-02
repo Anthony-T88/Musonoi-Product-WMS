@@ -636,7 +636,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "single Excel drop with letter suffix and production date validation",
+      "state": "localized receipt template, Excel upload with letter suffix and production date validation",
       "template": "/receipts/import"
     },
     {

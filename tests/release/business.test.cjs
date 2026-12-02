@@ -1,5 +1,27 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),X=require('xlsx'),D=require('../../server/sales-dispatch.cjs'),R=require('../../server/dispatch-reader.cjs'),Month=require('../../server/dispatch-month.cjs');
+test('localized production receipt templates have no print references and can be filled and imported',async()=>{
+ const Excel=require('exceljs'),Zip=require('jszip'),{receipt}=require('../../server/warehouse-templates.cjs');
+ const translate=require('../../server/export-language.cjs'),reader=require('../../server/production-receipt-reader.cjs');
+ const locales=[
+  ['zh',['生产入库','说明'],/粘贴为值/],
+  ['en',['Production Receipt','Note'],/paste.+as values/i],
+  ['fr',['生产入库','说明'],/collez uniquement les valeurs/i]
+ ];
+ for(const [language,sheetNames,note] of locales){
+  const downloaded=await translate.workbook(await receipt(language),language);
+  const archive=await Zip.loadAsync(downloaded),bookXml=await archive.file('xl/workbook.xml').async('string');
+  assert.doesNotMatch(bookXml,/_xlnm\.Print_(?:Area|Titles)|<externalReferences\b/,language);
+  assert(!Object.keys(archive.files).some(name=>/externalLinks|printerSettings|\.bin$/i.test(name)),language);
+  const book=new Excel.Workbook();await book.xlsx.load(downloaded);
+  assert.deepEqual(book.worksheets.map(sheet=>sheet.name),sheetNames);
+  assert.match(book.worksheets[1].getCell('A6').text,note);
+  book.worksheets[0].getRow(2).values=['MUS-2026-335-01A',55,new Date('2026-12-02T00:00:00Z'),new Date('2026-12-02T08:15:00Z'),'synthetic'];
+  const imported=await reader.parse(Buffer.from(await book.xlsx.writeBuffer()));
+  assert.deepEqual(imported.sourceRows,[2]);
+  assert.deepEqual(imported.lines,[{bundle_no:'MUS-2026-335-01A',sheets_per_bundle:55,production_date:'2026-12-02',inbound_at:'2026-12-02T06:15:00.000Z',remark:'synthetic'}]);
+ }
+});
 test('package and vehicle counts display and export whole source values without rounding fractions',()=>{
  const C=require('../../dist/count-values.js');
  for(const [value,label,excel] of [['128.00','128',128],['0.00','0',0],[null,'—',null],['3.25','3.25','3.25']]){
