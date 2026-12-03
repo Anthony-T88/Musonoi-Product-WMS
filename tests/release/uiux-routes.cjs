@@ -83,7 +83,7 @@ function pages(ids){
    url:(template+query).replace(':id',encodeURIComponent(value||missingId))});
  };
  const keyRoles=['sales_operator','logistics_manager','logistics_field_operator','site_supervisor','production_manager','production_operator','customer_admin'];
- add('login','/',[],{screenshot:true,state:'native credential form and tab-scoped sign-in'});
+ add('login','/',[],{screenshot:true,state:'native credential form, tab-scoped sign-in and localized test environment label'});
  add('register-dialog','/',[],{state:'registration dialog with 10–48 character password validation'});
  add('overview','/overview',BOTH,{screenshot:true,roles:keyRoles,state:'current and pre-inventory-history period layout, plan execution shipment month'});
  add('password-dialog','/overview',BOTH,{state:'self-service dialog with 10–48 character new password validation',screenshot:true,roles:['production_operator']});

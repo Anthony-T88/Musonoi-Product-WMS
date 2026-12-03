@@ -167,7 +167,7 @@
     {
       "key": "login",
       "products": [],
-      "state": "native credential form and tab-scoped sign-in",
+      "state": "native credential form, tab-scoped sign-in and localized test environment label",
       "template": "/"
     },
     {

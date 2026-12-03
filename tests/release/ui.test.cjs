@@ -436,7 +436,13 @@ test('real browser: current cobalt stock, independent permissions and both langu
  await guest.locator('.login46-brand .login46-title-version').waitFor();
  assert.equal(await guest.locator('.login46-title-version').innerText(),'V'+release.version);
  assert(await guest.locator('.login46-brand h1').evaluate(el=>parseFloat(getComputedStyle(el.querySelector('.login46-title-version')).fontSize)<parseFloat(getComputedStyle(el).fontSize)));
+ const testEnvironment=guest.locator('.login46-welcome #login-environment');
+ await testEnvironment.waitFor();
+ assert.equal(await testEnvironment.innerText(),'（测试系统）');
+ await guest.locator('[data-login-language="fr"]').click();
+ assert.equal(await testEnvironment.innerText(),'(Système de test)');
  await guest.locator('[data-login-language="en"]').click();assert.match(await guest.locator('.login46-brand h1').innerText(),/Product Warehouse Management System/);
+ assert.equal(await testEnvironment.innerText(),'(Test System)');
  assert.equal(await guest.locator('.login46-title-version').innerText(),'V'+release.version);
  await guest.locator('.login46-registration').click();await guest.locator('#registration-modal input[name=username]').waitFor();
  for(const name of ['contact_phone','contact_email'])assert(await guest.locator('#registration-modal input[name='+name+']').isVisible());

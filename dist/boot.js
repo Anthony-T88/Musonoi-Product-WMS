@@ -43,7 +43,7 @@
  window.addEventListener('session-expired',signedOut);
  try{
  const cfg=await API.request('/config');window.AppConfig=cfg;assetRevision=cfg.frontendRevision||assetRevision;if(cfg.version!==ClientRelease.version||cfg.frontendRevision!==ClientRelease.revision)throw Error(t('页面资源与服务版本不一致，请刷新页面后重试。','Page and server versions differ. Refresh to continue.'));
- el('login-safety-note').textContent='';el('login-environment').textContent='';
+ el('login-safety-note').textContent='';window.Login46?.refresh();
  const signInForm=el('login-form');
  signInForm.onsubmit=e=>{
   const next=new URL(location.href);

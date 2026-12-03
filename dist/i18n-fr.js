@@ -1167,6 +1167,7 @@ WMS could not be reached. Check the network and retry with the same filters.=Le 
 Password changed. Sign in again with your new password.=Mot de passe modifié. Reconnectez-vous avec votre nouveau mot de passe.
 Copper Cathodes · Cobalt Hydroxide=Cathodes de cuivre · Hydroxyde de cobalt
 Welcome=Bienvenue
+(Test System)=(Système de test)
 Account=Compte
 Enter your account=Saisissez votre identifiant
 Account Requests=Demandes de compte
