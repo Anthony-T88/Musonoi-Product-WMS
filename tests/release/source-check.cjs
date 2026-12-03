@@ -22,6 +22,13 @@ for(const [field,serverField] of [['version','version'],['displayVersion','displ
 const shell=fs.readFileSync('dist/index.html','utf8'),worker=fs.readFileSync('dist/sw.js','utf8');
 assert(shell.includes('/release.js?rev='+release.frontendRevision));
 assert(worker.includes('/release.js?rev='+release.frontendRevision)&&worker.includes("'musonoi-static-'+ClientRelease.revision"));
+const title=shell.match(/<title\b([^>]*)>([^<]+)<\/title>/);
+const versionSuffix=' · V'+release.displayVersion;
+assert(title?.[2].endsWith(versionSuffix),'The login browser title must display the release version');
+for(const language of ['zh','en','fr']){
+ const localizedTitle=title[1].match(new RegExp('data-title-'+language+'="([^"]+)"'))?.[1];
+ assert(localizedTitle?.endsWith(versionSuffix),'The '+language+' browser title must display the release version');
+}
 for(const file of manifest.files){
  assert.equal(path.resolve(file.path).startsWith(process.cwd()+path.sep),true);
  const bytes=fs.readFileSync(file.path);
