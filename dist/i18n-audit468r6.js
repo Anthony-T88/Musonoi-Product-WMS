@@ -1167,8 +1167,8 @@ Object.assign(TRANSLATIONS.en,{
 });
 
 Object.assign(TRANSLATIONS.en,{
- "待销售经理审批": "Pending Sales Approval",
- "待商务部经理审批": "Pending Commercial Manager Approval",
+ "待销售经理审批": "Awaiting Sales Manager Approval",
+ "待商务部经理审批": "Awaiting Commercial Department Manager Approval",
  "限定单据岗位": "Authorized Document Role",
  "单据限定岗位": "Authorized Document Role",
  "单据限制岗位": "Authorized Document Role",
@@ -1176,7 +1176,7 @@ Object.assign(TRANSLATIONS.en,{
  "出库审批岗位": "Stock Issue Approval Roles"
 });
 
-Object.assign(TRANSLATIONS.en,{'待销售经理审批':'Pending Sales Approval','待商务部经理审批':'Pending Commercial Approval','待销售经理审核':'Pending Sales Review','受限单据岗位':'Authorized Document Role','受限单据角色':'Authorized Document Role','受限的单据岗位':'Authorized Document Role'});
+Object.assign(TRANSLATIONS.en,{'待销售经理审批':'Awaiting Sales Manager Approval','待商务部经理审批':'Awaiting Commercial Department Manager Approval','待销售经理审核':'Pending Sales Review','受限单据岗位':'Authorized Document Role','受限单据角色':'Authorized Document Role','受限的单据岗位':'Authorized Document Role'});
 
 Object.assign(TRANSLATIONS.en,{'制单岗位':'Submitter','入库审核人':'Receipt Reviewer'});
 
@@ -1202,3 +1202,5 @@ Object.assign(TRANSLATIONS.en,{
 globalThis.AuditLocale468R6=true;
 
 Object.assign(TRANSLATIONS.en,{'已到场（历史）':'Arrived (Historical)','该车辆已依据关联历史出库单登记到场':'The linked historical stock issue already records this vehicle’s arrival.'});
+
+Object.assign(TRANSLATIONS.en,{'装车出库办理中':'Loading / Stock Issue in Progress'});

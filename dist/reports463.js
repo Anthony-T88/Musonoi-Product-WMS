@@ -191,7 +191,7 @@ window.Reports463={
    const current=this.current;
    const result=await API.request('/report-center/export',{method:'POST',body:current.q,binary:true});
    const url=URL.createObjectURL(result.blob),link=document.createElement('a');
-   link.href=url;link.download=current.data.title+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+   link.href=url;link.download=DownloadNames.dated(current.data.title+'.xlsx');link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
   }catch(err){error.textContent=err.message;}finally{button.disabled=false;}
  }
 };

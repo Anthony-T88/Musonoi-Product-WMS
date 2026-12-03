@@ -90,6 +90,10 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal((await c.query('SELECT weight,gross_weight FROM inventory_view WHERE uuid=$1',[bundle.id])).rows[0].weight,null);
  lot=await api('/v261/lots/'+lot.id+'/submit','logistics_field_operator',{version:lot.version});
  assert(!(await api(choices)).items.some(x=>x.id===lot.id),'Pending completion review cannot be selected');
+ const pendingOverview=await api(overviewUrl);
+ assert.equal(pendingOverview.metrics.preparing.bundles,2);
+ assert.equal(pendingOverview.metrics.prepared_pending_outbound.bundles,0);
+ assert.equal(pendingOverview.customers.find(row=>row.customer_id===plan.customer_id)?.prepared_bundles,0);
  const lotTask=(await api('/v34/todos','site_supervisor')).items.find(row=>row.kind==='LOT_REVIEW'&&row.id===lot.id);
  assert.equal(lotTask.business_batch_no,approvedWork.batch_no);
  assert.equal(lotTask.href,'/preparation/'+lot.id);
@@ -349,6 +353,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert(!(await api('/v34/lists/loading?planned_load_date=2000-01-01')).items.some(r=>r.id===document.id));
  await api('/loading-plans/unified','admin',{...planBody,arrival_id:arrivals[1].id,invoice_no:'RC3-ALT-'+seq},409);
  let load=await api('/v31/loads','admin',{document_id:document.id,document_version:document.version,bundle_ids:[bundle.id]});
+ const pendingLot=(await api('/v34/lists/lots?search='+encodeURIComponent(approvedWork.batch_no))).items.find(row=>row.id===lot.id);
+ assert.equal(pendingLot.workflow_state,'PARTIAL');
+ assert.equal(pendingLot.outbound_bundles,0);
  const loadTask=(await api('/v34/todos','site_supervisor')).items.find(row=>row.kind==='LOAD_REVIEW'&&row.id===load.id);
  assert.equal(loadTask.business_batch_no,approvedWork.batch_no);
  assert.equal(loadTask.document_no,load.code);

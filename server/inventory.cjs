@@ -3,8 +3,10 @@ const fields=['search','location','batch','customer','status','sample','start','
 const samplingSql="CASE WHEN v.sample_required IS TRUE THEN CASE WHEN v.lot_sample_stage IN('RETURNED','WEIGHED') THEN '完成取样' ELSE '取样/待取样' END WHEN v.sample_required IS FALSE THEN '无需取样' WHEN v.sample='已取样' THEN '完成取样' WHEN v.sample='取样中' THEN '取样/待取样' ELSE '未取样' END";
 const physicalStatusSql='(SELECT physical_status FROM bundles b WHERE b.id=v.uuid)';
 const preparingLabel='备货作业中';
-const isPreparing=row=>row.inventory_state_code==='PREPARATION_LOCKED'&&row.lot_workflow_state==='WORKING';
-const businessStatus=row=>isPreparing(row)?preparingLabel:row.business_status||row.status;
+const unfinishedPreparation=['WORKING','PENDING','RECTIFY'];
+const isPreparing=row=>row.inventory_state_code==='PREPARATION_LOCKED'&&unfinishedPreparation.includes(row.lot_workflow_state);
+const isPrepared=row=>['PREPARED','PARTIAL','FULFILLED'].includes(row.lot_workflow_state);
+const businessStatus=row=>isPreparing(row)&&row.lot_workflow_state==='WORKING'?preparingLabel:row.business_status||row.status;
 const preparingSql="(v.inventory_state_code='PREPARATION_LOCKED' AND v.lot_workflow_state IS NOT DISTINCT FROM 'WORKING')";
 // Loading takes precedence, then active sampling, then preparation.
 const stockCategorySql=`CASE
@@ -95,4 +97,4 @@ async function listing(c,uid,input){const filters=inventoryInput(input),w=where(
  const items=(await c.query(`SELECT v.*,CASE WHEN v.p3_area THEN 'P3-LEFTOVER' WHEN v.p5_area THEN '临时堆存区' ELSE v.location END AS location,coalesce(CASE WHEN v.p3_area THEN v.p3_customer_name END,v.current_customer,v.customer) current_customer FROM ${source} v WHERE ${w.text} ORDER BY ${sort} LIMIT $${w.values.length+1} OFFSET $${w.values.length+2}`,[...w.values,size,(effectivePage-1)*size])).rows;
  return {items:items.map(row=>({...row,business_status:businessStatus(row)})),total:summary.count,page:effectivePage,page_size:size,summary,snapshot_at:(await c.query('SELECT transaction_timestamp() AS at')).rows[0].at};
 }
-module.exports={businessStatus,isPreparing,samplingSql,inventoryInput,inventorySource,where,order,filters,listing,transaction,invalid};
+module.exports={businessStatus,isPreparing,isPrepared,samplingSql,inventoryInput,inventorySource,where,order,filters,listing,transaction,invalid};

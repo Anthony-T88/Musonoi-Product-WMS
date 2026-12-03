@@ -1,6 +1,7 @@
 'use strict';
 const B=require('./business-common.cjs');
 const Packing=require('./historical-packing.cjs');
+const OperationAudit=require('./operation-audit.cjs'),ServiceErrors=require('./service-errors.cjs');
 const {randomUUID}=require('node:crypto');
 
 const products=['CU_CATHODE','CO_HYDROXIDE'];
@@ -144,10 +145,15 @@ async function review(c,req,body){
   accepted_quantity:rows.filter(row=>!row.excluded).length,preview_token:token}};
 }
 
-async function confirm(c,req,body,batch){
+async function confirm(c,req,body,batch,details){
  // Protect the conflict review and all generated facts until this file commits.
  await c.query('SELECT pg_advisory_xact_lock(477189)');
  const {file,facts,site,reuse,receiptId,originalDate,preview}=await review(c,req,body);
+ Object.assign(details,{
+  packing_list_no:facts.document_no,preparation_batch_no:facts.batch_no,source_name:file.name,
+  product_code:facts.product_code,shipping_date:preview.business_date,project_id:site.project_id,
+  warehouse_id:site.id,customer_id:site.customer_id,import_batch_id:batch
+ });
  if(preview.already_imported)return {status:'ALREADY_IMPORTED',id:preview.already_imported};
  const flagged=preview.rows.filter(row=>row.flags.length);
  if(preview.preview_token!==body.preview_token||(!preview.importable&&!preview.reviewable))
@@ -175,8 +181,7 @@ async function confirm(c,req,body,batch){
  await c.query(`INSERT INTO historical_stock_units(source_id,source_row,product_code,unit_key)
   SELECT document_id,source_row,$2,historical_stock_key(unit_id) FROM historical_movement_lines WHERE document_id=$1`,[id,product]);
  await B.audit(c,req,'historical_backfill_imported','historical_movement_documents',id,null,
-  {product_code:product,project_id:site.project_id,warehouse_id:site.id,customer_id:site.customer_id,import_batch_id:batch,
-   shipping_date:day,original_receipt_date:originalDate,quantity:preview.accepted_quantity,source_sha256:file.sha256,
+  {...details,original_receipt_date:originalDate,quantity:preview.accepted_quantity,source_sha256:file.sha256,
    ...(exception?{exception_review:exception}:{})});
  return {status:'IMPORTED',id,import_batch_id:batch};
 }
@@ -206,6 +211,17 @@ async function indexExistingLicenseSources(c){
  }
 }
 
+async function auditFailure(pool,req,details,result,error){
+ const operationAudit={entityType:'historical_movement_documents',stage:'IMPORT_HISTORICAL_PACKING_LIST',
+  references:[details.preparation_batch_no,details.packing_list_no,details.source_name].filter(Boolean)};
+ const failure=OperationAudit.failure({operationAudit},error,ServiceErrors.status(error),result.code);
+ try{
+  await pool.query(`INSERT INTO audit_logs(actor_id,action,entity_type,after_data,request_id,outcome)
+   VALUES($1,'operation_failed',$2,$3,$4,'FAILED')`,[req.user.id,failure.entityType,
+   {...details,...failure.data,error_reference:result.error_reference},req.id]);
+ }catch(auditError){ServiceErrors.report(auditError,req);}
+}
+
 function registerBatch(app,pool,admin,csrf,transaction){
  const base='/api/v1/historical-movements';
  app.get(base+'/destinations',{preHandler:admin},req=>destinations(pool,req));
@@ -215,14 +231,22 @@ function registerBatch(app,pool,admin,csrf,transaction){
   const batch=randomUUID(),results=[];
   for(const [index,entry] of files.entries()){
    const file=entry&&typeof entry==='object'&&!Array.isArray(entry)?entry:{};
+   const details={};
    try{
-    const result=action==='preview'?(await review(pool,req,file)).preview:await transaction(pool,req,c=>confirm(c,req,file,batch));
+    const result=action==='preview'?(await review(pool,req,file)).preview:await transaction(pool,req,c=>confirm(c,req,file,batch,details));
+    if(action==='confirm'&&result.status==='FAILED')await auditFailure(pool,req,details,result,{statusCode:409});
     results.push({index,...result});
    }catch(error){
-    if(!error.statusCode&&!['23505','23514'].includes(error.code))require('./service-errors.cjs').report(error,req);
-    results.push({index,status:'FAILED',code:error.statusCode?(error.code||'INVALID_WORKBOOK'):action==='preview'?'PREVIEW_FAILED':'IMPORT_WRITE_FAILED',
+    const publicError=error.statusCode&&error.statusCode<500;
+    const result={index,status:'FAILED',
+     code:publicError?(error.code||'INVALID_WORKBOOK'):action==='preview'?'PREVIEW_FAILED':
+      /^23[0-9A-Z]{3}$/.test(error.code||'')?'IMPORT_DATA_CONFLICT':
+      ServiceErrors.status(error)===503||['40001','40P01','55P03','57014'].includes(error.code)?'IMPORT_TEMPORARILY_UNAVAILABLE':'IMPORT_WRITE_FAILED',
      ...(error.statusCode===400&&Array.isArray(error.details)?{issue_details:error.details}:{}),
-     error:error.statusCode&&error.statusCode<500?error.message:undefined});
+     error:publicError?error.message:undefined,
+     error_reference:publicError?undefined:ServiceErrors.report(error,req)};
+    if(action==='confirm')await auditFailure(pool,req,details,result,error);
+    results.push(result);
    }
   }
   return {import_batch_id:action==='confirm'?batch:null,results};

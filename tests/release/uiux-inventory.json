@@ -167,7 +167,7 @@
     {
       "key": "login",
       "products": [],
-      "state": "native credential form, tab-scoped sign-in and localized test environment label",
+      "state": "native credential form, tab-scoped sign-in and opt-in preproduction label",
       "template": "/"
     },
     {
@@ -182,7 +182,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "current and pre-inventory-history period layout, plan execution shipment month",
+      "state": "current and historical periods, preparation completion approval and shipment month",
       "template": "/overview"
     },
     {
@@ -677,7 +677,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "scoped borderless pending-plan and all-order counts",
+      "state": "scoped plan counts and stock issue progress",
       "template": "/preparation"
     },
     {
@@ -940,7 +940,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "business status, reversed stock issue filter and correction links",
+      "state": "approval stage, reversed stock issue filter and correction links",
       "template": "/outbounds"
     },
     {
@@ -1200,7 +1200,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "six archive filters and Excel diagnostics",
+      "state": "archive filters, packing list alias conflicts and error references",
       "template": "/workbench/historical-movements"
     },
     {

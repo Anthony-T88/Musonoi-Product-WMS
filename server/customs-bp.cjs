@@ -494,7 +494,7 @@ function register({app,pool,permitted,csrf}){
    const doc=await archiveForOutput(pool,req);
    return reply.type('text/html; charset=utf-8').send(E.html(doc.snapshot,req.query.print==='1'));
   });
-  app.get(url+'/:id/excel',{preHandler:permission},async(req,reply)=>{
+  app.get(url+'/:id/excel',{preHandler:permission,config:{dateDownload:false}},async(req,reply)=>{
    const doc=await archiveForOutput(pool,req);
    return Excel.send(reply,doc,await Excel.workbook(doc.snapshot));
   });

@@ -289,6 +289,56 @@ test('isolated migration, initialization, business permission and concurrency ac
  const login=async role=>{const a=f.accounts.find(a=>a.role===role),r=await app.inject({method:'POST',url:'/api/v1/auth/login',remoteAddress:'127.20.0.'+(f.accounts.indexOf(a)+1),headers:{origin:f.appCfg.origin},payload:{username:a.username,password:a.password}});assert.equal(r.statusCode,200,'login '+role);return sessions[role]={id:a.id,origin:f.appCfg.origin,cookie:r.cookies.map(c=>c.name+'='+c.value).join('; '),'x-csrf-token':r.json().csrfToken};};for(const a of f.accounts)await login(a.role);
  const request=(role,product,url,body,method,key=crypto.randomUUID())=>app.inject({method:method||(body?'POST':'GET'),url:'/api/v1'+url,headers:{...sessions[role],'x-product-code':product,'idempotency-key':key},...(body?{payload:body}:{})});
  const api=async(role,product,url,body,expected=200,method)=>{const r=await request(role,product,url,body,method);assert.equal(r.statusCode,expected,url+' '+r.body.slice(0,300));return r.json();};
+ await check('historical suffix aliases are reviewed once and import errors can be found in audit',async()=>{
+  const XLSX=require('xlsx'),Packing=require('../../server/historical-packing.cjs'),product='CU_CATHODE',base='/historical-movements/batch/';
+  const file=(number,unit)=>{
+   const rows=Array.from({length:29},()=>[]);
+   rows[0]=['PACKING LIST'];
+   rows[2]=['','','','Packing List No:',number];rows[3]=['','','','Lot No:',number+'-LOT'];
+   rows[6]=['','','','Shipping Date:','2024-03-05'];
+   rows[28]=['No','Description','Bundle No','Sheets Qty','Seal No','Net Weight (KG)','Gross Weight (KG)'];
+   rows.push([1,'Synthetic',unit,48,'',2000,2002.5],['Total',null,null,null,null,2000,2002.5]);
+   const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'PL');
+   return {file_name:number+'.xls',file_base64:XLSX.write(book,{bookType:'xls',type:'buffer'}).toString('base64'),warehouse_id:f.warehouse};
+  };
+  const send=async(action,file)=>(await api('admin',product,base+action,{files:[file]})).results[0];
+  const firstFile=file('HIST-ALIAS-1','MUS-2024-060-7A'),secondFile=file('HIST-ALIAS-2','MUS-2024-60-007a');
+  const first=await send('confirm',{...firstFile,preview_token:(await send('preview',firstFile)).preview_token});
+  assert.equal(first.status,'IMPORTED');
+  const second=await send('preview',secondFile);
+  assert.equal(second.importable,false);assert.equal(second.reviewable,true);
+  assert.deepEqual(second.rows[0].flags,['UNIT_CONFLICT']);
+  assert.deepEqual(second.rows[0].conflicts,['HIST-ALIAS-1']);
+  const args={...secondFile,preview_token:second.preview_token};
+  assert.equal((await send('confirm',args)).code,'EXCEPTION_REASON_REQUIRED');
+  const imported=await send('confirm',{...args,exception_reason:'Synthetic overlap explicitly verified'});
+  assert.equal(imported.status,'IMPORTED');
+  assert.equal((await send('confirm',args)).status,'ALREADY_IMPORTED');
+  const {rows:[stock]}=await business.client.query('SELECT count(*)::int n FROM historical_stock_units WHERE unit_key=$1 AND active',[Packing.unitKey('MUS-2024-60-007a')]);
+  assert.equal(stock.n,1);
+  const older=(await business.client.query(`INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,after_data)
+   VALUES($1,'historical_backfill_imported','historical_movement_documents',$2,'{"quantity":1}') RETURNING id`,
+   [f.accounts.find(a=>a.role==='admin').id,first.id])).rows[0].id;
+  const log=(await api('admin',product,'/v27/audit?search=HIST-ALIAS-1-LOT')).items.find(row=>row.id===older);
+  assert.deepEqual(log.historical_document,{packing_list_no:'HIST-ALIAS-1',preparation_batch_no:'HIST-ALIAS-1-LOT',source_name:'HIST-ALIAS-1.xls'});
+  f.historyAudit=older;
+  const failureFile=file('HIST-WRITE-FAIL','MUS-2024-60-8B'),p=await send('preview',failureFile);
+  assert.equal(p.importable,true);
+  await business.client.query("ALTER TABLE historical_movement_documents ADD CONSTRAINT test_history_write_failure CHECK (document_no<>'HIST-WRITE-FAIL') NOT VALID");
+  try{
+   const failure=await send('confirm',{...failureFile,preview_token:p.preview_token});
+   assert.equal(failure.code,'IMPORT_DATA_CONFLICT');assert.match(failure.error_reference,/^[a-f0-9-]{36}$/);
+   const calls=await api('admin',product,'/v27/audit?outcome=FAILED&search='+failure.error_reference);
+   assert.equal(calls.total,1);
+   assert.equal(calls.items[0].historical_document.preparation_batch_no,'HIST-WRITE-FAIL-LOT');
+   assert.equal(calls.items[0].after_data.sqlstate,'23514');
+   assert.equal((await business.client.query("SELECT count(*)::int n FROM historical_movement_documents WHERE document_no='HIST-WRITE-FAIL'")).rows[0].n,0);
+  }finally{await business.client.query('ALTER TABLE historical_movement_documents DROP CONSTRAINT test_history_write_failure');}
+  const download=await request('admin',product,'/v26/receipts/template');
+  assert.equal(download.statusCode,200);
+  const {DownloadNames}=require('../../dist/business-time.js'),name=DownloadNames.fromDisposition(download.headers['content-disposition']);
+  assert.equal(name,DownloadNames.dated('production-receipt.xlsx'));
+ });
  await check('known copper warehouses gain formal slots while shared locations and existing IDs are preserved',async()=>{
   const db=await connect(),c=db.client;
   await c.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())');
@@ -490,7 +540,7 @@ test('isolated migration, initialization, business permission and concurrency ac
     const response=await request('admin',product,path+suffix);
     assert.equal(response.statusCode,200,response.body.slice(0,220));
     assert.match(response.headers['content-type'],/spreadsheetml\.sheet/);
-    assert(response.headers['content-disposition'].includes('attachment; filename="BP_'+expectedNumber.replaceAll('/','-')+'_r'+rev+'.xlsx"'));
+    assert(response.headers['content-disposition'].includes('attachment; filename="RUASHI MUSONOI BP '+expectedNumber.replaceAll('/','-')+'.xlsx"'));
     const book=new Excel.Workbook();await book.xlsx.load(response.rawPayload);
     assert.equal(book.worksheets.length,1);
     const sheet=book.worksheets[0];

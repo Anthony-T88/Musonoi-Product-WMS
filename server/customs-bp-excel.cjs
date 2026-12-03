@@ -1,7 +1,7 @@
 'use strict';
 
 const fs=require('node:fs'),path=require('node:path'),Excel=require('exceljs');
-const {longDate}=require('../dist/business-time.js');
+const {longDate,DownloadNames}=require('../dist/business-time.js');
 const {columns,companyFields,declarationFields,sheetTitle}=require('./customs-bp-print.cjs');
 
 const mm=value=>value*72/25.4;
@@ -199,11 +199,9 @@ async function workbook(snapshot){
 }
 
 function send(reply,document,bytes){
- const number=String(document.document_no).replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'-');
- const name='BP_'+number+'_r'+document.revision+'.xlsx';
- const encoded=encodeURIComponent(name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+ const number=DownloadNames.clean(document.document_no);
  return reply.header('Cache-Control','private, no-store')
-  .header('Content-Disposition','attachment; filename="'+name.replace(/[^\x20-\x7e]/g,'_')+'"; filename*=UTF-8\'\''+encoded)
+  .header('Content-Disposition',DownloadNames.disposition('RUASHI MUSONOI BP '+number+'.xlsx'))
   .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(bytes);
 }
 

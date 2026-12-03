@@ -3,7 +3,14 @@
 const {createHash}=require('node:crypto');
 const C=require('./control-common.cjs'),S=require('./management-security.cjs'),A=require('./audit-security.cjs');
 const maxExport=2000;
-const joined=' FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id LEFT JOIN roles r ON r.code=coalesce(a.actor_role_snapshot,a.actor_role)';
+const joined=` FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id
+ LEFT JOIN roles r ON r.code=coalesce(a.actor_role_snapshot,a.actor_role)
+ LEFT JOIN historical_movement_documents h ON h.id=CASE WHEN a.entity_type='historical_movement_documents'
+  AND a.entity_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN a.entity_id::uuid END`;
+const history=`CASE WHEN a.entity_type='historical_movement_documents' THEN jsonb_strip_nulls(jsonb_build_object(
+ 'packing_list_no',coalesce(a.after_data->>'packing_list_no',h.document_no),
+ 'preparation_batch_no',coalesce(a.after_data->>'preparation_batch_no',h.source_facts->>'batch_no'),
+ 'source_name',coalesce(a.after_data->>'source_name',h.source_name))) END historical_document`;
 const identity='coalesce(a.actor_name_snapshot,u.display_name) actor_name,coalesce(a.actor_role_snapshot,a.actor_role) actor_role,'+
  'coalesce(a.actor_role_name_snapshot,r.name) actor_role_name,coalesce(a.actor_role_name_en_snapshot,r.name_en,r.name) actor_role_name_en';
 const category=`CASE WHEN a.action ~ '^(login|logout|password)' THEN 'AUTH'
@@ -29,7 +36,9 @@ function queryFilters(q,authority){
   q.outcome==='SUCCESS'?'COMMITTED':q.outcome||'',q.request_id||'',q.category||''];
  const where=`${A.visible('a','$2')} AND($3='' OR a.action=$3) AND($4='' OR a.entity_id=$4)
   AND($5='' OR strpos(lower(concat_ws(' ',a.entity_id,coalesce(a.actor_name_snapshot,u.display_name),a.action,a.entity_type,
-   CASE WHEN a.action='operation_failed' THEN a.after_data->>'business_references' END)),lower($5))>0)
+   CASE WHEN a.action='operation_failed' THEN a.after_data->>'business_references' END,
+   CASE WHEN a.action='operation_failed' THEN a.after_data->>'error_reference' END,
+   h.document_no,h.source_facts->>'batch_no',h.source_name)),lower($5))>0)
   AND($6::date IS NULL OR a.occurred_at>=($6::date::timestamp AT TIME ZONE 'Africa/Lubumbashi'))
   AND($7::date IS NULL OR a.occurred_at<(($7::date+1)::timestamp AT TIME ZONE 'Africa/Lubumbashi'))
   AND($8='' OR coalesce(a.outcome,'COMMITTED')=$8)
@@ -43,14 +52,14 @@ async function register({app,pool,permitted,csrf}){
   const q=req.query,page=Number(q.page||1);
   if(!Number.isInteger(page)||page<1||page>100000)throw C.error(400,'分页参数无效');
   const {where,values}=queryFilters(q,authority);
-  const {rows}=await c.query('SELECT a.*,'+identity+','+category+' category'+joined+' WHERE '+where+' ORDER BY a.id DESC LIMIT 50 OFFSET $11',
+  const {rows}=await c.query('SELECT a.*,'+identity+','+category+' category,'+history+joined+' WHERE '+where+' ORDER BY a.id DESC LIMIT 50 OFFSET $11',
    [...values,(page-1)*50]);
   const {rows:[{n}]}=await c.query('SELECT count(*)::int n'+joined+' WHERE '+where,values);
   return {items:rows.map(A.record),total:n,page,page_size:50};
  }));
  app.get('/api/v1/v27/audit/:id',{preHandler:audit},req=>S.read(pool,req,'audit:read',async(c,authority)=>{
   if(!/^[1-9]\d{0,18}$/.test(req.params.id)||BigInt(req.params.id)>9223372036854775807n)throw C.error(400,'审计记录编号无效');
-  const {rows:[row]}=await c.query('SELECT a.*,'+identity+','+category+' category'+joined+' WHERE a.id=$3 AND '+A.visible('a','$2'),
+  const {rows:[row]}=await c.query('SELECT a.*,'+identity+','+category+' category,'+history+joined+' WHERE a.id=$3 AND '+A.visible('a','$2'),
    [authority.id,S.isAdmin(authority),req.params.id]);
   if(!row)throw C.error(404,'审计记录不存在');
   return A.record(row);
@@ -62,7 +71,8 @@ async function register({app,pool,permitted,csrf}){
     `SELECT a.id,a.occurred_at,a.actor_id,a.action,a.entity_type,a.entity_id,a.request_id,a.outcome,
     CASE WHEN a.action='operation_failed' AND a.after_data?'stage' THEN jsonb_strip_nulls(jsonb_build_object(
      'stage',a.after_data->'stage','business_references',a.after_data->'business_references',
-     'code',a.after_data->'code','sqlstate',a.after_data->'sqlstate','constraint',a.after_data->'constraint')) END failure_detail,`+identity+','+category+' category'+
+     'code',a.after_data->'code','sqlstate',a.after_data->'sqlstate','constraint',a.after_data->'constraint',
+     'error_reference',a.after_data->'error_reference')) END failure_detail,`+identity+','+category+' category,'+history+
     joined+' WHERE '+where+' ORDER BY a.id DESC LIMIT $11',[...values,maxExport+1])).rows;
   });
   if(rows.length>maxExport)throw C.error(409,'请缩小筛选范围，每次最多导出 2000 条日志');

@@ -1,7 +1,17 @@
 'use strict';
 window.SalesReviewUI={
  t:(z,e)=>I18n.label(z,e),co:()=>ProductContext.code==='CO_HYDROXIDE',base(){return (this.co()?'/cobalt':'')+'/sales-workflow';},
- state(p){if(p.status==='CLOSED'&&p.approval_state==='APPROVED')return this.t('已关闭（已审批）','Closed (Approved)');return this.t(...({PENDING:['待销售经理审批','Pending Sales Approval'],COMMERCE_PENDING:['待商务部经理审批','Pending Commercial Manager Approval'],REJECTED:['已驳回待修改','Returned for Changes'],APPROVED:['已审批通过','Approved'],LEGACY:[p.status==='CLOSED'?'历史计划 · 已关闭':'历史计划 · 执行中',p.status==='CLOSED'?'Legacy · Closed':'Legacy · Open']}[p.approval_state]||[p.status,p.status]));},
+ state(p){
+  if(p.status==='CLOSED'&&p.approval_state==='APPROVED')return this.t('已关闭（已审批）','Closed (Approved)');
+  const labels={
+   PENDING:['待销售经理审批','Awaiting Sales Manager Approval'],
+   COMMERCE_PENDING:['待商务部经理审批','Awaiting Commercial Department Manager Approval'],
+   REJECTED:['已驳回待修改','Returned for Changes'],
+   APPROVED:['已审批通过','Approved'],
+   LEGACY:p.status==='CLOSED'?['历史计划 · 已关闭','Legacy Plan · Closed']:['历史计划 · 执行中','Legacy Plan · Open']
+  };
+  return this.t(...(labels[p.approval_state]||[p.status,p.status]));
+ },
  error(e){const messages={SALES_OPERATOR_REQUIRED:['由销售业务员发起销售计划','Sales Operators submit sales plans'],SALES_MANAGER_REQUIRED:['当前节点由销售经理审批','The Sales Manager reviews this step'],COMMERCE_MANAGER_REQUIRED:['当前节点由商务部经理终审','The Commercial Department Manager reviews this step'],SALES_PLAN_SUBMITTER_REQUIRED:['仅原销售业务员可以修改待审批计划','Only the submitting Sales Operator can edit'],SALES_APPROVED_PLAN_LOCKED:['已审批计划的内容不可直接修改','Approved plan content cannot be edited directly'],SALES_PLAN_APPROVAL_REQUIRED:['销售计划须经销售经理和商务部经理审批后才能进入后续业务','Sales and Commercial Manager approval is required before downstream operations'],SALES_REVIEW_STALE:['审批状态已变化，请刷新后核对','Review changed. Refresh and verify'],SALES_REVIEW_INPUT:['请核对审批信息，驳回时必须填写原因','Check review inputs; a rejection reason is required']};const key=Object.keys(messages).find(k=>e.message.includes(k));return key?this.t(...messages[key]):e.message;},
  canReview(p){return p.approval_state==='PENDING'&&CurrentUser.permissions.includes('plan:approve')||p.approval_state==='COMMERCE_PENDING'&&CurrentUser.permissions.includes('plan:commerce-approve');},
  reviewPanel(p){if(!this.canReview(p))return '';const t=this.t,commerce=p.approval_state==='COMMERCE_PENDING';return '<section class="panel ux10-review"><h3>'+t(commerce?'商务部经理终审':'销售经理审批',commerce?'Commercial Department Manager Review':'Sales Manager Review')+'</h3><label>'+t('审批说明（驳回必填）','Review Note (required when rejecting)')+'<textarea id="ux10-review-reason" maxlength="1000"></textarea></label><div class="business-toolbar"><button class="button primary" data-sales-review="APPROVED">'+t(commerce?'终审通过，完成创建':'通过并送商务部经理审批',commerce?'Approve and Create':'Approve and Send to Commercial Manager')+'</button><button class="button danger-outline" data-sales-review="REJECTED">'+t('驳回业务员修改','Return to Sales Operator')+'</button></div><p id="ux10-review-error" class="error" role="alert"></p></section>';},

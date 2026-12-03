@@ -1,6 +1,6 @@
 'use strict';
 const V261={
- states:{WORKING:'备货作业中',PENDING:'待审核',RECTIFY:'已驳回/待整改',PREPARED:'已备货',PARTIAL:'部分装车',FULFILLED:'全部出库',CANCELLED:'已取消'},
+ states:{WORKING:'备货作业中',PENDING:'待审核',RECTIFY:'已驳回/待整改',PREPARED:'已备货',PARTIAL:'装车出库办理中',FULFILLED:'全部出库',CANCELLED:'已取消'},
  sampleStates:{NOT_REQUIRED:'无需取样',WAITING:'待取样',IN_PROGRESS:'取样中',RETURNED:'已返回/已重新打包',WEIGHED:'已完成检斤'},drafts:new Map(),
  actionNames:{CREATE_ITEM:'加入备货单',WEIGH:'检斤重量录入/修订','SAMPLE-STAGE':'取样进度更新','SAMPLE-MARK':'取样标记调整',SUBMIT:'提交备货审核',REJECT:'驳回待整改',APPROVE:'审核通过',CANCEL:'取消Lot',REOPEN:'主管授权更正',RESTORE_OUTBOUND_RETURN:'返厂冲销恢复备货'},
  historySummary(d){if(!d)return '无先前记录';const parts=[];if(d.sample_stage)parts.push(this.sampleStates[d.sample_stage]||d.sample_stage);if(typeof d.sample_required==='boolean')parts.push(d.sample_required?'需要取样':'无需取样');if(typeof d.final_weighed==='boolean')parts.push(d.final_weighed?'已完成检斤':'待检斤');if(d.gross_weight!==undefined&&d.gross_weight!==null)parts.push('毛重 '+V26.weight(d.gross_weight)+' t');if(d.net_weight!==undefined&&d.net_weight!==null)parts.push('净重 '+V26.weight(d.net_weight)+' t');if(d.workflow_state)parts.push(this.states[d.workflow_state]||d.workflow_state);return parts.join(' · ')||'已记录';},

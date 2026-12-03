@@ -5,7 +5,7 @@ window.HistoricalMovements={
  kinds:{receipts:'RECEIPT','loading-plans':'LOADING_PLAN',outbounds:'LOADING_ORDER','stock-outbound':'OUTBOUND'},
  queue:[],
  status(kind){
-  const states={ready:['可导入','Ready to Import'],review:['待管理员复核','Admin Review Required'],imported:['导入成功','Imported'],duplicate:['已导入','Already Imported'],correction:['待修正','Needs Correction'],retry:['写入失败，可重试','Write Failed, Retry'],voided:['已作废','Voided'],legacy:['旧版台账','Legacy Ledger']};
+  const states={ready:['可导入','Ready to Import'],review:['待管理员复核','Admin Review Required'],imported:['导入成功','Imported'],duplicate:['已导入','Already Imported'],correction:['待修正','Needs Correction'],failed:['导入失败','Import Failed'],retry:['写入失败，可重试','Write Failed, Retry'],voided:['已作废','Voided'],legacy:['旧版台账','Legacy Ledger']};
   return '<span class="wms-import-status" data-import-state="'+kind+'">'+this.t(...states[kind])+'</span>';
  },
  canImport:()=>CurrentUser.role_code==='admin',
@@ -52,7 +52,9 @@ window.HistoricalMovements={
    FILE_READ_FAILED:['无法读取文件。若文件仅存于网盘，请先下载或设为离线可用，再重新选择。','Could not read the file. If it is online-only, download it or make it available offline, then select it again.'],
    HISTORY_SCOPE:['仓库不在授权范围内','Warehouse is outside your scope'],REVIEW_REQUIRED:['数据已变化，请重新预览','Data changed. Preview again.'],
    PREVIEW_FAILED:['预览服务暂不可用，请重试','Preview is temporarily unavailable. Retry.'],
-   IMPORT_WRITE_FAILED:['整张已回滚，可重试','The entire file was rolled back. Retry.']
+   IMPORT_DATA_CONFLICT:['导入已回滚。请重新预览并核对冲突单据；若仍失败，请按错误编号查询系统日志。','Import rolled back. Preview again to check conflicting documents. If it still fails, look up the error reference in System Audit.'],
+   IMPORT_TEMPORARILY_UNAVAILABLE:['服务暂不可用，整张已回滚，请稍后重试。','Service temporarily unavailable. The entire file was rolled back. Try again later.'],
+   IMPORT_WRITE_FAILED:['导入已回滚，请按错误编号查询系统日志。','Import rolled back. Look up the error reference in System Audit.']
   };
   return labels[code]?this.t(...labels[code]):this.t('无法处理文件','File could not be processed');
  },
@@ -293,8 +295,8 @@ window.HistoricalMovements={
   const box=$('historical-preview');if(!box)return;
   const t=this.t,queue=this.queue,form=$('historical-upload');
   if(!queue.length){box.replaceChildren();return;}
-  const pending=queue.filter(row=>row.preview?.importable&&(!row.result||row.result.code==='IMPORT_WRITE_FAILED'));
-  const canReview=row=>row.preview?.reviewable&&(!row.result||['IMPORT_WRITE_FAILED','EXCEPTION_REASON_REQUIRED'].includes(row.result.code));
+  const pending=queue.filter(row=>row.preview?.importable&&(!row.result||row.result.code==='IMPORT_TEMPORARILY_UNAVAILABLE'));
+  const canReview=row=>row.preview?.reviewable&&(!row.result||['IMPORT_TEMPORARILY_UNAVAILABLE','EXCEPTION_REASON_REQUIRED'].includes(row.result.code));
   box.innerHTML='<h3>'+t('批量导入预览','Batch Import Preview')+'</h3>'+queue.map((row,index)=>{
    const {name,preview:p,result}=row;
    const id=result?.id||p?.already_imported,product=p?.product_code;
@@ -304,6 +306,8 @@ window.HistoricalMovements={
    const review=[...details.map(issue=>this.issueText(issue)),...(validation?.issues||[]).filter(code=>!shown.has(code)).map(code=>this.message(code))];
    const code=result?.code||p?.code;
    if(code&&!shown.has(code))review.push(this.message(code));
+   const reference=result?.error_reference||p?.error_reference;
+   if(reference)review.push(t('错误编号','Error Reference')+' '+reference);
    if(['INVALID_WORKBOOK','WORKBOOK_ARCHIVE_INVALID'].includes(code)&&!I18n.usesEnglish&&p?.error)review.push(p.error);
    const lines=result?.rows?.length?result.rows:p?.rows;
    const flagged=(lines||[]).filter(line=>line.flags?.length);
@@ -312,7 +316,8 @@ window.HistoricalMovements={
     review.push(t('发现 '+flagged.length+' 条明细异常，见原表第 '+lineNumbers+(flagged.length>5?' 等':'')+' 行。',flagged.length+' detail rows flagged. See source '+(flagged.length===1?'row ':'rows ')+lineNumbers+(flagged.length>5?' and others':'')+'.'));
    }
    const status=id?(result?.status==='IMPORTED'?'imported':'duplicate'):
-    p?.importable&&!result?'ready':canReview(row)?'review':result?.code==='IMPORT_WRITE_FAILED'?'retry':'correction';
+    p?.importable&&!result?'ready':canReview(row)?'review':code==='IMPORT_TEMPORARILY_UNAVAILABLE'?'retry':
+    ['IMPORT_DATA_CONFLICT','IMPORT_WRITE_FAILED'].includes(code)?'failed':'correction';
    const facts=[this.product(product),p?.business_date,p?.document_no,p?.batch_no,
     p?.totals?CountValues.display(p.totals.quantity)+' '+t('件','units')+' / '+this.weight(p.totals.net_kg)+' MT':null]
     .filter(value=>value&&value!=='—');
@@ -448,7 +453,7 @@ window.HistoricalMovements={
      [t('作废原因','Void Reason'),this.text(r.void_reason)]])))+'<p id="historical-detail-error" class="error" role="alert"></p>',true);
   this.followReturn();
   $('historical-source').onclick=async()=>{
-   try{const file=await API.request(api+'/source',{...options,binary:true}),url=URL.createObjectURL(file.blob),a=document.createElement('a');a.href=url;a.download=r.source_name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+   try{const file=await API.request(api+'/source',{...options,binary:true}),url=URL.createObjectURL(file.blob),a=document.createElement('a');a.href=url;a.download=file.filename||DownloadNames.dated(r.source_name);a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
    catch(e){$('historical-detail-error').textContent=I18n.translate(e.message,true);}
   };
   if($('historical-void'))$('historical-void').onsubmit=async e=>{

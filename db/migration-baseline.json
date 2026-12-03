@@ -957,6 +957,10 @@
     {
       "version": "239_v492_copper_packing_reissue.sql",
       "checksum": "8cd3298d1f88afbacfbf81329da56a6dfbf5f0026b092eb8ba20e82f5a4cfe85"
+    },
+    {
+      "version": "240_v492_historical_unit_lookup.sql",
+      "checksum": "2ec4e4bd87b8af21cb550cb6749b4c132a5d436bf8c69512d103090d4c2c78a5"
     }
   ]
 }

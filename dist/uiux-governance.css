@@ -691,6 +691,8 @@ html[data-release-ui="46"] #page-content .wms-table :is(th,td)[data-wms-column="
   text-align: center;
 }
 .wms-table .sales-inline-actions { justify-content: center; }
+#ux10-sales-table .sales-inline-actions { display: inline-flex; flex-wrap: nowrap; gap: .375rem; }
+#ux10-sales-table .sales-inline-actions > .button { flex: 0 0 auto; white-space: nowrap; }
 .wms-fulfillment {
   display: grid;
   grid-template-columns: minmax(2.75rem,1fr) minmax(3.25rem,auto);
@@ -1046,7 +1048,7 @@ body.wms-navigating .workspace :is(#business-page,#dashboard,#inventory,#field) 
   background: var(--uix-info-soft);
 }
 .wms-import-status[data-import-state="imported"] { color: var(--uix-success); background: var(--uix-success-soft); }
-.wms-import-status:is([data-import-state="correction"],[data-import-state="retry"],[data-import-state="review"]) { color: var(--uix-warning); background: var(--uix-warning-soft); }
+.wms-import-status:is([data-import-state="correction"],[data-import-state="failed"],[data-import-state="retry"],[data-import-state="review"]) { color: var(--uix-warning); background: var(--uix-warning-soft); }
 .wms-import-status[data-import-state="voided"] { color: var(--uix-danger); background: var(--uix-danger-soft); }
 @media (max-width: 700px) {
   .wms-import-upload { grid-template-columns: minmax(0,1fr); }

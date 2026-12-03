@@ -159,7 +159,7 @@ window.CobaltMetal={
   if($('co-metal-export'))$('co-metal-export').onclick=async()=>{
    try{
     const response=await API.request(this.base+'/export?'+q,{binary:true});
-    const url=URL.createObjectURL(response.blob),a=document.createElement('a');a.href=url;a.download='cobalt-metal.xlsx';a.click();
+    const url=URL.createObjectURL(response.blob),a=document.createElement('a');a.href=url;a.download=DownloadNames.dated('cobalt-metal.xlsx');a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
    }catch(e){$('co-metal-list-error').textContent=this.error(e);}
   };

@@ -6,7 +6,8 @@ const T=require('../dist/tonnes.js');
 const ole='d0cf11e0a1b11ae1';
 const normalize=value=>String(value??'').trim().replace(/\s+/g,' ').toUpperCase();
 const key=value=>normalize(value).normalize('NFKC');
-const unitKey=value=>key(value).replace(/^MUS-(\d{4})-(\d{1,3})-(\d+)$/,(_,year,lot,serial)=>
+// Match the identity used by historical_stock_key and the copper number registry.
+const unitKey=value=>key(value).replace(/^MUS-(\d{4})-(\d{1,3})-(\d+|0*[1-9]\d*[A-Z]+)$/,(_,year,lot,serial)=>
  'MUS-'+year+'-'+lot.padStart(3,'0')+'-'+(serial.replace(/^0+/,'')||'0'));
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
 const problem=(code,message,details)=>Object.assign(B.error(400,message),{code,details});

@@ -45,7 +45,7 @@ const LoadingYard={states:{WAITING_ARRIVAL:'待到厂登记',PENDING_CONFIRMATIO
   form.onsubmit=e=>{e.preventDefault();const filters=new URLSearchParams(new FormData(form));if(route.get('sales_plan_id'))filters.set('sales_plan_id',route.get('sales_plan_id'));Router.go(this.listUrl(filters));};
   CobaltStockUI.bindPager(data);
  },
- async export(query,b=$('yard-export')){b.disabled=true;try{const r=await API.request('/loading-plans/arrivals/export',{method:'POST',body:Object.fromEntries([...query].filter(([key])=>key!=='page')),binary:true}),a=document.createElement('a'),url=URL.createObjectURL(r.blob);a.href=url;a.download=r.filename||'Vehicle_Arrivals_CU.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(e){notify(e.message);}finally{if(b.isConnected)b.disabled=false;}},
+ async export(query,b=$('yard-export')){b.disabled=true;try{const r=await API.request('/loading-plans/arrivals/export',{method:'POST',body:Object.fromEntries([...query].filter(([key])=>key!=='page')),binary:true}),a=document.createElement('a'),url=URL.createObjectURL(r.blob);a.href=url;a.download=r.filename||DownloadNames.dated('Vehicle_Arrivals_CU.xlsx');a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(e){notify(e.message);}finally{if(b.isConnected)b.disabled=false;}},
  t:(zh,en)=>I18n.label(zh,en),
  arrivalActions(back,confirm,r){
   const t=this.t;

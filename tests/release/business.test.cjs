@@ -1,5 +1,15 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),X=require('xlsx'),D=require('../../server/sales-dispatch.cjs'),R=require('../../server/dispatch-reader.cjs'),Month=require('../../server/dispatch-month.cjs');
+test('download names switch at Lubumbashi midnight and preserve UTF-8 filenames',()=>{
+ const {DownloadNames}=require('../../dist/business-time.js');
+ const before='2026-12-02T21:59:59Z',after='2026-12-02T22:00:00Z',name='入库 / Inventaire.xlsx';
+ assert.equal(DownloadNames.dated(name,before),'2026-12-2 入库 - Inventaire.xlsx');
+ const dated=DownloadNames.dated(name,after);
+ assert.equal(dated,'2026-12-3 入库 - Inventaire.xlsx');
+ assert.equal(DownloadNames.dated(dated,after),dated);
+ assert.equal(DownloadNames.fromDisposition(DownloadNames.disposition(dated)),dated);
+ assert.equal(DownloadNames.fromDisposition('attachment; filename=report.xlsx'), 'report.xlsx');
+});
 test('localized production receipt templates have no print references and can be filled and imported',async()=>{
  const Excel=require('exceljs'),Zip=require('jszip'),{receipt}=require('../../server/warehouse-templates.cjs');
  const translate=require('../../server/export-language.cjs'),reader=require('../../server/production-receipt-reader.cjs');

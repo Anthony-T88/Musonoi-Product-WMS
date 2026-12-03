@@ -78,7 +78,7 @@ window.CobaltSalesUI={
   form.onsubmit=e=>{e.preventDefault();const filters=new URLSearchParams(new FormData(form));if(q.get('sales_plan_id'))filters.set('sales_plan_id',q.get('sales_plan_id'));Router.go(LoadingYard.listUrl(filters));};
   CobaltStockUI.bindPager(d);ProductContext.dirty=false;
  },
- async exportArrivals(q,b=$('co-arrival-export')){b.disabled=true;try{const filters=Object.fromEntries([...q].filter(([k])=>!['page','page_size','vehicle_id','tab'].includes(k))),r=await API.request(this.base+'/arrivals/export',{method:'POST',body:filters,binary:true}),a=document.createElement('a'),url=URL.createObjectURL(r.blob);a.href=url;a.download=r.filename||'Vehicle_Arrivals_CO.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(e){notify(this.error(e));}finally{if(b.isConnected)b.disabled=false;}},
+ async exportArrivals(q,b=$('co-arrival-export')){b.disabled=true;try{const filters=Object.fromEntries([...q].filter(([k])=>!['page','page_size','vehicle_id','tab'].includes(k))),r=await API.request(this.base+'/arrivals/export',{method:'POST',body:filters,binary:true}),a=document.createElement('a'),url=URL.createObjectURL(r.blob);a.href=url;a.download=r.filename||DownloadNames.dated('Vehicle_Arrivals_CO.xlsx');a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(e){notify(this.error(e));}finally{if(b.isConnected)b.disabled=false;}},
  async arrivalForm(r,saved){
   if(r.historical_source_id)throw Error(this.t('该车辆已依据关联历史出库单登记到场','The linked historical stock issue already records this vehicle’s arrival.'));if(r.loading_plan_id||r.cancelled_at)throw Error(this.t('车辆已取消或已创建装车计划','Vehicle is cancelled or already has a loading plan'));
  const backUrl=LoadingYard.listUrl(location.search,r.shipment_month);

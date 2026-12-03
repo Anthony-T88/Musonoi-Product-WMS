@@ -83,9 +83,9 @@ function pages(ids){
    url:(template+query).replace(':id',encodeURIComponent(value||missingId))});
  };
  const keyRoles=['sales_operator','logistics_manager','logistics_field_operator','site_supervisor','production_manager','production_operator','customer_admin'];
- add('login','/',[],{screenshot:true,state:'native credential form, tab-scoped sign-in and localized test environment label'});
+ add('login','/',[],{screenshot:true,state:'native credential form, tab-scoped sign-in and opt-in preproduction label'});
  add('register-dialog','/',[],{state:'registration dialog with 10–48 character password validation'});
- add('overview','/overview',BOTH,{screenshot:true,roles:keyRoles,state:'current and pre-inventory-history period layout, plan execution shipment month'});
+ add('overview','/overview',BOTH,{screenshot:true,roles:keyRoles,state:'current and historical periods, preparation completion approval and shipment month'});
  add('password-dialog','/overview',BOTH,{state:'self-service dialog with 10–48 character new password validation',screenshot:true,roles:['production_operator']});
  add('todo','/overview',BOTH,{query:'?management=todos',roles:['sales_operator','logistics_manager'],state:'document-specific review stages and preparation or stock issue batch identifiers'});
  add('overview-detail','/overview/details',BOTH,{query:'?metric=physical'});
@@ -138,7 +138,7 @@ function pages(ids){
  add('co-prep-work','/receipts/:id',[CO],{example:'coPrepEditable',screenshot:true,state:'editable',roles:['logistics_field_operator','site_supervisor']});
  add('co-prep-draft','/receipts/:id',[CO],{example:'coDraft',state:'draft'});
  add('co-prep-alias','/receipts/:id/work',[CO],{example:'coPrepEditable'});
- add('preparation','/preparation',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor'],state:'scoped borderless pending-plan and all-order counts'});
+ add('preparation','/preparation',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor'],state:'scoped plan counts and stock issue progress'});
  add('preparation-new','/preparation/new',BOTH,{state:'select approved preparation plan'});
  add('preparation-plans','/preparation/work-plans',BOTH,{screenshot:true,roles:['export_supervisor','logistics_manager','logistics_field_operator'],state:'scoped approval badge, status-only waiting orders and live preparation status'});
  add('preparation-batch','/preparation/work-plans/new',BOTH,{screenshot:true,roles:['export_supervisor','production_operator'],state:'batch draft entry'});
@@ -173,7 +173,7 @@ function pages(ids){
  add('co-loading-plan','/loading-plans/orders/:id',[CO],{example:'coPlanDoc',state:'loading plan details with cancellation and history',screenshot:true});
  add('co-loading-edit','/loading-plans/:id/edit',[CO],{example:'coDraftPlan',state:'draft'});
  add('co-loading-execution','/loading-plans/execution/:id',[CO],{example:'coLoad'});
- add('outbounds','/outbounds',BOTH,{screenshot:true,roles:['logistics_manager','production_manager'],state:'business status, reversed stock issue filter and correction links'});
+ add('outbounds','/outbounds',BOTH,{screenshot:true,roles:['logistics_manager','production_manager'],state:'approval stage, reversed stock issue filter and correction links'});
  add('outbound-vehicles','/outbounds',BOTH,{query:'?view=departures',screenshot:true,roles:['sales_operator','sales_manager'],state:'single-row desktop filters, dated tractor permit, first-use setup and archived Excel'});
  add('customs-entry','/customs',BOTH,{state:'default to commercial invoice and packing list'});
  add('customs','/customs/bp',BOTH,{screenshot:true,roles:['production_operator'],state:'pending lots, default BP template with issuer details and scoped template controls'});
@@ -204,7 +204,7 @@ function pages(ids){
  add('metal-confirmations','/cobalt-metal',[CO],{query:'?view=outbound&status=PENDING_ARECOMS',screenshot:true,state:'pending online and historical outbounds',roles:['logistics_office_operator']});
  add('metal-entry','/cobalt-metal',[CO],{example:'coHistoryMetal',query:'?view=outbound&detail=:id',state:'scoped ARECOMS entry and return to the queue',roles:['logistics_office_operator']});
  add('co-historical-metal','/stock-outbound/historical/:id',[CO],{example:'coHistoryMetal',state:'historical ARECOMS direct save, updated totals and preserved revisions'});
- add('historical-movements','/workbench/historical-movements',BOTH,{screenshot:true,roles:['production_operator'],state:'six archive filters and Excel diagnostics'});
+ add('historical-movements','/workbench/historical-movements',BOTH,{screenshot:true,roles:['production_operator'],state:'archive filters, packing list alias conflicts and error references'});
  add('historical-former-entry','/historical-movements',BOTH,{state:'redirected'});
  add('historical-former-record','/historical-movements/:id',[CU],{example:'cuHistorical',state:'redirected'});
  add('cu-historical-record','/workbench/historical-movements/:id',[CU],{example:'cuHistorical',state:'imported',query:'?product=CU_CATHODE'});

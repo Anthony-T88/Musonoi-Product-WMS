@@ -1,6 +1,59 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright'),E=require('./environment.cjs');
 const release=require('../../server/release.cjs');
+test('V4.9.2 follow-up translations, action layout and historical audit in the browser',async()=>{
+ const f=E.fixture(),admin=f.accounts.find(row=>row.role==='admin'),origin='http://127.0.0.1:4419',testOrigin='http://127.0.0.1:4420';
+ const build=require('../../server/app.cjs').build;
+ const app=await build({config:{...f.appCfg,origin,port:4419}});
+ const testApp=await build({config:{...f.appCfg,origin:testOrigin,port:4420,testLoginLabelEnabled:true,
+  db:{tier:'preproduction',name:f.database,hosts:'127.0.0.1'}}});
+ let browser;
+ try{
+  await app.listen({host:'127.0.0.1',port:4419});
+  await testApp.listen({host:'127.0.0.1',port:4420});
+  browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
+  const guest=await browser.newPage();
+  for(const [url,expected] of [[origin,''],[testOrigin,'（测试系统）']]){
+   await guest.goto(url);await guest.locator('.login46-welcome #login-environment').waitFor({state:'attached'});
+   assert.equal(await guest.locator('#login-environment').innerText(),expected);
+  }
+  for(const [lang,expected] of [['en','(Test System)'],['fr','(Système de test)']]){
+   await guest.locator('[data-login-language="'+lang+'"]').click();
+   assert.equal(await guest.locator('#login-environment').innerText(),expected);
+  }
+  await guest.close();
+  const context=await browser.newContext({viewport:{width:1440,height:950}});
+  const login=await context.request.post(origin+'/api/v1/auth/login',{headers:{origin},data:{username:admin.username,password:admin.password}});
+  assert(login.ok());
+  const csrfToken=(await login.json()).csrfToken,customer=f.customers.CU_CATHODE;
+  const shipmentMonth=new Date(Date.now()+61*86400000).toISOString().slice(0,7);
+  const creation=await context.request.post(origin+'/api/v1/plans',{headers:{origin,'x-csrf-token':csrfToken,
+   'x-product-code':'CU_CATHODE','idempotency-key':randomUUID()},data:{
+   project_id:f.project,customer_id:customer.id,contract_id:customer.contract,preparation_month:shipmentMonth,
+   target_weight:'15',quantity_tolerance:'5',remark:'Test approval translation'}});
+  assert.equal(creation.status(),200,await creation.text());
+  const plan=await creation.json(),page=await context.newPage();
+  await page.goto(origin+'/sales-plans');await page.locator('#ux10-sales-table').waitFor();
+  for(const [lang,label,dispatch,width] of [['en','Awaiting Sales Manager Approval','Dispatch',1440],
+   ['fr','En attente de validation du responsable des ventes','Affectations',1280]]){
+   await page.setViewportSize({width,height:950});
+   await page.evaluate(lang=>I18n.change(lang),lang);
+   await page.goto(origin+'/sales-plans');
+   const table=page.locator('#ux10-sales-table');
+   await table.locator('tbody tr').filter({has:page.locator('a[href="/sales-plans/'+plan.id+'"]')}).getByText(label,{exact:true}).waitFor();
+   const actions=table.locator('.sales-inline-actions').filter({has:page.getByRole('link',{name:dispatch,exact:true})});
+   assert(await actions.count()>0);
+   assert(await actions.evaluateAll(groups=>groups.every(group=>new Set([...group.children].map(child=>Math.round(child.getBoundingClientRect().top))).size===1)));
+  }
+  await page.evaluate(()=>I18n.change('zh-CN'));
+  await page.goto(origin+'/audit?search=HIST-ALIAS-1-LOT');
+  await page.locator('#s46-audit-table').getByText('HIST-ALIAS-1-LOT · HIST-ALIAS-1',{exact:true}).first().waitFor();
+  assert(await page.locator('#s46-audit-table').getByText('导入历史装箱单',{exact:true}).count()>0);
+  await page.goto(origin+'/audit?record='+f.historyAudit);
+  await page.locator('.s46-diff-table').getByText('导入数量',{exact:true}).waitFor();
+  assert.equal(await page.getByText('HIST-ALIAS-1.xls',{exact:true}).count(),1);
+ }finally{await browser?.close();await Promise.all([app.close(),testApp.close()]);}
+});
 test('loading correction controls and approval history stay on the current document',async()=>{
  const f=E.fixture(),fixture=require('node:fs').readFileSync(path.join(E.runtime,'rc2-copper-results.json'),'utf8');
  const {database,correctionCase,reissueCase}=JSON.parse(fixture);
@@ -437,12 +490,12 @@ test('real browser: current cobalt stock, independent permissions and both langu
  assert.equal(await guest.locator('.login46-title-version').innerText(),'V'+release.version);
  assert(await guest.locator('.login46-brand h1').evaluate(el=>parseFloat(getComputedStyle(el.querySelector('.login46-title-version')).fontSize)<parseFloat(getComputedStyle(el).fontSize)));
  const testEnvironment=guest.locator('.login46-welcome #login-environment');
- await testEnvironment.waitFor();
- assert.equal(await testEnvironment.innerText(),'（测试系统）');
+ await testEnvironment.waitFor({state:'attached'});
+ assert.equal(await testEnvironment.innerText(),'');
  await guest.locator('[data-login-language="fr"]').click();
- assert.equal(await testEnvironment.innerText(),'(Système de test)');
+ assert.equal(await testEnvironment.innerText(),'');
  await guest.locator('[data-login-language="en"]').click();assert.match(await guest.locator('.login46-brand h1').innerText(),/Product Warehouse Management System/);
- assert.equal(await testEnvironment.innerText(),'(Test System)');
+ assert.equal(await testEnvironment.innerText(),'');
  assert.equal(await guest.locator('.login46-title-version').innerText(),'V'+release.version);
  await guest.locator('.login46-registration').click();await guest.locator('#registration-modal input[name=username]').waitFor();
  for(const name of ['contact_phone','contact_email'])assert(await guest.locator('#registration-modal input[name='+name+']').isVisible());

@@ -62,7 +62,7 @@ async export(){
    }
    const blob=await this.build(pages),download=URL.createObjectURL(blob),link=document.createElement('a');
    link.href=download;
-   link.download='StockMap-'+BusinessTime.today()+'.pdf';
+   link.download=DownloadNames.dated('StockMap.pdf');
    link.click();
    setTimeout(()=>URL.revokeObjectURL(download),10000);
   }catch(error){
