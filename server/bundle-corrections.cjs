@@ -18,6 +18,8 @@ const errors={
  BUNDLE_NUMBER_CORRECTION_INVALID:[400,'请核对捆包号格式及编号对应的生产日期'],
  BUNDLE_NUMBER_CORRECTION_DATE_MISMATCH:[400,'生产日期与更正后捆包号不一致'],
  BUNDLE_NUMBER_CORRECTION_INACTIVE_BATCH:[409,'更正后捆包号对应的生产批次已停用'],
+ BUNDLE_NUMBER_CORRECTION_RECEIPT_CONFLICT:[409,'更正后的捆包号仍在入库单明细中，请在入库管理核对'],
+ BUNDLE_NUMBER_CORRECTION_REGISTRY_CONFLICT:[409,'更正后的捆包号有待核实的占用记录，请联系系统管理员'],
  DUPLICATE_BUNDLE_NO:[409,'更正后的捆包号已有使用记录，请核对'],
  HISTORICAL_UNIT_CONFLICT:[409,'更正后的捆包号已有历史记录，请核对'],
  DUPLICATE_SEAL_NO:[409,'该铅封号已有使用记录，请核对']

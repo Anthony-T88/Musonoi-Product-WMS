@@ -965,6 +965,10 @@
     {
       "version": "241_v492_bundle_number_correction.sql",
       "checksum": "394b14e763c259a3620bc8b0330c41cf72fb644755f11598b477d7e238e87bc2"
+    },
+    {
+      "version": "242_v492_receipt_bundle_number_claims.sql",
+      "checksum": "9b357154de6a813d34d76d4961184bc04779683090c98d101c7b62968e99a443"
     }
   ]
 }

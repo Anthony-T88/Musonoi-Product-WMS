@@ -146,6 +146,66 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    await page.addLocatorHandler(page.locator('#task-notice[open]'),()=>page.evaluate(()=>document.querySelector('#task-notice [data-task-dismiss]')?.click()));
    return {context,page};
   }
+  await t.test('a removed receipt line releases its number for correction, including when released during approval',async()=>{
+   const oldNumber='MUS-2026-333-50',newNumber='MUS-2026-334-50';
+   const line=(bundle_no,production_date='2026-12-01')=>({
+    bundle_no,production_date,sheets_per_bundle:65,inbound_at:'2026-12-03T08:00:00+02:00'
+   });
+   const makeReceipt=lines=>api(requester,'/receipts',{project_id:f.project,lines});
+   const receiptAction=(role,row,action,fields={})=>api(role,'/receipts/'+row.id+'/'+action,{version:row.version,...fields});
+   const saveDraft=(row,lines)=>api(requester,'/receipts/'+row.id,{version:row.version,lines},200,'PATCH');
+   const claim=async number=>(await c.query('SELECT * FROM bundle_number_registry WHERE number_key=v265_bundle_key($1)',[number])).rows[0];
+   const searchNew=()=>api(requester,'/inventory?status=ALL&search='+newNumber);
+   const source=await makeReceipt([line(oldNumber,'2026-11-30')]);
+   await receiptAction(reviewer,await receiptAction(requester,source,'submit'),'confirm');
+   const {rows:[bundle]}=await c.query('SELECT * FROM bundles WHERE bundle_no=$1',[oldNumber]);
+   const keptLine=line('MUS-2026-334-51');
+   const draft=await makeReceipt([line('MUS-2026-334-0050'),keptLine]);
+   const retained=await claim(keptLine.bundle_no);
+   assert.equal((await searchNew()).total,0);
+   assert.equal((await claim(newNumber)).owner_id,draft.id);
+
+   for(const [language,message] of [
+    ['en','The corrected bundle number is on a receipt. Check the Inbound Management page.'],
+    ['fr','Le numéro de paquet corrigé figure sur un bon d’entrée. Consultez la page de gestion des entrées.']
+   ]){
+    const {context,page}=await open(requester,language);
+    try{
+     await page.goto(origin+'/inventory/'+oldNumber);
+     await page.locator('#bundle-correction-request').click();
+     const form=page.locator('#bundle-correction-form');
+     await form.locator('[name=bundle_no]').fill(newNumber);
+     await form.locator('[name=reason]').fill('Verified against the physical bundle label');
+     await form.locator('button[type=submit]').click();
+     await form.getByText(message,{exact:true}).waitFor();
+     assert.equal(await form.locator('[name=bundle_no]').inputValue(),newNumber);
+    }finally{await context.close();}
+   }
+
+   await saveDraft(draft,[keptLine]);
+   assert.equal(await claim(newNumber),undefined);
+   assert.deepEqual(await claim(keptLine.bundle_no),retained);
+   const correction=await api(requester,base(bundle),{
+    version:bundle.version,changes:{bundle_no:newNumber},reason:'Verified against the physical bundle label'
+   });
+   assert.equal(correction.state,'PENDING');
+
+   const replacement=line('MUS-2026-334-52');
+   const occupied=await receiptAction(requester,await makeReceipt([line(newNumber),replacement]),'submit');
+   const reviewPath=base(bundle)+'/'+correction.id+'/review';
+   const blocked=await api(reviewer,reviewPath,{decision:'APPROVED'},409);
+   assert.equal(blocked.error,'更正后的捆包号仍在入库单明细中，请在入库管理核对');
+   assert.equal((await current(bundle.id)).bundle_no,oldNumber);
+   assert.equal((await api(reviewer,base(bundle))).items[0].state,'PENDING');
+   const rejected=await receiptAction(reviewer,occupied,'reject',{reason:'Wrong line entered for test'});
+   assert.equal((await claim(newNumber)).owner_id,rejected.id);
+   await saveDraft(rejected,[replacement]);
+   const approved=await api(reviewer,reviewPath,{decision:'APPROVED'});
+   assert.equal(approved.bundle_no,newNumber);
+   assert.equal((await searchNew()).items[0].uuid,bundle.id);
+   assert.equal((await api(requester,'/receipts/'+source.id)).lines[0].bundle_no,oldNumber);
+   assert.equal((await api(requester,'/bundles/'+oldNumber+'/history')).bundle.uuid,bundle.id);
+  });
   await t.test('only the production manager may approve a verified number change on the same bundle',async()=>{
    const target=E.receiptBundle(day,92,1),newNumber=target.bundle_no+'A';
    const oldUrl='/inventory/'+renumbered.bundle_no,newUrl='/inventory/'+newNumber;

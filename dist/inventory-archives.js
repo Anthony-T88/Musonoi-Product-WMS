@@ -51,6 +51,8 @@ window.InventoryArchives={
    '请核对捆包号格式及编号对应的生产日期':'Check the bundle number format and the production date it identifies.',
    '生产日期与更正后捆包号不一致':'The production date does not match the corrected bundle number.',
    '更正后捆包号对应的生产批次已停用':'The production batch for the corrected bundle number is inactive.',
+   '更正后的捆包号仍在入库单明细中，请在入库管理核对':'The corrected bundle number is on a receipt. Check the Inbound Management page.',
+   '更正后的捆包号有待核实的占用记录，请联系系统管理员':'The corrected bundle number has a reservation that needs verification. Contact your system administrator.',
    '更正后的捆包号已有使用记录，请核对':'The corrected bundle number is already in use.',
    '更正后的捆包号已有历史记录，请核对':'The corrected bundle number is already in the historical records.',
    '该铅封号已有使用记录，请核对':'The seal number has a prior record. Please check it.',
