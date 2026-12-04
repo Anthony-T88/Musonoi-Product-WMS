@@ -989,6 +989,10 @@
     {
       "version": "247_v492_returned_preparation_reopen_evidence.sql",
       "checksum": "9c54dcefd8dc24a069a123447e88df206628cce71f83096678c5f7b684ecce92"
+    },
+    {
+      "version": "248_v492_close_rejected_loading_plans.sql",
+      "checksum": "4f35188a16efba9b32b1681d7eb1757ee8ec13ac9b40ea68e07081c394354b65"
     }
   ]
 }

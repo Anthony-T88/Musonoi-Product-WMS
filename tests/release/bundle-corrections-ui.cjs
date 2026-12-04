@@ -505,6 +505,30 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     await page.locator('#operation-confirm-accept').click();assert(await read.isChecked()&&await print.isChecked());
    }finally{await context.close();}
   });
+  await t.test('vehicle arrivals offer a new plan after the rejected loading plan is closed',async()=>{
+   const {context,page}=await open('logistics_manager','zh-CN',1440);
+   try{
+    const salesId=crypto.randomUUID(),arrivalId=crypto.randomUUID(),activePlan=crypto.randomUUID();
+    const base={sales_plan_id:salesId,sales_plan_code:'SYNTH-SALES',customer_name:'Synthetic customer',shipment_month:'2026-12',
+     arrived_at:'2026-12-04T06:00:00Z',capacity_tonnes:'31.0000',registration_phase:'CONFIRMED'};
+    await page.route(url=>url.pathname==='/api/v1/loading-plans/arrivals',route=>route.fulfill({json:{
+     items:[
+      {...base,truck_no:'SYNTH-RELEASED',dispatch_vehicle_id:crypto.randomUUID(),arrival_id:arrivalId,
+       registration_state:'WAITING_PLAN',arrival_state:'WAITING_PLAN',plan_document_id:null},
+      {...base,truck_no:'SYNTH-PLANNED',dispatch_vehicle_id:crypto.randomUUID(),arrival_id:crypto.randomUUID(),
+       registration_state:'PLANNED',arrival_state:'PLANNED',plan_document_id:activePlan}
+     ],total:2,page:1,page_size:50,month_options:['2026-12'],state_counts:{WAITING_PLAN:1,PLANNED:1}
+    }}));
+    await page.goto(origin+'/loading-plans?tab=arrivals&shipment_month=');
+    const released=page.locator('#cu-arrivals-table tbody tr').filter({hasText:'SYNTH-RELEASED'});
+    await released.getByText('等待创建装车计划',{exact:true}).waitFor();
+    const create=released.getByRole('link',{name:'创建装车计划',exact:true});
+    assert.equal(await create.getAttribute('href'),'/loading-plans/new?sales_plan_id='+salesId+'&arrival_id='+arrivalId);
+    assert.equal(await released.getByRole('link',{name:'查看装车计划'}).count(),0);
+    const planned=page.locator('#cu-arrivals-table tbody tr').filter({hasText:'SYNTH-PLANNED'});
+    assert.equal(await planned.getByRole('link',{name:'查看装车计划'}).getAttribute('href'),'/loading-plans/orders/'+activePlan);
+   }finally{await context.close();}
+  });
   await t.test('authorized return to preparation opens the same lot for a weight correction',async()=>{
    const {context,page}=await open('site_supervisor','zh-CN',1440);
    try{

@@ -1,3 +1,7 @@
+# V4.9.2-ui21
+
+`248_v492_close_rejected_loading_plans.sql` 同步关闭在装车审核阶段已驳回且无实际装车占用的阴极铜装车计划，保留原匹配和审批记录，并沿用现有取消规则释放占用。
+
 # V4.9.2-ui20
 
 `247_v492_returned_preparation_reopen_evidence.sql` 统一备货重开入口和提交校验，支持使用已生效的退回审批记录核对早期批次。

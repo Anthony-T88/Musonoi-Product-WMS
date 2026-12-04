@@ -328,9 +328,12 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    'x-product-code':'CU_CATHODE','idempotency-key':crypto.randomUUID()},payload:{version:load.version,document_id:null,note:reason}});
   assert.equal(response.statusCode,200,response.body);
  };
- for(const release of ['reject','cancel','unmatch']){
+ const currentArrival=async()=>(await api('/loading-plans/arrivals?'+new URLSearchParams({vehicle_id:arrivalVehicles[0].id}))).items[0];
+ const supervisorId=f.accounts.find(account=>account.role==='site_supervisor').id;
+ for(const release of ['reject','legacy-reject','cancel','unmatch']){
   const repeatPlan=await api('/loading-plans/unified','admin',{...autoPlan,invoice_no:'SYNTH-'+release.toUpperCase()+'-'+seq});
   assert.equal((await api(releasedLotPath)).reopen_blocker,'ACTIVE_PLAN');
+  assert.equal((await currentArrival()).plan_document_id,repeatPlan.id);
   const repeatLoad=await beginLoading(repeatPlan);
   assert.equal((await listPreparation('PARTIAL')).workflow_state,'PARTIAL');
   assert.equal((await c.query('SELECT copper_preparation_can_resume($1) AS ready',[lot.id])).rows[0].ready,false);
@@ -338,6 +341,16 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   if(release==='reject'){
    const denied=await api('/v26/loads/'+repeatLoad.id+'/reject','site_supervisor',{version:repeatLoad.version,note:reason});
    assert.equal(denied.workflow_state,'REJECTED');
+  }else if(release==='legacy-reject'){
+   await c.query('SELECT v32_prior_load_action($1,$2,$3,$4,$5)',[supervisorId,repeatLoad.id,repeatLoad.version,'reject',{note:reason}]);
+   await c.query('SELECT copper_resume_preparations_after_release($1)',[repeatLoad.id]);
+   const apparentCancellation=await api('/loading-plans/unified/documents/'+repeatPlan.id);
+   assert.equal(apparentCancellation.status,'CANCELLED');
+   assert.equal(apparentCancellation.cancelled_at,null);
+   assert.equal((await currentArrival()).arrival_state,'PLANNED');
+   assert.equal((await api(releasedLotPath)).reopen_blocker,'ACTIVE_PLAN');
+   await c.query('SELECT copper_close_rejected_loading_plan($1)',[repeatLoad.id]);
+   await c.query('SELECT copper_close_rejected_loading_plan($1)',[repeatLoad.id]);
   }else if(release==='cancel'){
    const cancelled=await api('/loads/'+repeatLoad.id+'/cancel','admin',{version:repeatLoad.version,reason});
    assert.equal(cancelled.workflow_state,'CANCELLED');
@@ -352,13 +365,24 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   assert.equal(afterRelease.quantities.loaded_count,0);
   assert.equal(afterRelease.quantities.outbound_count,0);
   assert(afterRelease.items.every(row=>row.active_assignment));
-  if(release==='reject')await unmatch(await api('/loads/'+repeatLoad.id),reason);
   if(release==='unmatch'){
    const emptyLoad=await api('/loads/'+repeatLoad.id);
    await api('/loads/'+repeatLoad.id+'/cancel','admin',{version:emptyLoad.version,reason});
   }
   const documentAfterRelease=await api('/loading-plans/unified/documents/'+repeatPlan.id);
-  await api('/loading-plan-documents/'+repeatPlan.id+'/cancel','admin',{version:documentAfterRelease.version,reason});
+  if(release.endsWith('reject')){
+   assert.equal(documentAfterRelease.status,'CANCELLED');
+   assert(documentAfterRelease.cancelled_at);
+   assert.equal(documentAfterRelease.loading_id,repeatLoad.id);
+   assert.equal((await c.query('SELECT count(*)::int n FROM loading_plan_lot_locks WHERE document_id=$1',[repeatPlan.id])).rows[0].n,0);
+   assert.equal((await c.query("SELECT count(*)::int n FROM audit_logs WHERE entity_id=$1 AND action='copper_rejected_loading_plan_closed'",[repeatPlan.id])).rows[0].n,1);
+  }else{
+   await api('/loading-plan-documents/'+repeatPlan.id+'/cancel','admin',{version:documentAfterRelease.version,reason});
+  }
+  const arrivalAfterRelease=await currentArrival();
+  assert.equal(arrivalAfterRelease.arrival_state,'WAITING_PLAN');
+  assert.equal(arrivalAfterRelease.plan_document_id,null);
+  assert.equal((await api(permitPath)).allocations.find(row=>row.plan_id===repeatPlan.id).state,'RELEASED');
   assert.equal((await api(releasedLotPath)).reopen_mode,'RETURNED');
  }
  // Reproduce the state left by an older release and run the upgrade's repair.

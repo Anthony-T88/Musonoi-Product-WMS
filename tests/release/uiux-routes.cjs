@@ -154,7 +154,7 @@ function pages(ids){
  add('cu-weighings','/outbounds/weighings',[CU],{state:'retired permission'});
  add('cu-weigh-new','/outbounds/weighings/new',[CU]);
  add('cu-weigh','/outbounds/weighings/:id',[CU],{example:'cuWeigh',state:'retired permission'});
- add('arrivals','/loading-plans',BOTH,{screenshot:true,roles:['logistics_field_operator','logistics_manager'],state:'plate search, all shipment months, return to applied filters and historical arrivals'});
+ add('arrivals','/loading-plans',BOTH,{screenshot:true,roles:['logistics_field_operator','logistics_manager'],state:'plate search, all shipment months, scoped historical arrivals and copper plan creation after rejection'});
  add('cu-arrivals-posted','/loading-plans',[CU],{query:'?shipment_month=&status=OUTBOUND',state:'posted arrival state and loading plan link across shipment months'});
  for(const [product,key,example] of [[CU,'cu-arrival','cuArrivalPending'],[CO,'co-arrival','coArrival']]){
   add(key,'/loading-plans',[product],{example,state:'waiting-arrival'});
