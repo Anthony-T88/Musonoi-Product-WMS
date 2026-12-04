@@ -977,6 +977,10 @@
     {
       "version": "244_v492_bundle_correction_approval_blockers.sql",
       "checksum": "496973b8902d29fe7f3b0cd7241eb89d115ab6461ef35efdaebf19ff4c4dc5dd"
+    },
+    {
+      "version": "245_v492_reopen_returned_preparation.sql",
+      "checksum": "699269bda3cb78c0e64754d1bee00e3606516b663d55ee3e16b0b37db3809aae"
     }
   ]
 }

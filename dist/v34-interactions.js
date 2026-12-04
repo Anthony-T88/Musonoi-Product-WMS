@@ -17,6 +17,13 @@ const feedbackRequest=API.request.bind(API),managementPending=new Set();API.requ
  let title='请确认操作影响',rows=[['关联业务单号',documentNo]],note=method==='DELETE'?'删除后保留业务历史，已关联业务可能阻止删除。':/manager-approve$/.test(url)?'最终审批将正式出库并扣减本单实际捆包库存。':/cancel$/.test(url)?'取消将解除允许释放的占用，仍有效的业务锁定继续保留。':'此操作将按既有业务规则生效，并保留审批及操作记录。';if(amount!==undefined)rows.push(['影响捆包数',amount]);
  if(/\/receipts\/[^/]+\/confirm$/.test(url)){title='请确认本批次捆包入库';rows=[['关联入库单号',d.code],['该批次入库捆包数',amount]];note='确认后按原有入库审核规则记账。';}
  const receiptCancel=/^\/receipts\/[^/]+\/cancel$/.test(url);
+ const preparationReopen=/^\/v261\/lots\/[^/]+\/reopen$/.test(url);
+ if(preparationReopen){
+  title=d.reopen_mode==='RETURNED'?I18n.label('授权更正（退回备货）','Authorize Correction (Returned Stock)'):
+   I18n.label('授权更正（未装车）','Authorize Correction (Not Loaded)');
+  rows=[[I18n.label('备货批次','Preparation Batch'),d.lot_no]];
+  note=I18n.label('授权后可重新检斤，备货复审通过后可安排装车。','Reweigh the bundles after authorization. The batch can be loaded after preparation is approved again.');
+ }
  if(receiptCancel){
   title=I18n.label('取消入库单','Cancel Receipt');
   rows=[[I18n.label('入库单号','Receipt No.'),d.code],[I18n.label('捆包数','Bundles'),amount]];
@@ -38,7 +45,8 @@ const feedbackRequest=API.request.bind(API),managementPending=new Set();API.requ
  const legacy=/^\/outbounds\//.test(url),receiptReason=receiptCancel||/^\/receipts\/[^/]+\/reject$/.test(url);
  const key=receiptReason||removal?'reason':legacy?'remark':'note';
  if(!await OperationConfirm.ask({title,rows,note,comment:approval||contextual||!!removal||receiptCancel,
-  commentLabel:receiptCancel?I18n.label('取消原因（必填）','Cancellation Reason (Required)'):removal?.commentLabel,
+  commentLabel:receiptCancel?I18n.label('取消原因（必填）','Cancellation Reason (Required)'):
+   preparationReopen?I18n.label('更正原因（必填）','Correction Reason (Required)'):removal?.commentLabel,
   commentRequired:receiptCancel||contextual||/(?:^|[-/])reject$/.test(url)||legacy||/\/(correct|reopen)$/.test(url),
   commentMax:/^\/receipts/.test(url)?500:1000,commentValue:options.body?.[key]||'',
   onComment:value=>{options.body||={};options.body[key]=value||(removal?'长期未到厂，手动删除':'');}

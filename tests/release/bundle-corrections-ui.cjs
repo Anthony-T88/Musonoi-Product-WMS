@@ -505,6 +505,48 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     await page.locator('#operation-confirm-accept').click();assert(await read.isChecked()&&await print.isChecked());
    }finally{await context.close();}
   });
+  await t.test('authorized return to preparation opens the same lot for a weight correction',async()=>{
+   const {context,page}=await open('site_supervisor','zh-CN',1440);
+   try{
+    const id=crypto.randomUUID(),path='/api/v1/v261/lots/'+id,bundleId=crypto.randomUUID(),reason='实物重称后更正毛重';
+    const reopenBodies=[];
+    const mockLot=target=>target.route('**'+path,route=>route.fulfill({json:{
+     id,lot_no:'SYNTH-RETURNED-WEIGHT',workflow_version:'2.6.1',
+     workflow_state:reopenBodies.length?'RECTIFY':'PREPARED',reopen_mode:reopenBodies.length?null:'RETURNED',version:reopenBodies.length?8:7,
+     plan:{code:'SYNTH-PLAN',customer_name:'Synthetic customer'},planned:{code:'P1-01'},
+     items:[{id:bundleId,bundle_no:'SYNTH-001',batch:'SYNTH',sample_stage:'NOT_REQUIRED',final_weighed:true,
+      gross_weight:'2.0450',net_weight:'2.0425',seal_valid:true,seal_no:'SYNTH-SEAL'}],
+     history:[],summary:{total:1,weighed:1,known_gross:'2.0450',known_net:'2.0425'}
+    }}));
+    await mockLot(page);
+    await page.route('**'+path+'/reopen',route=>{
+     reopenBodies.push(route.request().postDataJSON());
+     return route.fulfill({json:{workflow_state:'RECTIFY'}});
+    });
+    await page.goto(origin+'/preparation/'+id);
+    const action=page.getByRole('button',{name:'授权更正（退回备货）'});
+    await action.click();
+    await page.locator('#operation-confirm-cancel').click();
+    assert.equal(reopenBodies.length,0);
+    await action.click();
+    const dialog=page.locator('#operation-confirm');
+    await dialog.getByLabel('更正原因（必填）').fill(reason);
+    const [response]=await Promise.all([
+     page.waitForResponse(r=>new URL(r.url()).pathname===path+'/reopen'),
+     dialog.locator('#operation-confirm-accept').click()
+    ]);
+    assert(response.ok());
+    assert.deepEqual(reopenBodies,[{version:7,note:reason,all_weighed_and_stored:false}]);
+    await action.waitFor({state:'detached'});
+    const worker=await open('logistics_field_operator','zh-CN',1440);
+    try{
+     await mockLot(worker.page);
+     await worker.page.goto(origin+'/preparation/'+id);
+     await worker.page.locator('[data-v261-gross="'+bundleId+'"]').waitFor();
+     await worker.page.getByRole('button',{name:'提交备货审核'}).waitFor();
+    }finally{await worker.context.close();}
+   }finally{await context.close();}
+  });
   await t.test('copper stock issue list and preview distinguish logistics review from final approval',async()=>{
    const {context,page}=await open('logistics_manager','zh-CN',1440);
    try{

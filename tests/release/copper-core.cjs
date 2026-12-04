@@ -974,9 +974,27 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   const {rows:[delta]}=await c.query("SELECT count(*)::int n,sum(physical_delta)::text mt FROM inventory_events WHERE event_type='REVERSAL' AND after_data->>'correction_id'=$1",[keepApplied.id]);
   assert.equal(delta.n,1);
   assert.equal(Number(delta.mt),2.0375);
+  assert.equal(savedPrepared.reopen_mode,'RETURNED');
+  const reopenRequest={version:savedPrepared.version,note:'Verified stock issue return for a corrected weight'};
+  await api(lotPath+'/reopen','logistics_field_operator',reopenRequest,403);
+  await api(lotPath+'/reopen','site_supervisor',{...reopenRequest,note:' '},409);
+  const reopenedReturn=await api(lotPath+'/reopen','site_supervisor',reopenRequest);
+  assert.equal(reopenedReturn.workflow_state,'RECTIFY');
+  const correctionLot=await api(lotPath,'logistics_field_operator');
+  const correctedRow=correctionLot.items.find(row=>row.id===bundle.id);
+  const correctedWeight=(await api('/v262/lots/'+lot.id+'/weigh','logistics_field_operator',{version:correctionLot.version,
+   items:[{bundle_id:bundle.id,item_version:correctedRow.item_version,gross_weight:'2.0700',seal_no:'SYNTH-REWEIGH-'+seq}]})).lot;
+  const awaitingReapproval=await api(lotPath+'/submit','logistics_field_operator',{version:correctedWeight.version});
+  await api(lotPath+'/approve','site_supervisor',{version:awaitingReapproval.version,all_weighed_and_stored:true});
+  assert.equal(Number((await api(lotPath)).items.find(row=>row.id===bundle.id).gross_weight),2.07);
+  const {rows:[archivedItem]}=await c.query('SELECT original_weight FROM loading_items WHERE loading_id=$1 AND bundle_id=$2',[nextLoad.id,bundle.id]);
+  assert.equal(Number(archivedItem.original_weight),2.0375);
   const preparedDocument=await api('/loading-plans/unified','admin',{...planBody,license_id:sameDay.id,
    arrival_id:nextArrival.id,return_from:nextDocument.id});
   const preparedLoad=await api('/v31/loads','admin',{document_id:preparedDocument.id,document_version:preparedDocument.version,bundle_ids:[bundle.id]});
+  const reservedForLoading=await api(lotPath);
+  assert.equal(reservedForLoading.reopen_mode,null);
+  await api(lotPath+'/reopen','site_supervisor',{...reopenRequest,version:reservedForLoading.version},409);
   steps.push('a posted shipment can return directly to the original prepared slot with exactly one reversal and be planned again');
 
   // Commit the old return implementation first so the evidence cases use separate inventory revisions.
@@ -1388,7 +1406,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.deepEqual(repeated.json(),completed.json());
  assert.equal((await api('/loads/'+departureLoad.id)).status,'CANCELLED');
  assert.equal((await api(correctionBase+'/'+unloadRequest.id)).preparation_recovery.state,'PRESERVED');
- assert.equal((await api('/v261/lots/'+startedReturnLot.id)).workflow_state,'PREPARED');
+ const unloadedLot=await api('/v261/lots/'+startedReturnLot.id);
+ assert.equal(unloadedLot.workflow_state,'PREPARED');
+ assert.equal(unloadedLot.reopen_mode,'RETURNED');
  const restoredClaims=await claims();
  assert.deepEqual(restoredClaims.slice(0,-1),originalClaims);
  assert.equal(restoredClaims.at(-1).location_id,returnSlot.id);
@@ -1411,6 +1431,12 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   [originalPlan.packing_list_no.toLowerCase(),document.id]),{code:'23514'});
  assert.equal((await c.query(`SELECT has_column_privilege('musonoi_app','packing_list_documents',
   'released_for_plan_id','UPDATE') can_release`)).rows[0].can_release,false);
+ const unloadedLotPath='/v261/lots/'+unloadedLot.id;
+ const reopenedUnload=await api(unloadedLotPath+'/reopen','site_supervisor',{version:unloadedLot.version,note:'Reviewed after unloading'});
+ assert.equal(reopenedUnload.workflow_state,'RECTIFY');
+ await api('/v31/loads','admin',{document_id:originalPlan.id,document_version:originalPlan.version,bundle_ids:[returnBundle.id]},409);
+ const reviewedAgain=await api(unloadedLotPath+'/submit','logistics_field_operator',{version:reopenedUnload.version});
+ await api(unloadedLotPath+'/approve','site_supervisor',{version:reviewedAgain.version,all_weighed_and_stored:true});
  let rebuilt=await api('/v31/loads','admin',{document_id:originalPlan.id,document_version:originalPlan.version,
   bundle_ids:[returnBundle.id]});
  for(const [action,role,extra] of [

@@ -1,3 +1,7 @@
+# V4.9.2-ui18
+
+`245_v492_reopen_returned_preparation.sql` 允许已核验退回原备货的阴极铜批次沿用授权更正及复审流程。校验有效装车占用，保留原装车和出库历史。
+
 # V4.9.2-ui17
 
 阴极铜出库审批状态显示沿用 `244_v492_bundle_correction_approval_blockers.sql` 为最新迁移。

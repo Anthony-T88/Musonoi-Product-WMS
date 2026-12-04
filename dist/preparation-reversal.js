@@ -21,7 +21,7 @@ window.PreparationReversal={
   }[code];
   return text?this.t(...text):code;
  },
- async mount(area,id){
+ async mount(area,id,reopenMode){
   if(!area)return;
   const params=new URLSearchParams(location.search),t=this.t,record=params.get('reversal'),route=this.base(id);
   const query=record?new URLSearchParams({record,stock_page:params.get('stock_page')||'1'}):null;
@@ -49,7 +49,9 @@ window.PreparationReversal={
     details+'<div class="business-toolbar">'+successor+records+'</div></details>';
   }).join('');
   const blocked=d.block&&(pending&&d.can_review||eligibleState&&d.block!=='NOT_FINAL'&&CurrentUser.permissions.includes('lot:reverse-request'))?
-   '<p class="wms-feedback" role="status">'+esc(this.message('PREPARATION_REVERSAL_'+d.block))+'</p>':'';
+   '<p class="wms-feedback" role="status">'+esc(d.block==='LOADED'&&reopenMode==='RETURNED'?
+    t('重量更正请在本备货单办理「授权更正（退回备货）」。','To correct weights, use Authorize Correction (Returned Stock) on this preparation batch.'):
+    this.message('PREPARATION_REVERSAL_'+d.block))+'</p>':'';
   area.hidden=false;
   area.innerHTML='<h2>'+t('整批撤销备货','Whole-Batch Preparation Reversal')+'</h2>'+blocked+history+
    '<p class="error" role="alert"></p><div class="business-toolbar">'+

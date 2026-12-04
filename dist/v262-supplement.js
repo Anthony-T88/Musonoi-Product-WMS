@@ -134,7 +134,7 @@ V262.detail=async function(id){
  reversalArea.dataset.noI18n='';
  reversalArea.hidden=true;
  summaryNode.parentElement.append(reversalArea);
- await PreparationReversal.mount(reversalArea,id);
+ await PreparationReversal.mount(reversalArea,id,a.reopen_mode);
 };
 V261.detail=V262.detail.bind(V262);Business.allocationDetail=V261.detail;
 StockMap.stateNames.TEMPORARY='公共新生产捆包堆存区';
