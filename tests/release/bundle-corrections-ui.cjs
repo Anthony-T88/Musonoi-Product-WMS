@@ -509,9 +509,10 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    const {context,page}=await open('site_supervisor','zh-CN',1440);
    try{
     const id=crypto.randomUUID(),path='/api/v1/v261/lots/'+id,bundleId=crypto.randomUUID(),reason='实物重称后更正毛重';
+    const lotNo='SYNTH-RETURNED-WEIGHT',stillLoading=crypto.randomUUID();
     const reopenBodies=[];
     const mockLot=target=>target.route('**'+path,route=>route.fulfill({json:{
-     id,lot_no:'SYNTH-RETURNED-WEIGHT',workflow_version:'2.6.1',
+     id,lot_no:lotNo,workflow_version:'2.6.1',
      workflow_state:reopenBodies.length?'RECTIFY':'PREPARED',reopen_mode:reopenBodies.length?null:'RETURNED',version:reopenBodies.length?8:7,
      plan:{code:'SYNTH-PLAN',customer_name:'Synthetic customer'},planned:{code:'P1-01'},
      items:[{id:bundleId,bundle_no:'SYNTH-001',batch:'SYNTH',sample_stage:'NOT_REQUIRED',final_weighed:true,
@@ -523,6 +524,13 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
      reopenBodies.push(route.request().postDataJSON());
      return route.fulfill({json:{workflow_state:'RECTIFY'}});
     });
+    const accepted={id,lot_no:lotNo,workflow_state:'PREPARED',created_at:new Date().toISOString(),customer_name:'Synthetic customer',bundles:1,net_weight:'2.0425'};
+    await page.route('**/api/v1/v34/lists/lots?*',route=>route.fulfill({json:{items:[accepted,{
+     ...accepted,id:stillLoading,lot_no:'SYNTH-LOADING',workflow_state:'PARTIAL',outbound_bundles:0
+    }],total:2,scope_total:2,page:1,page_size:50,state_counts:{PREPARED:1,PARTIAL:1},customer_options:[]}}));
+    await page.goto(origin+'/preparation');
+    await page.locator('#op-table [data-op-row="'+id+'"]').getByText('备货完成',{exact:true}).waitFor();
+    await page.locator('#op-table [data-op-row="'+stillLoading+'"]').getByText('装车出库办理中',{exact:true}).waitFor();
     await page.goto(origin+'/preparation/'+id);
     const action=page.getByRole('button',{name:'授权更正（退回备货）'});
     await action.click();

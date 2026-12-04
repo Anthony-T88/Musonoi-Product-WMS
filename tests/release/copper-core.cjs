@@ -309,6 +309,51 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const readyAgain=await api('/loading-plans/unified/documents/'+missingLicense.id);
  await api('/loading-plan-documents/'+readyAgain.id+'/cancel','admin',{version:readyAgain.version,reason:'Synthetic completed correction fixture'});
  steps.push('unlicensed legacy plans accept a permit after a verified unload; both prepared return and safe recovery of an older unload retain approval history');
+ const releasedLotPath='/v261/lots/'+lot.id;
+ const listPreparation=async status=>(await api('/v34/lists/lots?'+new URLSearchParams({search:recoveredLot.lot_no,status}))).items.find(row=>row.id===lot.id);
+ const unmatch=async (load,reason)=>{
+  const response=await app.inject({method:'PATCH',url:'/api/v1/v31/loads/'+load.id,headers:{...sessions.admin,
+   'x-product-code':'CU_CATHODE','idempotency-key':crypto.randomUUID()},payload:{version:load.version,document_id:null,note:reason}});
+  assert.equal(response.statusCode,200,response.body);
+ };
+ for(const release of ['reject','cancel','unmatch']){
+  const repeatPlan=await api('/loading-plans/unified','admin',{...autoPlan,invoice_no:'SYNTH-'+release.toUpperCase()+'-'+seq});
+  const repeatLoad=await beginLoading(repeatPlan);
+  assert.equal((await listPreparation('PARTIAL')).workflow_state,'PARTIAL');
+  assert.equal((await c.query('SELECT copper_preparation_can_resume($1) AS ready',[lot.id])).rows[0].ready,false);
+  const reason='Synthetic weight correction is required before loading';
+  if(release==='reject'){
+   const denied=await api('/v26/loads/'+repeatLoad.id+'/reject','site_supervisor',{version:repeatLoad.version,note:reason});
+   assert.equal(denied.workflow_state,'REJECTED');
+  }else if(release==='cancel'){
+   const cancelled=await api('/loads/'+repeatLoad.id+'/cancel','admin',{version:repeatLoad.version,reason});
+   assert.equal(cancelled.workflow_state,'CANCELLED');
+  }else{
+   await unmatch(repeatLoad,reason);
+  }
+  assert.equal((await listPreparation('PREPARED')).workflow_state,'PREPARED');
+  assert.equal(await listPreparation('PARTIAL'),undefined);
+  const afterRelease=await api(releasedLotPath);
+  assert.equal(afterRelease.workflow_state,'PREPARED');
+  assert.equal(afterRelease.reviewed_at,recoveredLot.reviewed_at);
+  assert.equal(afterRelease.quantities.loaded_count,0);
+  assert.equal(afterRelease.quantities.outbound_count,0);
+  assert(afterRelease.items.every(row=>row.active_assignment));
+  if(release==='reject')await unmatch(await api('/loads/'+repeatLoad.id),reason);
+  if(release==='unmatch'){
+   const emptyLoad=await api('/loads/'+repeatLoad.id);
+   await api('/loads/'+repeatLoad.id+'/cancel','admin',{version:emptyLoad.version,reason});
+  }
+  const documentAfterRelease=await api('/loading-plans/unified/documents/'+repeatPlan.id);
+  await api('/loading-plan-documents/'+repeatPlan.id+'/cancel','admin',{version:documentAfterRelease.version,reason});
+  assert.equal((await api(releasedLotPath)).reopen_mode,'RETURNED');
+ }
+ // Reproduce the state left by an older release and run the upgrade's repair.
+ await c.query("UPDATE allocations SET workflow_state='PARTIAL' WHERE id=$1",[lot.id]);
+ await c.query('SELECT copper_resume_preparations_after_release(NULL)');
+ assert.equal((await listPreparation('PREPARED')).workflow_state,'PREPARED');
+ assert.equal((await api(releasedLotPath)).reopen_mode,'RETURNED');
+
  const firstDocument=await api('/loading-plans/unified','admin',autoPlan);
  const byPlate=plate.toLowerCase().replaceAll('-',' ');
  const arrivalsByPlate=await api('/loading-plans/arrivals?'+new URLSearchParams({truck_no:byPlate,shipment_month}));

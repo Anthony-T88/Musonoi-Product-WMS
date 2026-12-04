@@ -138,7 +138,7 @@ function pages(ids){
  add('co-prep-work','/receipts/:id',[CO],{example:'coPrepEditable',screenshot:true,state:'editable',roles:['logistics_field_operator','site_supervisor']});
  add('co-prep-draft','/receipts/:id',[CO],{example:'coDraft',state:'draft'});
  add('co-prep-alias','/receipts/:id/work',[CO],{example:'coPrepEditable'});
- add('preparation','/preparation',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor'],state:'scoped plan counts and stock issue progress'});
+ add('preparation','/preparation',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor'],state:'scoped plan counts and stock issue progress, including copper preparation restored after loading release'});
  add('preparation-new','/preparation/new',BOTH,{state:'select approved preparation plan'});
  add('preparation-plans','/preparation/work-plans',BOTH,{screenshot:true,roles:['export_supervisor','logistics_manager','logistics_field_operator'],state:'scoped approval badge, status-only waiting orders and live preparation status'});
  add('preparation-batch','/preparation/work-plans/new',BOTH,{screenshot:true,roles:['export_supervisor','production_operator'],state:'batch draft entry'});

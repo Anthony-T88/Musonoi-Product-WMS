@@ -677,7 +677,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "scoped plan counts and stock issue progress",
+      "state": "scoped plan counts and stock issue progress, including copper preparation restored after loading release",
       "template": "/preparation"
     },
     {
