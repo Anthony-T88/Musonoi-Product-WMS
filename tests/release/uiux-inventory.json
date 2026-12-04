@@ -234,7 +234,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "standard",
+      "state": "bundle information correction, production manager number approval and former number lookup",
       "template": "/inventory/:id"
     },
     {
@@ -1477,7 +1477,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "all business permissions shown with role recommendations and editable grants for authorized managers",
+      "state": "all business permissions shown, including role-restricted copper bundle number review",
       "template": "/workbench/permissions"
     },
     {

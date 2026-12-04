@@ -961,6 +961,10 @@
     {
       "version": "240_v492_historical_unit_lookup.sql",
       "checksum": "2ec4e4bd87b8af21cb550cb6749b4c132a5d436bf8c69512d103090d4c2c78a5"
+    },
+    {
+      "version": "241_v492_bundle_number_correction.sql",
+      "checksum": "394b14e763c259a3620bc8b0330c41cf72fb644755f11598b477d7e238e87bc2"
     }
   ]
 }

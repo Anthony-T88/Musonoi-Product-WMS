@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),
  {chromium}=require('playwright'),E=require('./environment.cjs'),P=require('./preparation-fixture.cjs');
 const cu='CU_CATHODE',requester='production_operator',reviewer='production_manager',operator='logistics_field_operator';
+const numberReview='inventory:correct-number-review';
 test('bundle corrections and permission dependencies with a fresh TEST database',async t=>{
  const {client:c,name}=await E.database();let app,browser;
  try{
@@ -25,11 +26,11 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert.equal(r.statusCode,expected,url+' '+r.body.slice(0,300));return r.json();
   }
   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lubumbashi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const lines=[1,2,3,4,5,6].map(n=>({...E.receiptBundle(day,n),sheets_per_bundle:48,inbound_at:new Date().toISOString()}));
+  const lines=[1,2,3,4,5,6,7,8].map(n=>({...E.receiptBundle(day,n),sheets_per_bundle:48,inbound_at:new Date().toISOString()}));
   const receipt=await api(requester,'/receipts',{project_id:f.project,lines});
   const submitted=await api(requester,'/receipts/'+receipt.id+'/submit',{version:receipt.version});
   await api(reviewer,'/receipts/'+receipt.id+'/confirm',{version:submitted.version});
-  const {rows:[main,second,delegated,originalSealBundle,firstCandidate,secondCandidate]}=await c.query('SELECT * FROM bundles WHERE receipt_id=$1 ORDER BY bundle_no',[receipt.id]);
+  const {rows:[main,second,delegated,originalSealBundle,firstCandidate,secondCandidate,renumbered,competitor]}=await c.query('SELECT * FROM bundles WHERE receipt_id=$1 ORDER BY bundle_no',[receipt.id]);
   const base=row=>'/bundles/'+row.id+'/corrections';
   const proposed=row=>({version:row.version,changes:{sheets_per_bundle:49},reason:'Synthetic label verified'});
   const current=async id=>(await c.query('SELECT * FROM bundles WHERE id=$1',[id])).rows[0];
@@ -39,6 +40,9 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert(roles.catalog.legacy.includes('printer:manage'));
    assert(!roles.catalog.workflow['printer:manage']);
    assert.deepEqual(roles.catalog.dependencies['gate:exit'],['gate:read']);
+   assert.deepEqual(roles.catalog.dependencies[numberReview],['inventory:read']);
+   assert.deepEqual(roles.catalog.workflow[numberReview].product_roles,{[cu]:[reviewer]});
+   assert(roles.items.find(row=>row.code===reviewer).permissions.includes(numberReview));
    const sales=roles.items.find(row=>row.code==='sales_operator');
    await api('admin','/security/roles/'+sales.code,{version:sales.version,permissions:['gate:exit','printer:manage']},400,'PUT');
    const saved=await api('admin','/security/roles/'+sales.code,{version:sales.version,permissions:[...new Set([...sales.permissions.filter(p=>p!=='gate:print'),'gate:exit','gate:read'])]},200,'PUT');
@@ -134,6 +138,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    const a=f.accounts.find(row=>row.role===role),context=await browser.newContext({extraHTTPHeaders:{'X-Forwarded-For':'127.87.1.'+(++browserLogin)},viewport:{width,height:900}});
    const r=await context.request.post(origin+'/api/v1/auth/login',{headers:{origin},data:{username:a.username,password:a.password}});
    assert.equal(r.status(),200);
+   logins.delete(role);
    const page=await context.newPage();page.setDefaultTimeout(12000);
    await page.goto(origin+'/overview');
    await page.waitForFunction(()=>window.AppSignedIn&&typeof Router!=='undefined'&&!Router.rendering&&typeof I18n!=='undefined');
@@ -141,6 +146,88 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    await page.addLocatorHandler(page.locator('#task-notice[open]'),()=>page.evaluate(()=>document.querySelector('#task-notice [data-task-dismiss]')?.click()));
    return {context,page};
   }
+  await t.test('only the production manager may approve a verified number change on the same bundle',async()=>{
+   const target=E.receiptBundle(day,92,1),newNumber=target.bundle_no+'A';
+   const oldUrl='/inventory/'+renumbered.bundle_no,newUrl='/inventory/'+newNumber;
+   const change=(row,no,extra={})=>({version:row.version,changes:{bundle_no:no,...extra},reason:'Verified against the physical bundle label'});
+   const receiptEvidence=async()=>(await c.query('SELECT * FROM receipt_lines WHERE receipt_id=$1 ORDER BY line_no',[receipt.id])).rows;
+   const eventCount=async()=>(await c.query('SELECT count(*)::int n FROM inventory_events WHERE bundle_id=$1',[renumbered.id])).rows[0].n;
+   const originalLines=await receiptEvidence(),originalEvents=await eventCount();
+
+   await api(operator,base(renumbered),change(renumbered,'invalid number'),400);
+   await api(operator,base(renumbered),change(renumbered,competitor.bundle_no.replace(/-08$/,'-00008')),409);
+   await api(operator,base(renumbered),change(renumbered,newNumber,{production_date:day}),400);
+   await assert.rejects(c.query('UPDATE bundles SET bundle_no=$2 WHERE id=$1',[renumbered.id,newNumber]),/immutable/i);
+
+   const entry=await open(requester,'zh-CN',390);
+   try{
+    const p=entry.page;await p.goto(origin+oldUrl);
+    await p.getByRole('button',{name:'申请捆包信息更正'}).click();
+    const form=p.locator('#bundle-correction-form');
+    await form.getByRole('textbox',{name:/更正后捆包号/}).fill(newNumber.toLowerCase());
+    assert.equal(await form.locator('[name=production_date]').inputValue(),target.production_date);
+    assert(await form.locator('[name=production_date]').evaluate(input=>input.readOnly));
+    await form.locator('[name=reason]').fill('Verified against the physical bundle label');
+    await form.getByRole('button',{name:'提交审核'}).click();
+    await p.getByText('待生产管理部经理审批',{exact:true}).waitFor();
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   }finally{await entry.context.close();}
+   const pending=(await api(reviewer,base(renumbered))).items[0];
+   assert.equal(pending.original.bundle_no,renumbered.bundle_no);
+   assert.equal(pending.changes.bundle_no,newNumber);
+   assert.equal(pending.changes.production_date,target.production_date);
+   assert.equal((await current(renumbered.id)).bundle_no,renumbered.bundle_no);
+   assert.equal((await api('admin',base(renumbered))).items[0].can_review,false);
+   await api('admin',base(renumbered)+'/'+pending.id+'/review',{decision:'APPROVED'},403);
+   await api(requester,base(renumbered)+'/'+pending.id+'/review',{decision:'APPROVED'},403);
+   assert.equal((await api(reviewer,base(renumbered))).items[0].can_review,true);
+
+   const competing=await api(operator,base(competitor),change(competitor,newNumber));
+   const approver=await open(reviewer,'en');
+   try{
+    const p=approver.page;await p.goto(origin+'/overview?management=todos');
+    const task=p.locator('tr').filter({has:p.locator('a[href="'+oldUrl+'"]')});
+    await task.getByText('Bundle Number Correction Awaiting Production Manager Approval',{exact:true}).waitFor();
+    await task.getByRole('link',{name:'Document Details'}).click();
+    await p.locator('#bundle-correction-records').getByRole('button',{name:'Approve',exact:true}).click();
+    await p.locator('#operation-confirm-accept').click();
+    await p.waitForURL(origin+newUrl);
+    await p.locator('#bundle-correction-records').getByText('Approved',{exact:true}).waitFor();
+    await p.locator('#bundle-correction-records').getByText(renumbered.bundle_no+' → '+newNumber,{exact:true}).waitFor();
+   }finally{await approver.context.close();}
+   await api(reviewer,base(competitor)+'/'+competing.id+'/review',{decision:'APPROVED'},409);
+   await api(reviewer,base(competitor)+'/'+competing.id+'/review',{decision:'REJECTED',note:'Correct number already assigned'});
+   assert.equal((await current(competitor.id)).bundle_no,competitor.bundle_no);
+
+   const updated=await current(renumbered.id);
+   assert.equal(updated.bundle_no,newNumber);
+   assert.equal(updated.version,renumbered.version+1);
+   for(const field of ['id','receipt_id','net_weight','gross_weight','location_id','physical_status','inbound_at'])assert.deepEqual(updated[field],renumbered[field],field);
+   assert.deepEqual(await receiptEvidence(),originalLines);
+   assert.equal(await eventCount(),originalEvents);
+   const historicLink=await api(requester,'/bundles/'+renumbered.bundle_no+'/history');
+   assert.equal(historicLink.bundle.uuid,renumbered.id);
+   assert.equal(historicLink.bundle.id,newNumber);
+   assert.equal(historicLink.bundle.batch,target.bundle_no.slice(0,target.bundle_no.lastIndexOf('-')));
+   const oldSearch=await api(requester,'/inventory?search='+encodeURIComponent(renumbered.bundle_no));
+   assert(oldSearch.items.some(row=>row.uuid===renumbered.id&&row.id===newNumber));
+   await api('customer_admin','/bundles/'+renumbered.bundle_no+'/history',null,404);
+   const {items}=await api(reviewer,'/v262/bundles/'+renumbered.id+'/metadata-history');
+   const audit=items.find(row=>row.kind==='BUNDLE_CORRECTION');
+   assert.equal(audit.before_data.bundle_no,renumbered.bundle_no);
+   assert.equal(audit.after_data.bundle_no,newNumber);
+   assert.equal(audit.actor_role_snapshot,reviewer);
+   const manager=await open('admin','zh-CN');
+   try{
+    const p=manager.page;await p.goto(origin+'/workbench/permissions');
+    await p.locator('[data-role=production_manager]').click();
+    await p.locator('tr[data-permission-module=inventory] [data-permission-column="2"] summary').click();
+    const permission=p.locator('.s46-r2-matrix input[value="'+numberReview+'"]');
+    await permission.waitFor();
+    assert(await permission.isChecked());
+    assert.match(await permission.getAttribute('aria-description'),/铜业务审批限以下岗位.*生产管理部经理/);
+   }finally{await manager.context.close();}
+  });
    await t.test('request and manager approval from the bundle detail and tasks',async()=>{
    const url='/inventory/'+main.bundle_no;
    let login=await open(requester,'zh-CN',390);
@@ -191,6 +278,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     assert.equal(await choice.isChecked(),false);
     assert.match(await choice.locator('xpath=..').innerText(),/Suggested roles:.*Production Operator.*Logistics Field Operator/);
     await choice.check();
+    await p.locator('tr[data-permission-module=inventory] [data-permission-column="2"] summary').click();
     await p.locator('.s46-r2-matrix input[value="'+review+'"]').check();
     const [saved]=await Promise.all([
      p.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/v1/security/roles/'+role),

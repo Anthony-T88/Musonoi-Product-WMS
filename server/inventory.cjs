@@ -18,6 +18,10 @@ const stockCategorySql=`CASE
  WHEN v.inventory_state_code='PREPARATION_LOCKED' AND v.effective_reservation_id IS NOT NULL THEN 'prepared'
  ELSE 'other'
  END`;
+const formerBundleNumber=param=>`v.uuid IN (
+ SELECT q.bundle_id FROM bundle_corrections q WHERE q.state='APPROVED' AND q.changes?'bundle_no'
+ AND v265_bundle_key(q.original->>'bundle_no')=v265_bundle_key(${param})
+ AND q.original->>'bundle_no'=upper(btrim(${param})))`;
 const sorts={production_date:'v.production_date',business_status:"CASE WHEN "+preparingSql+" THEN '"+preparingLabel+"' ELSE v.business_status END",id:'v.id',batch:'v.batch',location:'v.location',customer:"coalesce(v.current_customer,v.customer)",weight:'v.weight',gross_weight:'v.gross_weight',packaging_weight:'v.packaging_weight',contract_no:'v.contract_no',status:'v.status',sample:samplingSql,date:'v.date',allocated_customer:"coalesce(v.current_customer,v.customer)",lot_no:'v.lot_no',receipt_code:'v.receipt_code',confirmed_at:'v.confirmed_at'};
 const legacySelection=`SELECT v.*,false AS historical_import,NULL::date AS shipping_date,NULL::text AS historical_packing_no,NULL::date AS original_receipt_date,
  (SELECT physical_status FROM bundles b WHERE b.id=v.uuid) AS physical_status FROM inventory_view v`;
@@ -62,12 +66,19 @@ function where(userId,input={},selectedIds,{history=false}={}){const f=filters(i
  if(lifecycle==='OUTBOUND')parts.push(physical+"='OUTBOUND'");
  if(f.lot_no){const p=bind(f.lot_no);parts.push(`(strpos(lower(coalesce(v.lot_no,'')),lower(${p}))>0${lifecycle==='ALL'?` OR EXISTS(SELECT 1 FROM reservations hr JOIN allocations ha ON ha.id=hr.allocation_id WHERE hr.bundle_id=v.uuid AND strpos(lower(coalesce(ha.lot_no,'')),lower(${p}))>0)`:''})`);}
  if(f.packing_list_no){const n=bind(f.packing_list_no);parts.push(`(${history?`upper(v.historical_packing_no)=upper(${n}) OR `:''}EXISTS(SELECT 1 FROM loading_items pi LEFT JOIN loading_plan_matches pm ON pm.loading_id=pi.loading_id LEFT JOIN loading_plan_documents pd ON pd.id=pm.document_id LEFT JOIN packing_list_documents pl ON pl.loading_id=pi.loading_id WHERE pi.bundle_id=v.uuid AND NOT pi.plan_removed AND(upper(pd.packing_list_no)=upper(${n}) OR upper(pl.document_no)=upper(${n}) OR EXISTS(SELECT 1 FROM packing_list_revisions pr WHERE pr.loading_id=pi.loading_id AND upper(pr.snapshot->>'document_no')=upper(${n})))))`);}
- if(f.search){const p=bind(f.search);parts.push(`(strpos(lower(v.id),lower(${p}))>0 OR strpos(lower(v.batch),lower(${p}))>0 OR strpos(lower(v.customer),lower(${p}))>0 OR strpos(lower(v.location),lower(${p}))>0 OR strpos(lower(coalesce(v.lot_no,'')),lower(${p}))>0 ${history?`OR strpos(lower(v.historical_packing_no),lower(${p}))>0`:''} OR strpos(lower(coalesce(v.seal_no,'')),lower(${p}))>0 OR v.sheets_per_bundle::text=${p})`);}
+ if(f.search){const p=bind(f.search);parts.push(`(strpos(lower(v.id),lower(${p}))>0 OR ${formerBundleNumber(p)} OR strpos(lower(v.batch),lower(${p}))>0 OR strpos(lower(v.customer),lower(${p}))>0 OR strpos(lower(v.location),lower(${p}))>0 OR strpos(lower(coalesce(v.lot_no,'')),lower(${p}))>0 ${history?`OR strpos(lower(v.historical_packing_no),lower(${p}))>0`:''} OR strpos(lower(coalesce(v.seal_no,'')),lower(${p}))>0 OR v.sheets_per_bundle::text=${p})`);}
  for(const k of ['location','batch','customer','status','allocated_customer','contract_no','weight_basis','business_status'])if(k==='location'&&['P3-LEFTOVER','剩余捆包堆存区','Left Over Bundles Stock Area'].includes(f[k]))parts.push('v.p3_area');else if(k==='location'&&['临时堆存区','新生产捆包堆存区','New Production Bundles Stock Area'].includes(f[k]))parts.push('v.p5_area');else if(k==='contract_no'&&f[k]&&lifecycle==='ALL'){const p=bind(f[k]);parts.push(`(v.contract_no=${p} OR EXISTS(SELECT 1 FROM reservations hr JOIN allocations ha ON ha.id=hr.allocation_id JOIN sales_plans hp ON hp.id=ha.plan_id JOIN customer_contracts hc ON hc.id=hp.contract_id WHERE hr.bundle_id=v.uuid AND upper(hc.contract_no)=upper(${p})))`);}else if(k==='business_status'&&f[k]){if(f[k]===preparingLabel)parts.push(preparingSql);else{const value=bind(f[k]);parts.push(`(v.business_status=${value} OR v.workflow_detail=${value})`);if(f[k]==='备货锁定')parts.push('NOT '+preparingSql);}}else if(f[k]&&!(k==='status'&&['CURRENT','OUTBOUND','ALL'].includes(f[k])))parts.push(`${k==='customer'?"coalesce(v.current_customer,v.customer)":'v.'+k}=${bind(f[k])}`);
  if(f.start)parts.push(`v.date>=${bind(f.start)}`);if(f.end)parts.push(`v.date<=${bind(f.end)}`);
  if(selectedIds!==undefined){if(!Array.isArray(selectedIds)||selectedIds.length>10000||selectedIds.some(id=>typeof id!=='string'||id.length>512))invalid('选中捆包参数无效');parts.push(`v.id=ANY(${bind(selectedIds)}::text[])`);}
  if(f.sample){const state={'已取样':'完成取样','取样中':'取样/待取样'}[f.sample]||f.sample;parts.push('('+samplingSql+')='+bind(state));}
  return {text:parts.join(' AND '),values};
+}
+function bundleArchiveWhere(userId,number){
+ if(typeof number!=='string'||number.length>512)invalid('捆包号无效');
+ const scope=where(userId);
+ const param='$'+scope.values.push(number);
+ return {text:`${scope.text} AND (v.id=${param} OR ${formerBundleNumber(param)})`,
+  order:`(v.id=${param}) DESC`,values:scope.values};
 }
 async function transaction(pool,fn){const c=await pool.connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');const result=await fn(c);await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
 function inventoryInput(input={}){if(!input||typeof input!=='object'||Array.isArray(input))invalid('筛选结构无效');return {...input,lifecycle:input.lifecycle||(Object.hasOwn(input,'status')?'ALL':'CURRENT')};}
@@ -97,4 +108,4 @@ async function listing(c,uid,input){const filters=inventoryInput(input),w=where(
  const items=(await c.query(`SELECT v.*,CASE WHEN v.p3_area THEN 'P3-LEFTOVER' WHEN v.p5_area THEN '临时堆存区' ELSE v.location END AS location,coalesce(CASE WHEN v.p3_area THEN v.p3_customer_name END,v.current_customer,v.customer) current_customer FROM ${source} v WHERE ${w.text} ORDER BY ${sort} LIMIT $${w.values.length+1} OFFSET $${w.values.length+2}`,[...w.values,size,(effectivePage-1)*size])).rows;
  return {items:items.map(row=>({...row,business_status:businessStatus(row)})),total:summary.count,page:effectivePage,page_size:size,summary,snapshot_at:(await c.query('SELECT transaction_timestamp() AS at')).rows[0].at};
 }
-module.exports={businessStatus,isPreparing,isPrepared,samplingSql,inventoryInput,inventorySource,where,order,filters,listing,transaction,invalid};
+module.exports={businessStatus,isPreparing,isPrepared,samplingSql,inventoryInput,inventorySource,where,bundleArchiveWhere,order,filters,listing,transaction,invalid};

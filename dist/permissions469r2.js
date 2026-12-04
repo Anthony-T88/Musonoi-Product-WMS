@@ -2,6 +2,7 @@
 window.Permissions469R2={
  names:{
  'preparation-plan:write':['创建、编辑及提交','Create, edit and submit'],'preparation-plan:review':['审核备货计划','Review preparation plans'],
+ 'inventory:correct-number-review':['捆包号更正审核','Review Bundle Number Correction'],
  'co:metal-read':['查看及录入钴金属量','View and record cobalt metal'],'co:metal-submit':['旧版金属量提交（已合并）','Legacy metal submission (merged)'],
  'dashboard:read':['查看总览','View overview'],'inventory:read':['库存 / 地图','Stock / map'],'inventory:correct-request':['捆包更正申请','Request Bundle Correction'],'inventory:correct-review':['捆包更正审核','Review Bundle Correction'],'inventory:export':['导出库存 / 到厂 / 计划','Export stock / arrivals / plans'],'report:read':['查看报表','View reports'],'master:read':['读取业务选项','Read business options'],'master:write':['维护基础资料','Maintain master data'],'customer:read':['查看客户 / 合同','View customers / contracts'],'customer:write':['维护客户 / 合同','Maintain customers / contracts'],
  'plan:read':['查看计划','View plans'],'plan:write':['新建 / 编辑 / 关闭申请','Create / edit / request closure'],'plan:approve':['初审','Initial review'],'plan:commerce-approve':['终审','Final review'],'dispatch:read':['查看派车单','View dispatches'],'dispatch:write':['导入 / 维护车辆','Import / maintain vehicles'],
@@ -64,9 +65,10 @@ window.Permissions469R2={
   for(const input of table.querySelectorAll('input[value]')){
    const definition=catalog[input.value],label=input.closest('label'),span=label.querySelector('span'),name=this.names[input.value];if(!definition||!span)continue;
    const full=t(definition.zh,definition.en),short=name?t(...name):full;input.setAttribute('aria-label',full);span.dataset.noI18n='';span.dataset.permissionLanguage=I18n.language;
-   const notes=[],fixed=definition.roles,cobalt=definition.product_roles?.CO_HYDROXIDE;
+   const notes=[],fixed=definition.roles,cobalt=definition.product_roles?.CO_HYDROXIDE,copper=definition.product_roles?.CU_CATHODE;
    if(fixed)notes.push(t('建议岗位：','Suggested roles:')+' '+roleNames(fixed));
    if(cobalt)notes.push(t('钴业务建议岗位：','Suggested roles for cobalt:')+' '+roleNames(cobalt));
+   if(copper)notes.push(t('铜业务审批限以下岗位','Copper approval restricted to')+' · '+roleNames(copper));
    if(input.dataset.permissionAssignable==='false')notes.push(t('超出当前管理授权','Outside your grant authority'));
    label.title=[full,...notes].join('\n');
    if(notes.length)input.setAttribute('aria-description',notes.join(' · '));

@@ -236,7 +236,8 @@ test('first batch management security regressions',async t=>{
    for(const table of ['users','roles','user_scopes','audit_logs'])assert.deepEqual(after[table],before[table],table);
    const dispatchGrants=['admin/dispatch:month','sales_manager/dispatch:month','sales_manager/dispatch:read','sales_operator/dispatch:month','sales_operator/dispatch:read'];
    const laterGrants=[...dispatchGrants,'production_operator/inventory:correct-request','logistics_field_operator/inventory:correct-request',
-    'production_manager/inventory:correct-review','site_supervisor/lot:reverse-request','logistics_manager/lot:reverse-review',
+    'production_manager/inventory:correct-review','production_manager/inventory:correct-number-review',
+    'site_supervisor/lot:reverse-request','logistics_manager/lot:reverse-review',
     'logistics_office_operator/customs:bp','admin/customs:bp','admin/customs:bp-template',...metalGrants,...preparationGrants].sort();
    const {rows:added}=await old.client.query('SELECT '+grantKey+' AS key FROM role_permissions WHERE '+grantKey+'=ANY($1::text[])',[laterGrants]);
    assert.deepEqual(added.map(row=>row.key).sort(),laterGrants);

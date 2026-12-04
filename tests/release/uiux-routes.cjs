@@ -91,7 +91,7 @@ function pages(ids){
  add('overview-detail','/overview/details',BOTH,{query:'?metric=physical'});
  add('warnings','/overview/warning-settings',[CU]);
  add('inventory','/inventory',BOTH,{screenshot:true,roles:['production_operator','customer_admin']});
- add('cu-bag','/inventory/:id',[CU],{example:'cuBundle'});
+ add('cu-bag','/inventory/:id',[CU],{example:'cuBundle',state:'bundle information correction, production manager number approval and former number lookup'});
  add('cu-bag-history','/inventory/:id/history',[CU],{example:'cuBundle'});
  add('co-stock-detail','/inventory/:id',[CO],{example:'coPrep',screenshot:true});
  add('co-stock-archive','/inventory/:id/archive',[CO],{example:'coPrep',screenshot:true});
@@ -230,7 +230,7 @@ function pages(ids){
  add('report-center-historical-movement','/reports',BOTH,{query:'?kind=movement&tab=detail&source=HISTORICAL',state:'historical document numbers in movement detail'});
  add('workbench','/workbench',BOTH);
  add('accounts','/workbench/accounts',BOTH,{screenshot:true});
- add('permissions','/workbench/permissions',BOTH,{screenshot:true,roles:['limited_role_manager','production_operator'],state:'all business permissions shown with role recommendations and editable grants for authorized managers'});
+ add('permissions','/workbench/permissions',BOTH,{screenshot:true,roles:['limited_role_manager','production_operator'],state:'all business permissions shown, including role-restricted copper bundle number review'});
  add('diagnostics','/workbench/diagnostics',BOTH);
  add('report-mail','/workbench/report-mail',BOTH,{screenshot:true,roles:['production_operator'],state:'administrator plan and SMTP tabs, registered recipients, schedule status and next planned delivery'});
  add('former-design-entry','/workbench/design',BOTH);

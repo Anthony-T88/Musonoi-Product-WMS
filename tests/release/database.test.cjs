@@ -181,7 +181,7 @@ test('isolated migration, initialization, business permission and concurrency ac
     for(const table of tables){
      const qualified='public."'+table.replaceAll('"','""')+'"';
      const projected=['vehicle_arrivals','co_vehicle_arrivals'].includes(table)?"(to_jsonb(t)-'registration_phase')":table==='stocktakes'?"(to_jsonb(t)-'period_month')":table==='co_stocktakes'?"(to_jsonb(t)-'task_type'-'period_month')":table==='sales_dispatch_vehicles'?"(to_jsonb(t)-'transporter'-'destination'-'transport_version')":table==='co_dispatch_vehicles'?"(to_jsonb(t)-'destination')":table==='co_loading_plans'?"(to_jsonb(t)-'transporter'-'cancelled_at'-'cancelled_by'-'cancel_reason')":table==='historical_sales_dispatch_links'?"(to_jsonb(t)-'automatic')":table==='co_preparations'?"(to_jsonb(t)-'planned_location_id')":table==='preparation_plans'?"(to_jsonb(t)-'reversal_id')":table==='preparation_plan_events'?"(to_jsonb(t)-'allocation_id'-'co_preparation_id')":table==='audit_logs'&&from===172?"(to_jsonb(t)-'scope_context')":['users','registration_requests'].includes(table)?"(to_jsonb(t)-'contact_phone'-'contact_email')":table==='sessions'?"(to_jsonb(t)-'replaced_at')":table==='stock_map_regions'?"(to_jsonb(t)-'slot_count')":table==='export_license_record_books'?"(to_jsonb(t)-'archived_at'-'version'-'account_name'-'swift_code')":table==='export_license_actions'?"(to_jsonb(t)-'processing_snapshot')":table==='export_licenses'?"(to_jsonb(t)-'issuing_bank_account'-'offshore_bank'-'offshore_bank_account'-'processing_records'-'issuing_bank_account_name'-'offshore_bank_account_name'-'standard_amount'-'issuing_bank_swift'-'offshore_bank_swift')":"to_jsonb(t)";
-     const newPermissions="'co:metal-read','co:metal-submit','preparation-plan:write','preparation-plan:review'";
+     const newPermissions="'co:metal-read','co:metal-submit','preparation-plan:write','preparation-plan:review','inventory:correct-number-review'";
      const projection=table==='roles'?(`(to_jsonb(t)||jsonb_build_object('version',t.version-(
       SELECT count(*)::int FROM audit_logs a WHERE a.entity_type='roles' AND a.entity_id=t.code
        AND a.after_data->>'migration' IN('220_v490_cobalt_metal_permissions','221_v490_configurable_business_roles'))))`):projected;
@@ -229,12 +229,13 @@ test('isolated migration, initialization, business permission and concurrency ac
      confirmed_metal_mt,shipment_status FROM co_historical_metal_outbound WHERE order_id=$1`,[archivedCobalt])).rows[0],
     {net_kg:'30000',estimated_mt:'10.80000',version:0,confirmed_metal_mt:null,shipment_status:'PENDING_ARECOMS'});
    const correctionPermissions=(await c.query(
-    "SELECT role_code,permission_code FROM role_permissions WHERE permission_code IN('inventory:correct-request','inventory:correct-review','printer:manage') ORDER BY role_code"
+    "SELECT role_code,permission_code FROM role_permissions WHERE permission_code IN('inventory:correct-request','inventory:correct-review','inventory:correct-number-review','printer:manage') ORDER BY role_code,permission_code"
    )).rows.map(row=>[row.role_code,row.permission_code]);
    const reversalGrants=(await c.query("SELECT role_code,permission_code FROM role_permissions WHERE permission_code IN('lot:reverse-request','lot:reverse-review') ORDER BY role_code")).rows;
    assert.deepEqual(reversalGrants,[{role_code:'logistics_manager',permission_code:'lot:reverse-review'},{role_code:'site_supervisor',permission_code:'lot:reverse-request'}]);
    assert.deepEqual((await c.query("SELECT role_code FROM role_permissions WHERE permission_code='customs:bp' ORDER BY role_code")).rows.map(row=>row.role_code),['admin','logistics_office_operator']);
-   assert.deepEqual(correctionPermissions,[['logistics_field_operator','inventory:correct-request'],['production_manager','inventory:correct-review'],['production_operator','inventory:correct-request']]);
+   assert.deepEqual(correctionPermissions,[['logistics_field_operator','inventory:correct-request'],['production_manager','inventory:correct-number-review'],
+    ['production_manager','inventory:correct-review'],['production_operator','inventory:correct-request']]);
    assert.equal((await c.query("SELECT count(*)::int n FROM pg_indexes WHERE indexname IN('allocations_reserved_lot_no','co_preparations_reserved_batch_no','preparation_plans_reserved_batch_no') AND indexdef LIKE '% WHERE %'")).rows[0].n,3);
    if(from>=182){
     const result=await c.query("SELECT kind,value FROM export_license_record_books WHERE product_code='CU_CATHODE' AND customer_id=$1",[fixture.customers.CU_CATHODE.id]);

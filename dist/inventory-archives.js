@@ -38,6 +38,7 @@ window.InventoryArchives={
   ],rows.map(row=>[this.text(row.label),this.text(row.code),this.time(row.at),this.text(row.state),this.action(row.href)])));
  },
  correctionFields:{
+  bundle_no:['捆包号','Bundle No.'],batch_code:['生产批次','Production Batch'],
   sheets_per_bundle:['捆包片数','Sheets'],seal_no:['铅封号','Seal No.'],production_date:['生产日期','Production Date']
  },
  correctionError(error){
@@ -45,6 +46,13 @@ window.InventoryArchives={
    '捆包已锁定或库存资料已变化，请核对后重新申请':'The bundle is locked or has changed. Check its details before submitting a new request.',
    '此捆包已有待审核的更正申请':'A correction request is already pending for this bundle.',
    '请至少修改一项捆包资料':'Change at least one bundle field.',
+   '捆包号更正须由已获授权的生产管理部经理审核':'An authorized Production Manager must approve a bundle number correction.',
+   '当前捆包不可改号，请核对正式入库、库存占用、盘点及装车出库记录':'This bundle cannot be renumbered. Check its receipt, stock commitments, counts and shipping records.',
+   '请核对捆包号格式及编号对应的生产日期':'Check the bundle number format and the production date it identifies.',
+   '生产日期与更正后捆包号不一致':'The production date does not match the corrected bundle number.',
+   '更正后捆包号对应的生产批次已停用':'The production batch for the corrected bundle number is inactive.',
+   '更正后的捆包号已有使用记录，请核对':'The corrected bundle number is already in use.',
+   '更正后的捆包号已有历史记录，请核对':'The corrected bundle number is already in the historical records.',
    '该铅封号已有使用记录，请核对':'The seal number has a prior record. Please check it.',
    '请填写有效的捆包资料及更正原因':'Enter valid bundle details and a reason.',
    '该申请已办理，请刷新页面':'This request has already been reviewed. Refresh the page.'
@@ -52,15 +60,15 @@ window.InventoryArchives={
   return this.t(error.message,english[error.message]||I18n.translate(error.message,true));
  },
  correctionChanges(row){
-  return Object.entries(row.changes).map(([field,value])=>
-   [this.t(...this.correctionFields[field]),(row.original[field]??'—')+' → '+value]);
+  return Object.entries(this.correctionFields).filter(([field])=>Object.hasOwn(row.changes,field))
+   .map(([field,label])=>[this.t(...label),(row.original[field]??'—')+' → '+row.changes[field]]);
  },
  async corrections(archive,id,number){
   const t=this.t,actions=archive.querySelector('#bundle-correction-actions'),slot=archive.querySelector('#bundle-correction-records');
   const api='/bundles/'+id+'/corrections';
   let data;
   try{data=await API.request(api);}catch(error){
-   if(archive.isConnected&&['inventory:correct-request','inventory:correct-review'].some(p=>Business.can(p)))
+   if(archive.isConnected&&['inventory:correct-request','inventory:correct-review','inventory:correct-number-review'].some(p=>Business.can(p)))
     slot.textContent=this.correctionError(error);
    return;
   }
@@ -76,11 +84,13 @@ window.InventoryArchives={
   if(!data.items.length){slot.replaceChildren();return;}
   const states={PENDING:['待审核','Pending Review'],APPROVED:['已通过','Approved'],REJECTED:['已退回','Returned']};
   const rows=data.items.map(row=>{
-   const changes=this.correctionChanges(row).map(([label,value])=>'<div>'+esc(label)+' · '+esc(value)+'</div>').join('');
+   const changes=this.correctionChanges(row).map(([label,value])=>'<div>'+esc(label)+' · <span data-no-i18n>'+esc(value)+'</span></div>').join('');
+   const state=row.state==='PENDING'&&row.changes.bundle_no?
+    t('待生产管理部经理审批','Awaiting Production Manager Approval'):t(...states[row.state]);
    const buttons=row.can_review&&row.state==='PENDING'?'<button type="button" class="button primary compact" data-bundle-correction="'+row.id+'" data-decision="APPROVED">'+t('审核通过','Approve')+
     '</button> <button type="button" class="button secondary compact" data-bundle-correction="'+row.id+'" data-decision="REJECTED">'+t('退回','Return')+'</button>':'—';
    return [changes,esc(row.reason),this.time(row.requested_at)+' · '+this.text(row.requester),
-    esc(t(...states[row.state])),this.text(row.reviewer)+(row.reviewed_at?' · '+this.time(row.reviewed_at):'')+
+    esc(state),this.text(row.reviewer)+(row.reviewed_at?' · '+this.time(row.reviewed_at):'')+
      (row.review_note?'<div>'+esc(row.review_note)+'</div>':''),buttons];
   });
   slot.innerHTML=this.section('捆包信息更正记录','Bundle Correction History',this.table([
@@ -93,7 +103,12 @@ window.InventoryArchives={
     rows:[[t('捆包号','Bundle No.'),number],...this.correctionChanges(row)],comment:true,commentRequired:!approve,
     commentLabel:approve?t('审核说明（选填）','Review Note (Optional)'):t('退回原因（必填）','Return Reason (Required)'),onComment:value=>{note=value;}}))return;
    button.disabled=true;
-   try{await API.request(api+'/'+row.id+'/review',{method:'POST',body:{decision,note}});await Router.show();}
+   try{
+    const result=await API.request(api+'/'+row.id+'/review',{method:'POST',body:{decision,note}});
+    if(result.bundle_no&&archive.isConnected)
+     await Router.go('/inventory/'+encodeURIComponent(result.bundle_no)+location.search+location.hash,true);
+    else if(archive.isConnected)await Router.show();
+   }
    catch(error){if(slot.isConnected)slot.querySelector('[role="alert"]').textContent=this.correctionError(error);}
    finally{button.disabled=false;}
   };
@@ -101,16 +116,35 @@ window.InventoryArchives={
  correctionForm(api,bundle,number){
   const t=this.t,attributes={sheets_per_bundle:'type="number" min="1" max="2147483647" step="1" inputmode="numeric"',
    seal_no:'type="text" maxlength="512"',production_date:'type="date"'};
-  const details=Object.keys(this.correctionFields).map(field=>'<label class="wms-field">'+esc(t(...this.correctionFields[field]))+
+  const numberField=bundle.number_available?'<label class="wms-field" data-field-span="full">'+t('更正后捆包号','New Bundle No.')+
+   '<input name="bundle_no" maxlength="512" autocapitalize="characters" spellcheck="false" value="'+esc(bundle.bundle_no)+'">'+
+   '<small>'+t('改号由生产管理部经理审批。生产批次和日期按更正后的编号核对。','The Production Manager approves changes to the bundle number. The new number determines the production batch and date.')+'</small></label>':
+   '<p data-field-span="full">'+t('当前捆包的入库或关联业务状态不允许改号。','The current receipt or related operations prevent changing this bundle number.')+'</p>';
+  const details=Object.keys(attributes).map(field=>'<label class="wms-field">'+esc(t(...this.correctionFields[field]))+
    '<input name="'+field+'" '+attributes[field]+' value="'+esc(bundle[field]??'')+'"></label>').join('');
   dialog(t('申请捆包信息更正','Request Bundle Correction'),'<form id="bundle-correction-form" class="user-form" data-no-i18n data-wms-validation>'+
-   this.facts([['捆包号','Bundle No.',number]])+'<div class="form-grid wms-field-grid">'+details+
+   this.facts([['当前捆包号','Current Bundle No.',number]])+'<div class="form-grid wms-field-grid">'+numberField+details+
    '<label class="wms-field" data-field-span="full">'+t('更正原因','Reason for Correction')+'<textarea name="reason" maxlength="1000" required></textarea></label></div>'+
    '<p class="error" role="alert"></p><div class="business-toolbar wms-form-actions"><button class="button primary" type="submit">'+t('提交审核','Submit for Review')+'</button></div></form>');
   const form=$('bundle-correction-form');
+  const numberInput=form.elements.bundle_no,date=form.elements.production_date;
+  if(numberInput){
+   let manualDate=date.value;
+   numberInput.addEventListener('input',()=>{
+    const value=numberInput.value.trim();
+    const derived=value!==bundle.bundle_no&&BundleNumber.normalize(value)!==bundle.bundle_no&&BundleNumber.productionDate(value);
+    if(derived){
+     if(!date.readOnly)manualDate=date.value;
+     date.value=derived;date.readOnly=true;
+    }else if(date.readOnly){
+     date.value=manualDate;date.readOnly=false;
+    }
+   });
+  }
   form.onsubmit=event=>UI46Pages.submit(event,async()=>{
    try{
     const {reason,...values}=Object.fromEntries(new FormData(form));
+    if(values.bundle_no!==undefined)values.bundle_no=values.bundle_no.trim();
     const changes=Object.fromEntries(Object.entries(values).filter(([field,value])=>value!==''&&value!==String(bundle[field]??'')));
     await API.request(api,{method:'POST',body:{version:bundle.version,changes,reason}});
     $('dialog').close();
