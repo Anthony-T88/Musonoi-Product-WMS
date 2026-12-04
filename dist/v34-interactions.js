@@ -19,8 +19,7 @@ const feedbackRequest=API.request.bind(API),managementPending=new Set();API.requ
  const receiptCancel=/^\/receipts\/[^/]+\/cancel$/.test(url);
  const preparationReopen=/^\/v261\/lots\/[^/]+\/reopen$/.test(url);
  if(preparationReopen){
-  title=d.reopen_mode==='RETURNED'?I18n.label('授权更正（退回备货）','Authorize Correction (Returned Stock)'):
-   I18n.label('授权更正（未装车）','Authorize Correction (Not Loaded)');
+  title=I18n.label('重新备货（更正重量）','Reopen Preparation (Correct Weight)');
   rows=[[I18n.label('备货批次','Preparation Batch'),d.lot_no]];
   note=I18n.label('授权后可重新检斤，备货复审通过后可安排装车。','Reweigh the bundles after authorization. The batch can be loaded after preparation is approved again.');
  }

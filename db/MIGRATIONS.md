@@ -1,3 +1,7 @@
+# V4.9.2-ui20
+
+`247_v492_returned_preparation_reopen_evidence.sql` 统一备货重开入口和提交校验，支持使用已生效的退回审批记录核对早期批次。
+
 # V4.9.2-ui19
 
 `246_v492_restore_prepared_after_loading_release.sql` 在装车占用释放后恢复仍获批准且原批次捆包在库的阴极铜备货状态，并修复符合相同条件的存量记录。历史单据和实际出库记录保留。

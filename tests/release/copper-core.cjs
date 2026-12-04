@@ -281,7 +281,19 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal((await changedLicense(missingLicense.version)).statusCode,409);
  const kept=await verifyCancel(firstUnlicensedLoad,{return_target:'PREPARED'});
  assert.equal(kept.preparation_recovery.state,'PRESERVED');
- assert.equal((await api('/v261/lots/'+lot.id)).workflow_state,'PREPARED');
+ const directReturnPath='/v261/lots/'+lot.id;
+ const keptLot=await api(directReturnPath);
+ assert.equal(keptLot.workflow_state,'PREPARED');
+ assert.equal(keptLot.reopen_mode,'RETURNED');
+ assert.equal((await api(directReturnPath,'logistics_field_operator')).reopen_blocker,'REVIEW_PERMISSION');
+ // An older return may have its immutable approval step but no structured lot link.
+ await c.query('BEGIN');
+ try{
+  await c.query('ALTER TABLE copper_outbound_return_preparations DISABLE TRIGGER copper_outbound_return_preparations_immutable');
+  assert.equal((await c.query('UPDATE copper_outbound_return_preparations SET allocation_ids=ARRAY[gen_random_uuid()] WHERE correction_id=$1',[kept.id])).rowCount,1);
+  assert.deepEqual((await c.query('SELECT * FROM copper_preparation_reopen_status($1)',[lot.id])).rows,
+   [{mode:'RETURNED',blocker:null}]);
+ }finally{await c.query('ROLLBACK');}
  assert.deepEqual((await c.query('SELECT id FROM reservations WHERE allocation_id=$1 AND released_at IS NULL ORDER BY id',[lot.id])).rows.length,2);
  const planAfterUnload=await api('/loading-plans/unified/documents/'+missingLicense.id);
  assert(planAfterUnload._approval.related.some(r=>r.id===kept.id&&r.history.items.some(event=>event.action==='VERIFY_RETURN')));
@@ -318,6 +330,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  };
  for(const release of ['reject','cancel','unmatch']){
   const repeatPlan=await api('/loading-plans/unified','admin',{...autoPlan,invoice_no:'SYNTH-'+release.toUpperCase()+'-'+seq});
+  assert.equal((await api(releasedLotPath)).reopen_blocker,'ACTIVE_PLAN');
   const repeatLoad=await beginLoading(repeatPlan);
   assert.equal((await listPreparation('PARTIAL')).workflow_state,'PARTIAL');
   assert.equal((await c.query('SELECT copper_preparation_can_resume($1) AS ready',[lot.id])).rows[0].ready,false);

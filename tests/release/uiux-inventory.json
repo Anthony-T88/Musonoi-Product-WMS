@@ -744,7 +744,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "preparation detail, returned batch weight correction, reselection after stock issue reversal, whole-batch reversal and unfiltered archive rows",
+      "state": "preparation detail, returned batch weight correction and blockers, reselection after stock issue reversal, whole-batch reversal and unfiltered archive rows",
       "template": "/preparation/:id"
     },
     {

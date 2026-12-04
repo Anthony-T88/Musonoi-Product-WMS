@@ -985,6 +985,10 @@
     {
       "version": "246_v492_restore_prepared_after_loading_release.sql",
       "checksum": "ee547cebf385d6b0df444fedd1a4abd7ae42a0d4ee1d6999efe9ba0fef2cf8d2"
+    },
+    {
+      "version": "247_v492_returned_preparation_reopen_evidence.sql",
+      "checksum": "9c54dcefd8dc24a069a123447e88df206628cce71f83096678c5f7b684ecce92"
     }
   ]
 }

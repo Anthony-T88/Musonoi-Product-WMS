@@ -1,7 +1,7 @@
 {
   "version": "4.9.2",
   "auditRevision": "v488",
-  "revision": "4.9.2-ui19",
+  "revision": "4.9.2-ui20",
   "files": [
     {
       "path": ".dockerignore",
@@ -17,7 +17,7 @@
     },
     {
       "path": "db/migration-baseline.json",
-      "sha256": "9c77a678f3889db6fa550f5ccd015d48b527922d2996a77b4b33f8fe6a05410e"
+      "sha256": "ad8b2e47b189909645ce3762cda14556c2038ebebb4d065aef7f24bf3338bf84"
     },
     {
       "path": "db/migration-guards/172-admin-permissions.json",
@@ -25,7 +25,7 @@
     },
     {
       "path": "db/MIGRATIONS.md",
-      "sha256": "8bd3256e9794929f1abda7322932983e713427b948641dbc04b3cac8d279d9bc"
+      "sha256": "b60a6b8aabeb0cf677e1e9d0108b34fb2f32aea22c14fe1370d92c75a5dea2cf"
     },
     {
       "path": "db/migrations/001_foundation.sql",
@@ -832,6 +832,10 @@
       "sha256": "ee547cebf385d6b0df444fedd1a4abd7ae42a0d4ee1d6999efe9ba0fef2cf8d2"
     },
     {
+      "path": "db/migrations/247_v492_returned_preparation_reopen_evidence.sql",
+      "sha256": "9c54dcefd8dc24a069a123447e88df206628cce71f83096678c5f7b684ecce92"
+    },
+    {
       "path": "db/rollback/139_v38_cobalt_empty_only.sql",
       "sha256": "768972b2ee295719bc993981cc6fc3b1786eadafa3f586afb2f921b43fcc0b80"
     },
@@ -1233,7 +1237,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "78c81fe9b5e68cfcdc983cae97f303fc99dd8397e75d752f0644ee9e8b4413fc"
+      "sha256": "ff1034c4fd4ee91e5e04d6836ff2ed8295f3bcc50f89c4e6814d64a0937eeb29"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1417,7 +1421,7 @@
     },
     {
       "path": "dist/preparation-reversal.js",
-      "sha256": "1086908dc0102cee07e0de4c996d394b88ac06f5aee4bd2d036fce5b6bd2d52f"
+      "sha256": "657df1fb1fbc5332a0ca8e37a8e343a551f364545b5ed8001f134750df3708da"
     },
     {
       "path": "dist/preparation-plans.js",
@@ -1461,7 +1465,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "4466ad5c69f05aed92d69fb0ea786adabf22b46accb86f1d88808a5c2d311fc9"
+      "sha256": "dc009d19c68000da06533c41c817dcbe5b1897e77f648e06911b3749e69fc9c3"
     },
     {
       "path": "dist/reports463.js",
@@ -1509,7 +1513,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "4bcad9531b7215b51c6fc3327de125c644fbe398b7e01645494ddcd77e44bb48"
+      "sha256": "01624c2ccaae9ae2821f1717145ce3b6a762e419acc20b31f50654dd2e23fcdf"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1653,11 +1657,11 @@
     },
     {
       "path": "dist/v262-supplement.js",
-      "sha256": "7ea50c7db42444155bb89e053bb1791a4209f4813d9cd70b9a710119b09566a2"
+      "sha256": "495403ba97131a81202d79b7d3ac8976fb53f8e4006b534d3605aefa44a49ba4"
     },
     {
       "path": "dist/v262-ui.js",
-      "sha256": "b3436640ed12eba4adc6f1a1683e877d09a2fdd45d97c9b61f6f610ee86c1eb9"
+      "sha256": "340e58df74f8f3e5cda431015adba49a0df8ed144267fb78f64397845db51ba9"
     },
     {
       "path": "dist/v265-ui.js",
@@ -1741,7 +1745,7 @@
     },
     {
       "path": "dist/v34-interactions.js",
-      "sha256": "6bb032562b5e8f968262d0350f971b8170a425ce2e99f32421bcad759eba1ead"
+      "sha256": "2775668cccc90edb8f6cee62e92fa23e67edf4a28ca4f52436e6ea17a9783032"
     },
     {
       "path": "dist/v34-ui.js",
@@ -1841,7 +1845,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "eedc58ef394f034407072541c81ed982f6206266d00b9a748eade856f9cbb2c4"
+      "sha256": "308b3c50f5a2d55996294878d220db5b2015992d615a7bcd05a4c8a16bea1f2a"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2305,7 +2309,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "00c5851046d6678261c3ed1f6f700cd6773e5ef676699fde60d6c2bc8422d79a"
+      "sha256": "7c15124c09aa9220297900ccf8a8be6a00ae6ccfd99b4a494879468b83c47a9e"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2409,7 +2413,7 @@
     },
     {
       "path": "server/v261.cjs",
-      "sha256": "bb982ce34776a54352ae96cbfdeee18ac468b0a6b828460634fbc811f388abe4"
+      "sha256": "964e09339de639fa34f1055e991d32e34bcc7cf0d3477ea7558f82453368d846"
     },
     {
       "path": "server/v262-supplement.cjs",
@@ -2561,7 +2565,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "1ab618950a954d90b533f95eda4d46139d79148af94267d510e30685bf4d2d50"
+      "sha256": "587e453a3b9c52a12dc9b5c17b9c27d6a260e1707429c98cbb9459887c7d4155"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -2617,7 +2621,7 @@
     },
     {
       "path": "tests/release/migrations.test.cjs",
-      "sha256": "9b003b1931d49f695d6529076df95e36109369adf1275a62ad7d70e783eab24d"
+      "sha256": "e5f3329f357a120c19e47e357a497dd2c621ec20986ec1bd815ce0e0d08907de"
     },
     {
       "path": "tests/release/pool-reliability.cjs",
@@ -2717,7 +2721,7 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "6e4d9d5bc22e395b516928aa208783a551f4afe11eb6a1dd4dc9ab690165e344"
+      "sha256": "dba940c2974553a436fa901a710db3d18af7283f1e67362b2ab489a46bed99cd"
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -2729,7 +2733,7 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "cfabe1ac332d28685f320b87b780695bc71125fddeb9dd0ecf8dd06a1a9f7798"
+      "sha256": "b571d4b2e9ef0dd2be826df639c237945f3247d3cb79100a0ed08b3e33eb9064"
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -2849,7 +2853,7 @@
     },
     {
       "path": "tests/release/bundle-corrections-ui.cjs",
-      "sha256": "3ff94ddb0aa9b27ae3f3bcc8b9eed4cc2cd501e9034fe020eddc4fa39c141257"
+      "sha256": "56f51817fcb8a65706310a3029acb2fdc369e4eb96984f26c5fd4caabf0f4847"
     },
     {
       "path": "tests/release/preparation-reversal-ui.cjs",
@@ -3005,7 +3009,7 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "e38855bcc8c6d0e37674de3c19a94d7130533a0fa82a89a67b6346c5d1600b67"
+      "sha256": "a9bcc8f11a73fb2d0c0a23a831363edd3a234bd5cba34e1ce74ec945eac2ab2d"
     },
     {
       "path": "server/languages.cjs",

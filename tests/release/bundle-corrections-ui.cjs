@@ -511,9 +511,12 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     const id=crypto.randomUUID(),path='/api/v1/v261/lots/'+id,bundleId=crypto.randomUUID(),reason='实物重称后更正毛重';
     const lotNo='SYNTH-RETURNED-WEIGHT',stillLoading=crypto.randomUUID();
     const reopenBodies=[];
-    const mockLot=target=>target.route('**'+path,route=>route.fulfill({json:{
+    const mockLot=(target,reviewer=true)=>target.route('**'+path,route=>route.fulfill({json:{
      id,lot_no:lotNo,workflow_version:'2.6.1',
-     workflow_state:reopenBodies.length?'RECTIFY':'PREPARED',reopen_mode:reopenBodies.length?null:'RETURNED',version:reopenBodies.length?8:7,
+     workflow_state:reopenBodies.length?'RECTIFY':'PREPARED',
+     reopen_mode:!reopenBodies.length&&reviewer?'RETURNED':null,
+     reopen_blocker:!reopenBodies.length&&!reviewer?'REVIEW_PERMISSION':null,
+     reopen_returned:!reopenBodies.length,version:reopenBodies.length?8:7,
      plan:{code:'SYNTH-PLAN',customer_name:'Synthetic customer'},planned:{code:'P1-01'},
      items:[{id:bundleId,bundle_no:'SYNTH-001',batch:'SYNTH',sample_stage:'NOT_REQUIRED',final_weighed:true,
       gross_weight:'2.0450',net_weight:'2.0425',seal_valid:true,seal_no:'SYNTH-SEAL'}],
@@ -532,24 +535,27 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     await page.locator('#op-table [data-op-row="'+id+'"]').getByText('备货完成',{exact:true}).waitFor();
     await page.locator('#op-table [data-op-row="'+stillLoading+'"]').getByText('装车出库办理中',{exact:true}).waitFor();
     await page.goto(origin+'/preparation/'+id);
-    const action=page.getByRole('button',{name:'授权更正（退回备货）'});
-    await action.click();
-    await page.locator('#operation-confirm-cancel').click();
-    assert.equal(reopenBodies.length,0);
-    await action.click();
-    const dialog=page.locator('#operation-confirm');
-    await dialog.getByLabel('更正原因（必填）').fill(reason);
-    const [response]=await Promise.all([
-     page.waitForResponse(r=>new URL(r.url()).pathname===path+'/reopen'),
-     dialog.locator('#operation-confirm-accept').click()
-    ]);
-    assert(response.ok());
-    assert.deepEqual(reopenBodies,[{version:7,note:reason,all_weighed_and_stored:false}]);
-    await action.waitFor({state:'detached'});
+    const action=page.locator('.business-toolbar').filter({has:page.locator('#v261-filter')}).getByRole('button',{name:'重新备货（更正重量）'});
     const worker=await open('logistics_field_operator','zh-CN',1440);
     try{
-     await mockLot(worker.page);
+     await mockLot(worker.page,false);
      await worker.page.goto(origin+'/preparation/'+id);
+     await worker.page.getByText('请由有备货审核权限的人员办理重新备货。',{exact:true}).waitFor();
+     assert.equal(await worker.page.getByRole('button',{name:'重新备货（更正重量）'}).count(),0);
+     await action.click();
+     await page.locator('#operation-confirm-cancel').click();
+     assert.equal(reopenBodies.length,0);
+     await action.click();
+     const dialog=page.locator('#operation-confirm');
+     await dialog.getByLabel('更正原因（必填）').fill(reason);
+     const [response]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname===path+'/reopen'),
+      dialog.locator('#operation-confirm-accept').click()
+     ]);
+     assert(response.ok());
+     assert.deepEqual(reopenBodies,[{version:7,note:reason,all_weighed_and_stored:false}]);
+     await action.waitFor({state:'detached'});
+     await worker.page.reload();
      await worker.page.locator('[data-v261-gross="'+bundleId+'"]').waitFor();
      await worker.page.getByRole('button',{name:'提交备货审核'}).waitFor();
     }finally{await worker.context.close();}
