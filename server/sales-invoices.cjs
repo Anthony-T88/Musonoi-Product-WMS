@@ -75,10 +75,15 @@ async function shipments(c,req,planId,loadingId=null,batchId=null){
  const co=req.productCode===cobalt;
  const scope=co?`EXISTS(SELECT 1 FROM user_scopes u WHERE u.user_id=$1 AND u.project_id=p.project_id
    AND(u.warehouse_id IS NULL OR u.warehouse_id=p.warehouse_id) AND(u.customer_id IS NULL OR u.customer_id=p.customer_id))`:shipping.scope;
- const joins=co?'JOIN co_sales_plans p ON p.id=s.plan_id':'JOIN sales_plans p ON p.id=s.plan_id LEFT JOIN loading_orders l ON l.id=s.loading_id';
+ const joins=co?'JOIN co_sales_plans p ON p.id=s.plan_id LEFT JOIN co_load_executions e ON e.order_id=s.loading_id':
+  'JOIN sales_plans p ON p.id=s.plan_id LEFT JOIN loading_orders l ON l.id=s.loading_id';
+ const loadedAt=co?'e.confirmed_at':'l.loaded_at';
  const {rows}=await c.query(`SELECT s.*,s.net_mt::text,actor.display_name confirmed_by_name,
+  CASE WHEN s.historical_source_id IS NOT NULL THEN m.source_facts#>>'{shipping_metadata,values,loading_date}'
+   ELSE (${loadedAt} AT TIME ZONE 'Africa/Lubumbashi')::date::text END loading_date,
   CASE WHEN history.source_id IS NOT NULL THEN history.source_invoice_no ELSE s.source_invoice_no END source_invoice_no
   FROM sales_invoice_shipments s ${joins} LEFT JOIN users actor ON actor.id=s.confirmed_by
+  LEFT JOIN historical_movement_documents m ON m.id=s.historical_source_id
   LEFT JOIN historical_sales_arrivals history ON history.source_id=s.historical_source_id
   WHERE s.product_code=$2 AND s.plan_id=$3 AND ($4::uuid IS NULL OR s.loading_id=$4)
   AND ($5::uuid IS NULL OR s.batch_id=$5)

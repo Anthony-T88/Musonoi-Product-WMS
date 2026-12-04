@@ -969,6 +969,10 @@
     {
       "version": "242_v492_receipt_bundle_number_claims.sql",
       "checksum": "9b357154de6a813d34d76d4961184bc04779683090c98d101c7b62968e99a443"
+    },
+    {
+      "version": "243_v492_receipt_lifecycle_and_bundle_approvers.sql",
+      "checksum": "57fb0bcdf4883f149ffa876286023ddb052c39c48c576461d419ae0d20744681"
     }
   ]
 }

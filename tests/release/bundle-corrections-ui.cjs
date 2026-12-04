@@ -41,8 +41,9 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert(!roles.catalog.workflow['printer:manage']);
    assert.deepEqual(roles.catalog.dependencies['gate:exit'],['gate:read']);
    assert.deepEqual(roles.catalog.dependencies[numberReview],['inventory:read']);
-   assert.deepEqual(roles.catalog.workflow[numberReview].product_roles,{[cu]:[reviewer]});
+   assert.deepEqual(roles.catalog.workflow[numberReview].product_roles,{[cu]:[reviewer,'admin']});
    assert(roles.items.find(row=>row.code===reviewer).permissions.includes(numberReview));
+   assert(roles.items.find(row=>row.code==='admin').permissions.includes(numberReview));
    const sales=roles.items.find(row=>row.code==='sales_operator');
    await api('admin','/security/roles/'+sales.code,{version:sales.version,permissions:['gate:exit','printer:manage']},400,'PUT');
    const saved=await api('admin','/security/roles/'+sales.code,{version:sales.version,permissions:[...new Set([...sales.permissions.filter(p=>p!=='gate:print'),'gate:exit','gate:read'])]},200,'PUT');
@@ -146,7 +147,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    await page.addLocatorHandler(page.locator('#task-notice[open]'),()=>page.evaluate(()=>document.querySelector('#task-notice [data-task-dismiss]')?.click()));
    return {context,page};
   }
-  await t.test('a removed receipt line releases its number for correction, including when released during approval',async()=>{
+  await t.test('draft edits and receipt rejection release numbers, with duplicate checks on resubmission',async()=>{
    const oldNumber='MUS-2026-333-50',newNumber='MUS-2026-334-50';
    const line=(bundle_no,production_date='2026-12-01')=>({
     bundle_no,production_date,sheets_per_bundle:65,inbound_at:'2026-12-03T08:00:00+02:00'
@@ -192,21 +193,79 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
 
    const replacement=line('MUS-2026-334-52');
    const occupied=await receiptAction(requester,await makeReceipt([line(newNumber),replacement]),'submit');
+   await api('admin','/receipts/'+occupied.id+'/cancel',{version:occupied.version,reason:'Pending receipt'},409);
    const reviewPath=base(bundle)+'/'+correction.id+'/review';
    const blocked=await api(reviewer,reviewPath,{decision:'APPROVED'},409);
    assert.equal(blocked.error,'更正后的捆包号仍在入库单明细中，请在入库管理核对');
    assert.equal((await current(bundle.id)).bundle_no,oldNumber);
    assert.equal((await api(reviewer,base(bundle))).items[0].state,'PENDING');
    const rejected=await receiptAction(reviewer,occupied,'reject',{reason:'Wrong line entered for test'});
+   assert.equal(await claim(newNumber),undefined);
+   assert.equal(await claim(replacement.bundle_no),undefined);
+   const rejectedDetail=await api(requester,'/receipts/'+rejected.id);
+   assert.deepEqual(rejectedDetail.lines.map(row=>row.bundle_no),[newNumber,replacement.bundle_no]);
+   assert.equal(rejectedDetail.rejection_reason,'Wrong line entered for test');
+   const resubmitted=await receiptAction(requester,rejected,'submit');
    assert.equal((await claim(newNumber)).owner_id,rejected.id);
-   await saveDraft(rejected,[replacement]);
-   const approved=await api(reviewer,reviewPath,{decision:'APPROVED'});
+   await api(reviewer,reviewPath,{decision:'APPROVED'},409);
+   const released=await receiptAction(reviewer,resubmitted,'reject',{reason:'Release number for the verified correction'});
+   assert.equal(await claim(newNumber),undefined);
+   assert.equal((await api('admin',base(bundle))).items[0].can_review,true);
+   const approved=await api('admin',reviewPath,{decision:'APPROVED'});
    assert.equal(approved.bundle_no,newNumber);
    assert.equal((await searchNew()).items[0].uuid,bundle.id);
+   assert.equal((await current(bundle.id)).bundle_no,newNumber);
+   const blockedSubmit=await api(requester,'/receipts/'+released.id+'/submit',{version:released.version},409);
+   assert.equal(blockedSubmit.code,'DUPLICATE_BUNDLE_NO');
+   assert.equal((await api(requester,'/receipts/'+released.id)).status,'REJECTED');
+   assert.equal(await claim(replacement.bundle_no),undefined);
+   const review=(await api('admin',base(bundle))).items[0];
+   assert.equal(review.reviewer,'Audit admin');
    assert.equal((await api(requester,'/receipts/'+source.id)).lines[0].bundle_no,oldNumber);
    assert.equal((await api(requester,'/bundles/'+oldNumber+'/history')).bundle.uuid,bundle.id);
   });
-  await t.test('only the production manager may approve a verified number change on the same bundle',async()=>{
+  await t.test('the last line of a draft can be cancelled in the browser while keeping the receipt and audit history',async()=>{
+   const line={...E.receiptBundle(day,85),sheets_per_bundle:65,inbound_at:new Date().toISOString()};
+   const draft=await api(requester,'/receipts',{project_id:f.project,lines:[line]});
+   const route='/receipts/'+draft.id;
+   await api(operator,route+'/cancel',{version:draft.version,reason:'Attempt to cancel another operator’s receipt'},403);
+   await api(requester,route,{version:draft.version,lines:[]},400,'PATCH');
+   const {context,page}=await open(requester,'zh-CN',390);
+   try{
+    await page.goto(origin+route);
+    await page.locator('#edit-receipt').click();
+    const form=page.locator('#v26-receipt');
+    await form.getByRole('button',{name:'移除',exact:true}).click();
+    assert(!(await form.getByRole('button',{name:'保存草稿',exact:true}).isEnabled()));
+    const cancel=form.getByRole('button',{name:'取消入库单',exact:true});
+    await cancel.click();
+    await page.locator('#operation-confirm-cancel').click();
+    await cancel.click();
+    await page.locator('#operation-confirm-comment').fill('Single bundle entered on the wrong receipt');
+    const [cancelled]=await Promise.all([
+     page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1'+route+'/cancel'),
+     page.locator('#operation-confirm-accept').click()
+    ]);
+    assert.equal(cancelled.status(),200,await cancelled.text());
+    await page.getByText('流程已终止',{exact:true}).waitFor();
+    await page.locator('.business-table').getByRole('cell',{name:line.bundle_no,exact:true}).waitFor();
+    const history=page.locator('.r10-history tbody tr').filter({hasText:'Single bundle entered on the wrong receipt'});
+    await history.getByText('取消入库单',{exact:true}).waitFor();
+    assert.equal(await page.locator('#edit-receipt').count(),0);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   }finally{await context.close();}
+   const saved=await api(requester,route);
+   assert.equal(saved.status,'CANCELLED');
+   assert.equal(saved.lines.length,1);
+   assert.equal(saved.lines[0].bundle_no,line.bundle_no);
+   assert.equal(saved.cancel_reason,'Single bundle entered on the wrong receipt');
+   assert.equal((await c.query('SELECT 1 FROM bundle_number_registry WHERE number_key=v265_bundle_key($1)',[line.bundle_no])).rowCount,0);
+   assert((await api(requester,'/v34/lists/receipts?status=CANCELLED')).items.some(row=>row.id===draft.id));
+   await api(requester,route+'/submit',{version:saved.version},409);
+   await api(requester,route,{version:saved.version,lines:[line]},409,'PATCH');
+   await api(requester,'/receipts',{project_id:f.project,lines:[line]});
+  });
+  await t.test('an authorized manager approves a verified number change on the same bundle',async()=>{
    const target=E.receiptBundle(day,92,1),newNumber=target.bundle_no+'A';
    const oldUrl='/inventory/'+renumbered.bundle_no,newUrl='/inventory/'+newNumber;
    const change=(row,no,extra={})=>({version:row.version,changes:{bundle_no:no,...extra},reason:'Verified against the physical bundle label'});
@@ -229,7 +288,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     assert(await form.locator('[name=production_date]').evaluate(input=>input.readOnly));
     await form.locator('[name=reason]').fill('Verified against the physical bundle label');
     await form.getByRole('button',{name:'提交审核'}).click();
-    await p.getByText('待生产管理部经理审批',{exact:true}).waitFor();
+    await p.getByText('待改号审批',{exact:true}).waitFor();
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    }finally{await entry.context.close();}
    const pending=(await api(reviewer,base(renumbered))).items[0];
@@ -237,8 +296,8 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert.equal(pending.changes.bundle_no,newNumber);
    assert.equal(pending.changes.production_date,target.production_date);
    assert.equal((await current(renumbered.id)).bundle_no,renumbered.bundle_no);
-   assert.equal((await api('admin',base(renumbered))).items[0].can_review,false);
-   await api('admin',base(renumbered)+'/'+pending.id+'/review',{decision:'APPROVED'},403);
+   assert.equal((await api('admin',base(renumbered))).items[0].can_review,true);
+   await api(operator,base(renumbered)+'/'+pending.id+'/review',{decision:'APPROVED'},403);
    await api(requester,base(renumbered)+'/'+pending.id+'/review',{decision:'APPROVED'},403);
    assert.equal((await api(reviewer,base(renumbered))).items[0].can_review,true);
 
@@ -247,7 +306,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    try{
     const p=approver.page;await p.goto(origin+'/overview?management=todos');
     const task=p.locator('tr').filter({has:p.locator('a[href="'+oldUrl+'"]')});
-    await task.getByText('Bundle Number Correction Awaiting Production Manager Approval',{exact:true}).waitFor();
+    await task.getByText('Bundle Number Correction Awaiting Approval',{exact:true}).waitFor();
     await task.getByRole('link',{name:'Document Details'}).click();
     await p.locator('#bundle-correction-records').getByRole('button',{name:'Approve',exact:true}).click();
     await p.locator('#operation-confirm-accept').click();
@@ -285,7 +344,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     const permission=p.locator('.s46-r2-matrix input[value="'+numberReview+'"]');
     await permission.waitFor();
     assert(await permission.isChecked());
-    assert.match(await permission.getAttribute('aria-description'),/铜业务审批限以下岗位.*生产管理部经理/);
+    assert.match(await permission.getAttribute('aria-description'),/铜业务审批限以下岗位.*生产管理部经理.*系统管理员/);
    }finally{await manager.context.close();}
   });
    await t.test('request and manager approval from the bundle detail and tasks',async()=>{

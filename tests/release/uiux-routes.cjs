@@ -121,7 +121,7 @@ function pages(ids){
  add('co-export-license-edit','/export-licenses/:id/edit',[CO],{example:'coPermitDraft',state:'applying'});
  add('sales-new','/sales-plans/new',BOTH,{roles:['sales_operator']});
  for(const [product,prefix] of [[CU,'cu'],[CO,'co']]){
-  add(prefix+'-sales-detail','/sales-plans/:id',[product],{example:prefix+'Plan',screenshot:true,state:'approved, with historical invoice confirmation when matched'});
+  add(prefix+'-sales-detail','/sales-plans/:id',[product],{example:prefix+'Plan',screenshot:true,state:'stock issue and invoice confirmation with actual loading dates'});
   add(prefix+'-sales-edit','/sales-plans/:id/edit',[product],{example:prefix+'Plan'});
   add(prefix+'-dispatch','/sales-plans/:id/dispatch',[product],{example:prefix+'Plan',screenshot:true,roles:['logistics_manager','sales_operator','sales_manager'],state:'vehicle search, month transfer, original workbook restoration, duplicate sheet check and removal evidence'});
  }
@@ -131,8 +131,8 @@ function pages(ids){
  add('legacy-sales-shipping','/preparation/plans/:id/shipping',[CU],{example:'cuPlan'});
  add('receipts','/receipts',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor','production_manager']});
  add('receipt-new','/receipts/new',BOTH,{screenshot:true,roles:['logistics_field_operator'],state:'copper production date validation and cobalt plan selection'});
- add('cu-receipt','/receipts/:id',[CU],{example:'cuReceipt',state:'A4 archive with complete receipt rows and business columns'});
- add('cu-receipt-edit','/receipts/:id/edit',[CU],{example:'cuReceiptDraft',state:'draft with production date validation'});
+ add('cu-receipt','/receipts/:id',[CU],{example:'cuReceipt',state:'A4 archive, return and retained receipt cancellation history'});
+ add('cu-receipt-edit','/receipts/:id/edit',[CU],{example:'cuReceiptDraft',state:'production date validation and cancellation after removing the last line'});
  add('cu-receipt-import','/receipts/import',[CU],{state:'localized receipt template, Excel upload with letter suffix and production date validation'});
  add('co-prep','/receipts/:id',[CO],{example:'coPrep',screenshot:true,state:'completed or whole-batch reversal, archive across bag pages',roles:['site_supervisor','logistics_manager']});
  add('co-prep-work','/receipts/:id',[CO],{example:'coPrepEditable',screenshot:true,state:'editable',roles:['logistics_field_operator','site_supervisor']});

@@ -60,7 +60,7 @@ window.SalesReviewUI={
   const search=plan.can_confirm_invoice?'<div class="business-toolbar"><button type="button" class="button secondary" id="sales-history-find">'+
    t('核对历史装箱单','Review Historical Packing Lists')+'</button><button type="button" class="button secondary" id="sales-history-auto">'+
    t('自动关联历史装箱单','Auto-Link Historical Packing Lists')+'</button></div>':'';
-  const headings=[['装车单','Loading Order'],['备货批次','Preparation Batch'],['车辆','Truck'],['出库净重','Stock Issue Net Weight'],['装车发票号','Shipment Invoice No.'],['开票状态','Invoice Status'],['操作','Actions']];
+  const headings=[['备货批次','Preparation Batch'],['车辆','Truck'],['出库净重','Stock Issue Net Weight'],['装车发票号','Shipment Invoice No.'],['装车日期','Loading Date'],['开票状态','Invoice Status'],['操作','Actions']];
   const cells=rows.map((row,index)=>{
    const invoice=row.invoice_no||row.source_invoice_no||'',edit=plan.can_confirm_invoice&&!row.confirmed_at&&!invoice;
    const number=edit?'<input id="sales-invoice-'+index+'" maxlength="160" aria-label="'+esc(t('发票号','Invoice Number')+' · '+row.batch_no)+'">':esc(invoice||'—');
@@ -68,10 +68,11 @@ window.SalesReviewUI={
    const actor=[row.confirmed_by_name,row.confirmed_at?BusinessTime.display(row.confirmed_at):null].filter(Boolean).join(' · ');
    const action=row.confirmed_at?esc(actor):
     plan.can_confirm_invoice?'<button type="button" class="button secondary compact" data-confirm-invoice="'+index+'">'+t('确认开票','Confirm Invoice')+'</button>':'—';
-   const values=[esc(row.loading_no)+(row.historical_source_id?'<small>'+t('历史装箱单','Historical Packing List')+'</small>':''),esc(row.batch_no),esc(row.truck_no||'—'),row.unknown_packages?'—':Sales468.weight(row.net_mt),number,state,action];
+   const batch=esc(row.batch_no)+(row.historical_source_id?'<small>'+t('历史装箱单','Historical Packing List')+'</small>':'');
+   const values=[batch,esc(row.truck_no||'—'),row.unknown_packages?'—':Sales468.weight(row.net_mt),number,esc(row.loading_date||'—'),state,action];
    return '<tr>'+values.map((value,i)=>'<td data-label="'+esc(t(...headings[i]))+'">'+value+'</td>').join('')+'</tr>';
   });
-  const table=rows.length?ExportLicenses.table(headings,cells,'sales-invoice-table',true,{numeric:[3],actions:[6]}):
+  const table=rows.length?ExportLicenses.table(headings,cells,'sales-invoice-table',true,{numeric:[2],actions:[6]}):
    '<p>'+t('暂无正式出库或已关联历史批次。','No posted or linked historical batches.')+'</p>';
   return '<section class="panel user-form" id="sales-invoice-batches" data-no-i18n><h2>'+title+'</h2>'+search+
    '<p>'+t('销售确认开票后，该批次净重计入履约。','Net weight counts toward fulfilment after Sales confirms the invoice.')+'</p>'+table+'<p class="wms-feedback" id="sales-history-result" role="status"></p><p class="error" id="sales-invoice-error" role="alert"></p></section>';

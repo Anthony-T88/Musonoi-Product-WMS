@@ -359,6 +359,8 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   const path='/cobalt/sales-workflow/plans/'+sales.id,detail=await api(path);
   const batch=detail.posted_batches.find(row=>row.loading_id===matched.order.id);
   assert.equal(batch.batch_id,prep.id);assert.equal(batch.confirmed_at,null);
+  const {rows:[execution]}=await c.query('SELECT confirmed_at FROM co_load_executions WHERE order_id=$1',[matched.order.id]);
+  assert.equal(batch.loading_date,new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lubumbashi',year:'numeric',month:'2-digit',day:'2-digit'}).format(execution.confirmed_at));
   assert.equal(Number(detail.control.invoiced_net_weight),0);
   assert((await api('/cobalt/stock?stock_state=OUTBOUND&phase=OUTBOUND')).items.some(row=>row.preparation_id===prep.id));
   const body={loading_id:matched.order.id,batch_id:prep.id,invoice_no:batch.source_invoice_no||'SYNTHETIC-CO-INVOICE'};

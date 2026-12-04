@@ -16,6 +16,12 @@ const feedbackRequest=API.request.bind(API),managementPending=new Set();API.requ
  const data=detailUrl?await feedbackRequest(detailUrl):{},d=data.document||data.group||data,amount=d.weight_summary?.bundle_count??d.lines?.length??d.quantities?.effective_count??d.items?.filter(i=>!i.released_at).length??options.body?.bundle_ids?.length,documentNo=d.loading_plan?.packing_list_no||d.contract_no||d.code||$('business-title')?.textContent||document.title;
  let title='请确认操作影响',rows=[['关联业务单号',documentNo]],note=method==='DELETE'?'删除后保留业务历史，已关联业务可能阻止删除。':/manager-approve$/.test(url)?'最终审批将正式出库并扣减本单实际捆包库存。':/cancel$/.test(url)?'取消将解除允许释放的占用，仍有效的业务锁定继续保留。':'此操作将按既有业务规则生效，并保留审批及操作记录。';if(amount!==undefined)rows.push(['影响捆包数',amount]);
  if(/\/receipts\/[^/]+\/confirm$/.test(url)){title='请确认本批次捆包入库';rows=[['关联入库单号',d.code],['该批次入库捆包数',amount]];note='确认后按原有入库审核规则记账。';}
+ const receiptCancel=/^\/receipts\/[^/]+\/cancel$/.test(url);
+ if(receiptCancel){
+  title=I18n.label('取消入库单','Cancel Receipt');
+  rows=[[I18n.label('入库单号','Receipt No.'),d.code],[I18n.label('捆包数','Bundles'),amount]];
+  note=I18n.label('取消后保留单据和审批记录，并释放该单的捆包编号。','The receipt and its approval history will be kept, and its bundle numbers will be released.');
+ }
  if(/\/v26\/loads\/[^/]+\/(approve|depart|logistics-approve)$/.test(url)){
   const action=url.split('/').pop(),loadingReview=action==='approve';
   title=loadingReview?'请确认本车装车审核':I18n.label('确认出库日期申报','Confirm Stock Issue Date Declaration');
@@ -28,5 +34,13 @@ const feedbackRequest=API.request.bind(API),managementPending=new Set();API.requ
  if(/\/v261\/lots\/[^/]+\/cancel$/.test(url)){title='请确认取消备货单';rows=[['关联批次号',d.lot_no],['影响捆包数',amount]];note='确认已核实全部捆包的当前真实状态及所在位置？取消将保留所有历史。';}
  if(samplingReturn){const bundleId=url.match(/\/items\/([^/]+)\//)?.[1],item=d.items?.find(i=>i.id===bundleId);title='请确认完成取样';rows=[['关联批次号',d.lot_no],['捆包编号',item?.bundle_no||'—']];note='确认该捆包已返回并重新打包，随后继续检斤和铅封作业。';}
  const removal=method==='DELETE'&&/^\/plans\/[0-9a-f-]{36}\/dispatch\/vehicles\/[0-9a-f-]{36}$/.test(url)?options.confirmation:null;if(removal){title=removal.title;rows=removal.rows;note=removal.note;}
- const approval=/\/(approve|reject|confirm|review|manager-approve|logistics-approve|manager-reject|logistics-reject|depart|resolve|packing|commerce|gate|return-verify|reverse-request|reverse-authorize|reverse-confirm|reject-reversal|correct|reopen)$/.test(url),legacy=/^\/outbounds\//.test(url),key=/^\/receipts\/[^/]+\/reject$/.test(url)?'reason':legacy?'remark':removal?'reason':'note';if(!await OperationConfirm.ask({title,rows,note,comment:approval||contextual||!!removal,commentLabel:removal?.commentLabel,commentRequired:contextual||/(?:^|[-/])reject$/.test(url)||legacy||/\/(correct|reopen)$/.test(url),commentMax:/^\/receipts/.test(url)?500:1000,commentValue:options.body?.[key]||'',onComment:value=>{options.body||={};options.body[key]=value||(removal?'长期未到厂，手动删除':'');}}))throw Error(I18n.translate('操作已取消'));}
+ const approval=/\/(approve|reject|confirm|review|manager-approve|logistics-approve|manager-reject|logistics-reject|depart|resolve|packing|commerce|gate|return-verify|reverse-request|reverse-authorize|reverse-confirm|reject-reversal|correct|reopen)$/.test(url);
+ const legacy=/^\/outbounds\//.test(url),receiptReason=receiptCancel||/^\/receipts\/[^/]+\/reject$/.test(url);
+ const key=receiptReason||removal?'reason':legacy?'remark':'note';
+ if(!await OperationConfirm.ask({title,rows,note,comment:approval||contextual||!!removal||receiptCancel,
+  commentLabel:receiptCancel?I18n.label('取消原因（必填）','Cancellation Reason (Required)'):removal?.commentLabel,
+  commentRequired:receiptCancel||contextual||/(?:^|[-/])reject$/.test(url)||legacy||/\/(correct|reopen)$/.test(url),
+  commentMax:/^\/receipts/.test(url)?500:1000,commentValue:options.body?.[key]||'',
+  onComment:value=>{options.body||={};options.body[key]=value||(removal?'长期未到厂，手动删除':'');}
+ }))throw Error(I18n.translate('操作已取消'));}
  const r=await feedbackRequest(url,options);if(business)notify('操作成功');return r;}catch(e){if(business&&e.message!==I18n.translate('操作已取消'))notify(I18n.translate('操作失败')+'：'+e.message);throw e;}finally{if(business){managementPending.delete(signature);if(button?.isConnected&&!wasDisabled)button.disabled=false;}}};

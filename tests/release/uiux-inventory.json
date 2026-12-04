@@ -522,7 +522,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "approved, with historical invoice confirmation when matched",
+      "state": "stock issue and invoice confirmation with actual loading dates",
       "template": "/sales-plans/:id"
     },
     {
@@ -546,7 +546,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "approved, with historical invoice confirmation when matched",
+      "state": "stock issue and invoice confirmation with actual loading dates",
       "template": "/sales-plans/:id"
     },
     {
@@ -620,7 +620,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "A4 archive with complete receipt rows and business columns",
+      "state": "A4 archive, return and retained receipt cancellation history",
       "template": "/receipts/:id"
     },
     {
@@ -628,7 +628,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "draft with production date validation",
+      "state": "production date validation and cancellation after removing the last line",
       "template": "/receipts/:id/edit"
     },
     {

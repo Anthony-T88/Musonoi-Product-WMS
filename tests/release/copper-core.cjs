@@ -637,6 +637,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const salesPath='/sales-workflow/plans/'+plan.id,postedBatch=(await api(salesPath)).posted_batches.find(row=>row.loading_id===load.id);
  assert.equal(postedBatch.batch_id,lot.id);
  assert.equal(postedBatch.confirmed_at,null);
+ assert.equal(postedBatch.loading_date,today);
  assert.equal(Number((await api(salesPath)).control.invoiced_net_weight),0);
  const invoiceBody={loading_id:load.id,batch_id:lot.id,invoice_no:postedBatch.source_invoice_no||'SYNTHETIC-CU-INVOICE'};
  await api(salesPath+'/confirm-invoice','logistics_field_operator',invoiceBody,403);

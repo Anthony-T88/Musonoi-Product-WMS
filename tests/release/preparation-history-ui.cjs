@@ -214,10 +214,11 @@ test('copper and cobalt preparation batches and historical navigation on indepen
    assert.equal(second.destination,'Synthetic Second Destination');
    const contractTable=co?'co_sales_contracts':'customer_contracts';
    const {rows:[contract]}=await c.query('SELECT contract_no FROM '+contractTable+' WHERE id=$1',[f.customers[product].contract]);
-   async function importTrip(suffix,shippingDay=day,truck=plate,invoice=true){
+   async function importTrip(suffix,shippingDay=day,truck=plate,invoice=true,loadingDay=null){
     const tag=truck+'-'+suffix,rows=Array.from({length:29},()=>[]);
     rows[0]=['PACKING LIST'];rows[2]=['','','','Packing List No:',tag+'-PL'];rows[3]=['','','','Lot No:',tag+'-LOT'];
     rows[4]=['','','','Contract No:',contract.contract_no];rows[6]=['','','','Shipping Date:',shippingDay];
+    if(loadingDay)rows[7]=['','','','Loading Date:',loadingDay];
     rows[21]=['Synthetic '+(co?'CO-AUDIT':'CU-AUDIT'),'','','',truck.replaceAll('-',' ')];
     rows[28]=['No','Description',co?'Bag No':'Bundle No',co?null:'Sheets Qty','Seal No','Net Weight (KG)','Gross Weight (KG)'];
     rows.push([1,'Synthetic',tag+'-UNIT',co?null:48,tag+'-SEAL',647,650],['Total',null,null,null,null,647,650]);
@@ -232,7 +233,8 @@ test('copper and cobalt preparation batches and historical navigation on indepen
     assert.equal(result.status,'IMPORTED');
     return {id:result.id,tag};
    }
-   const trip=await importTrip('FIRST'),other=await importTrip('SECOND'),older=await importTrip('OLDER','2020-03-05');
+   const archiveLoadingDay=new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
+   const trip=await importTrip('FIRST',day,plate,true,archiveLoadingDay),other=await importTrip('SECOND'),older=await importTrip('OLDER','2020-03-05');
    const sales=prefix(product)+'/sales-workflow/plans/';
    const matches=(await api('admin',product,sales+plan+'/historical-matches')).items;
    assert.deepEqual(new Set(matches.map(row=>row.source_id)),new Set([trip.id,other.id,older.id]));
@@ -253,10 +255,11 @@ test('copper and cobalt preparation batches and historical navigation on indepen
    assert.equal(matchedViaReview.arrived_at,null);
    assert.equal((await arrivals(plate,'WAITING_ARRIVAL')).length,1);
    await api('admin',product,sales+alternate+'/historical-matches',{source_id:older.id,dispatch_id:second.id},409);
-   fixtures[product].historicalTrip={alternate,other,older};
+   fixtures[product].historicalTrip={alternate,other,older,invoicePanel:{plan,tag:trip.tag,day:archiveLoadingDay}};
    let detail=await api('admin',product,sales+plan);
    const batch=detail.posted_batches.find(row=>row.historical_source_id===trip.id);
    assert.equal(batch.source_invoice_no,trip.tag+'-INV');
+   assert.equal(batch.loading_date,archiveLoadingDay);
    assert.equal(Number(batch.net_mt),0.647);
    assert.equal(batch.confirmed_at,null,'Manually linked records still require a sales confirmation');
    const confirmation={loading_id:trip.id,batch_id:trip.id,invoice_no:trip.tag+'-INV'};
@@ -306,6 +309,7 @@ test('copper and cobalt preparation batches and historical navigation on indepen
     assert(!options.arrivals.some(row=>row.id===uniqueArrival.id));
    }else await api('admin',product,'/loading-plans/unified',{sales_plan_id:plan,arrival_id:uniqueArrival.id},409);
    const paid=(await api('admin',product,sales+plan)).posted_batches.find(row=>row.historical_source_id===unique.id);
+   assert.equal(paid.loading_date,null);
    assert.equal(paid.invoice_no,unique.tag+'-INV');
    assert(paid.confirmed_at);
    assert.equal((await c.query('SELECT automatic FROM historical_sales_dispatch_links WHERE source_id=$1',[unique.id])).rows[0].automatic,true);
@@ -525,7 +529,7 @@ test('copper and cobalt preparation batches and historical navigation on indepen
    const browserVehicle=await dispatch(novemberPlan,browserPlate);
    assert.equal(browserVehicle.historical_source_id,browserTrip.id);
    fixtures[product].historicalTrip.browserDispatch={plan:novemberPlan,path:novemberBase,vehicle:browserVehicle,source:browserTrip};
-   fixtures[product].historicalTrip.verified={plate:earlierPlate,document:earlier.tag+'-PL',month:oldMonth,plan:oldPlan,
+   fixtures[product].historicalTrip.verified={plate:earlierPlate,document:earlier.tag+'-PL',batch:earlier.tag+'-LOT',month:oldMonth,plan:oldPlan,
     backfill:earlier.id,kept:unique.id,voided:missing.id};
   });
   await t.test('migration 207 backfills the original automated links and preserves existing confirmations',async()=>{
@@ -595,6 +599,25 @@ test('copper and cobalt preparation batches and historical navigation on indepen
    await page.addLocatorHandler(page.locator('#task-notice[open]'),()=>page.evaluate(()=>document.querySelector('#task-notice [data-task-dismiss]')?.click()));
    return {ctx,page,errors};
   }
+  for(const product of products)await t.test(product+' shows the loading date immediately before invoice status',async()=>{
+   const sample=fixtures[product].historicalTrip.invoicePanel;
+   const {ctx,page,errors}=await open('admin',product,cobalt(product)?390:1440);
+   try{
+    await page.goto(origin+'/sales-plans/'+sample.plan);
+    const table=page.locator('#sales-invoice-batches table');
+    const row=table.locator('tbody tr').filter({hasText:sample.tag+'-LOT'});
+    await row.waitFor();
+    const [dateLabel,statusLabel,orderLabel]=await page.evaluate(()=>[
+     I18n.label('装车日期','Loading Date'),I18n.label('开票状态','Invoice Status'),I18n.label('装车单','Loading Order')
+    ]);
+    const headings=await table.locator('thead th').allTextContents(),dateIndex=headings.indexOf(dateLabel);
+    assert(dateIndex>=0);
+    assert.equal(headings[dateIndex+1],statusLabel);
+    assert(!headings.includes(orderLabel));
+    assert.equal(await row.locator('td').nth(dateIndex).textContent(),sample.day);
+    assert.deepEqual(errors,[]);
+   }finally{await ctx.close();}
+  });
   for(const product of products)await t.test(product+' lets an operator remove an automatically matched dispatch from the sales plan',async()=>{
    const co=cobalt(product),{plan,path,vehicle,source}=fixtures[product].historicalTrip.browserDispatch;
    const {ctx,page,errors}=await open('admin',product,1440);
@@ -1281,10 +1304,10 @@ test('copper and cobalt preparation batches and historical navigation on indepen
     await page.locator('#operation-confirm-accept').click();
     const response=await linked;
     assert.equal(response.status(),200,await response.text());
-    await page.locator('#sales-invoice-table tbody tr').filter({hasText:other.tag+'-PL'}).waitFor();
+    await page.locator('#sales-invoice-table tbody tr').filter({hasText:other.tag+'-LOT'}).waitFor();
     const {verified}=fixtures[product].historicalTrip,co=cobalt(product);
     await page.goto(origin+'/sales-plans/'+verified.plan);
-    const invoice=page.locator('#sales-invoice-table tbody tr').filter({hasText:verified.document});
+    const invoice=page.locator('#sales-invoice-table tbody tr').filter({hasText:verified.batch});
     await invoice.waitFor();
     assert.match(await invoice.innerText(),/已确认|Confirmed/);
     const filters=new URLSearchParams({shipment_month:verified.month,truck_no:verified.plate,

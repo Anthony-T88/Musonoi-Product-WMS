@@ -96,7 +96,7 @@ window.Copper461={
   LOT_REVIEW:['待备货审核','Pending Preparation Review'],
   PREPARATION_REVERSAL_REVIEW:['待物流经理审核整批撤销','Whole-Batch Reversal Awaiting Logistics Manager Review'],
   BUNDLE_CORRECTION:['待生产管理部经理审核捆包更正','Bundle Correction Awaiting Production Manager Review'],
-  BUNDLE_NUMBER_CORRECTION:['待生产管理部经理审批捆包号更正','Bundle Number Correction Awaiting Production Manager Approval'],
+  BUNDLE_NUMBER_CORRECTION:['待审批捆包号更正','Bundle Number Correction Awaiting Approval'],
   OUTBOUND_DATE_LOGISTICS_REVIEW:['待物流经理审批出库日期更正','Stock Issue Date Correction Awaiting Logistics Manager Approval'],
   OUTBOUND_DATE_PRODUCTION_REVIEW:['待生产管理部经理审批出库日期更正','Stock Issue Date Correction Awaiting Production Manager Approval'],
   PREPARATION_PLAN_REVIEW:['待备货计划审核','Pending Preparation Plan Review'],

@@ -46,7 +46,7 @@ window.InventoryArchives={
    '捆包已锁定或库存资料已变化，请核对后重新申请':'The bundle is locked or has changed. Check its details before submitting a new request.',
    '此捆包已有待审核的更正申请':'A correction request is already pending for this bundle.',
    '请至少修改一项捆包资料':'Change at least one bundle field.',
-   '捆包号更正须由已获授权的生产管理部经理审核':'An authorized Production Manager must approve a bundle number correction.',
+   '捆包号更正须由已获授权的生产管理部经理或系统管理员审核':'An authorized Production Manager or System Administrator must approve a bundle number correction.',
    '当前捆包不可改号，请核对正式入库、库存占用、盘点及装车出库记录':'This bundle cannot be renumbered. Check its receipt, stock commitments, counts and shipping records.',
    '请核对捆包号格式及编号对应的生产日期':'Check the bundle number format and the production date it identifies.',
    '生产日期与更正后捆包号不一致':'The production date does not match the corrected bundle number.',
@@ -88,7 +88,7 @@ window.InventoryArchives={
   const rows=data.items.map(row=>{
    const changes=this.correctionChanges(row).map(([label,value])=>'<div>'+esc(label)+' · <span data-no-i18n>'+esc(value)+'</span></div>').join('');
    const state=row.state==='PENDING'&&row.changes.bundle_no?
-    t('待生产管理部经理审批','Awaiting Production Manager Approval'):t(...states[row.state]);
+    t('待改号审批','Awaiting Bundle Number Approval'):t(...states[row.state]);
    const buttons=row.can_review&&row.state==='PENDING'?'<button type="button" class="button primary compact" data-bundle-correction="'+row.id+'" data-decision="APPROVED">'+t('审核通过','Approve')+
     '</button> <button type="button" class="button secondary compact" data-bundle-correction="'+row.id+'" data-decision="REJECTED">'+t('退回','Return')+'</button>':'—';
    return [changes,esc(row.reason),this.time(row.requested_at)+' · '+this.text(row.requester),
@@ -120,7 +120,7 @@ window.InventoryArchives={
    seal_no:'type="text" maxlength="512"',production_date:'type="date"'};
   const numberField=bundle.number_available?'<label class="wms-field" data-field-span="full">'+t('更正后捆包号','New Bundle No.')+
    '<input name="bundle_no" maxlength="512" autocapitalize="characters" spellcheck="false" value="'+esc(bundle.bundle_no)+'">'+
-   '<small>'+t('改号由生产管理部经理审批。生产批次和日期按更正后的编号核对。','The Production Manager approves changes to the bundle number. The new number determines the production batch and date.')+'</small></label>':
+   '<small>'+t('改号由生产管理部经理或系统管理员审批。生产批次和日期按更正后的编号核对。','A Production Manager or System Administrator approves changes to the bundle number. The new number determines the production batch and date.')+'</small></label>':
    '<p data-field-span="full">'+t('当前捆包的入库或关联业务状态不允许改号。','The current receipt or related operations prevent changing this bundle number.')+'</p>';
   const details=Object.keys(attributes).map(field=>'<label class="wms-field">'+esc(t(...this.correctionFields[field]))+
    '<input name="'+field+'" '+attributes[field]+' value="'+esc(bundle[field]??'')+'"></label>').join('');
