@@ -940,7 +940,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "approval stage, reversed stock issue filter and correction links",
+      "state": "logistics review and final stock issue approval, reversed filter and correction links",
       "template": "/outbounds"
     },
     {

@@ -1,3 +1,7 @@
+# V4.9.2-ui17
+
+阴极铜出库审批状态显示沿用 `244_v492_bundle_correction_approval_blockers.sql` 为最新迁移。
+
 # V4.9.2-ui16
 
 `244_v492_bundle_correction_approval_blockers.sql` 将捆包更正档案和提交审批使用的拦截条件统一。区分当前库存状态、申请后的备货占用及资料更新。部署时沿用现有备份和迁移流程。

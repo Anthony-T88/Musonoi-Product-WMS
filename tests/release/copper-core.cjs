@@ -388,7 +388,15 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(p3detail.items[0].id,otherNumber);assert.equal(p3detail.items[0].preparation_batch,approvedWork.batch_no);
  const stockP3=await api('/inventory?'+new URLSearchParams({location:'P3-LEFTOVER',search:otherNumber}));assert.equal(stockP3.items[0].id,otherNumber);
  const p5=p3map.locations.find(x=>x.map_usage==='TEMPORARY');assert(p5);assert.equal(p5.current.bundle_count,0);
- for(const [action,role,extra]of [['depart','logistics_field_operator',{actual_departure:true,outbound_date:earlier}],['logistics-approve','logistics_manager',{}]])load=await api('/v26/loads/'+load.id+'/'+action,role,{version:load.version,...extra});
+ const workspace=async()=>(await api('/outbound-workspace?'+new URLSearchParams({search:load.code}))).items.find(row=>row.id===load.id);
+ load=await api('/v26/loads/'+load.id+'/depart','logistics_field_operator',{version:load.version,actual_departure:true,outbound_date:earlier});
+ const waitingForLogistics=await workspace();
+ assert.equal(waitingForLogistics.workflow_state,'DEPARTED_PENDING');
+ assert.equal(waitingForLogistics.logistics_review_by,null);
+ load=await api('/v26/loads/'+load.id+'/logistics-approve','logistics_manager',{version:load.version});
+ const waitingForProduction=await workspace();
+ assert.equal(waitingForProduction.workflow_state,'DEPARTED_PENDING');
+ assert.equal(waitingForProduction.logistics_review_by,f.accounts.find(account=>account.role==='logistics_manager').id);
  const bpPath='/customs/bp',bpIds=[load.id];
  const initialTemplate=await api(bpPath+'/template');
  const templateFields={...initialTemplate.fields,rccm:'SYNTHETIC-RCCM',id_nat:'SYNTHETIC-ID',nif:'SYNTHETIC-NIF',contact:'Synthetic contact'};

@@ -505,6 +505,36 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     await page.locator('#operation-confirm-accept').click();assert(await read.isChecked()&&await print.isChecked());
    }finally{await context.close();}
   });
+  await t.test('copper stock issue list and preview distinguish logistics review from final approval',async()=>{
+   const {context,page}=await open('logistics_manager','zh-CN',1440);
+   try{
+    const reviewerId=f.accounts.find(account=>account.role==='logistics_manager').id;
+    const row=(code,logistics_review_by)=>({
+     id:crypto.randomUUID(),code,lot_no:code,workflow_state:'DEPARTED_PENDING',status:'LOADED',
+     logistics_review_by,vehicle_no:'SYNTH-TRUCK',customer_name:'Synthetic customer',total_net_weight:'30.5125',
+     packing_list_no:code+'-PL',bundle_count:15,created_at:'2026-12-03T08:00:00Z',items:[]
+    });
+    const logistics=row('QA-LOGISTICS-PENDING',null),production=row('QA-FINAL-PENDING',reviewerId);
+    await page.route(url=>url.pathname==='/api/v1/outbound-workspace',route=>route.fulfill({json:{
+     items:[logistics,production],total:2,page:1,page_size:50,state_counts:{DEPARTED_PENDING:2},scope_total:2
+    }}));
+    for(const load of [logistics,production])await page.route('**/api/v1/loads/'+load.id,route=>route.fulfill({json:load}));
+    await page.goto(origin+'/outbounds');
+    const preview=page.locator('#op-preview');
+    for(const [load,label,step] of [[logistics,'待物流经理审核','物流'],[production,'待出库终审','终审']]){
+     const listed=page.locator('#op-table [data-op-row="'+load.id+'"]');
+     await listed.locator('.op-badge').getByText(label,{exact:true}).waitFor();
+     await listed.locator('[data-op-select]').click();
+     await preview.locator('.op-preview-body .op-badge').getByText(label,{exact:true}).waitFor();
+     await preview.locator('[aria-current=step] .op-flow-label').getByText(step,{exact:true}).waitFor();
+    }
+    assert.equal(await page.locator('#op-filter option[value=DEPARTED_PENDING]').textContent(),'待出库审批');
+    await page.evaluate(()=>OperationWorkspace.dispose());
+    const fallback=page.locator('#ux11-outbound-table tbody tr');
+    await fallback.filter({hasText:logistics.code}).getByRole('cell',{name:'待物流经理审核',exact:true}).waitFor();
+    await fallback.filter({hasText:production.code}).getByRole('cell',{name:'待出库终审',exact:true}).waitFor();
+   }finally{await context.close();}
+  });
   await t.test('stock issue browser sends the selected date and displays each correction approval stage',async()=>{
    const {context,page}=await open('admin','zh-CN',390);
    try{
