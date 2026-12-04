@@ -535,7 +535,7 @@ test('historical administrator reviews and cobalt map recovery in isolated TEST'
      finally{CanvasRenderingContext2D.prototype.fillText=fillText;XMLSerializer.prototype.serializeToString=serialize;}
     })
    ]);
-   assert.match(output.suggestedFilename(),/^StockMap-.*\.pdf$/);
+   assert.match(output.suggestedFilename(),/^\d{4}-\d{1,2}-\d{1,2} StockMap\.pdf$/);
    assert.equal(await output.failure(),null);
    assert.match(pdf.detail,/QA-MAP-BATCH.*2\.5000/);
    assert.doesNotMatch(pdf.detail,/新生产捆包堆存区|New Production Bundles Stock Area|QA-MAP-P5-BATCH|MUS-2026-325/);

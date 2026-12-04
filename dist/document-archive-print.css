@@ -1,0 +1,130 @@
+#wms-archive-print { display: none; }
+#wms-archive-print-button { margin-inline-start: .75rem; white-space: nowrap; vertical-align: middle; }
+#business-title:has(+ #wms-archive-print-button) { display: inline; }
+
+@page wms-archive {
+  size: A4 portrait;
+  margin: 11mm 11mm 14mm;
+  @bottom-center { content: counter(page) " / " counter(pages); font: 8pt "Segoe UI", sans-serif; }
+}
+@page wms-archive-wide {
+  size: A4 landscape;
+  margin: 10mm 11mm 13mm;
+  @bottom-center { content: counter(page) " / " counter(pages); font: 8pt "Segoe UI", sans-serif; }
+}
+
+@media print {
+  html:has(#wms-archive-print),
+  body:has(> #wms-archive-print) {
+    display: block !important;
+    overflow: visible !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  body:has(> #wms-archive-print) > :not(#wms-archive-print) { display: none !important; }
+  #wms-archive-print {
+    display: block;
+    page: wms-archive;
+    width: 100%;
+    margin: 0;
+    color: #111;
+    font: 10pt/1.35 "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  #wms-archive-print.paper-wide { page: wms-archive-wide; }
+  #wms-archive-print :is(section,article,header,div) { min-width: 0; }
+  #wms-archive-print .paper-header {
+    display: flex;
+    align-items: center;
+    gap: 4mm;
+    min-height: 13mm;
+    margin: 0 0 3mm;
+    padding-bottom: 2mm;
+    border-bottom: 1pt solid #303030;
+    break-inside: avoid;
+    break-after: avoid;
+  }
+  #wms-archive-print .paper-header img { width: 13mm; height: auto; flex: none; }
+  #wms-archive-print h1 { margin: 0; font-size: 17pt; line-height: 1.2; }
+  #wms-archive-print :is(h2,h3,h4,h5,h6,caption) {
+    margin: 2.5mm 0 1mm;
+    color: inherit;
+    text-align: left;
+    line-height: 1.25;
+    font-weight: 700;
+    break-after: avoid;
+  }
+  #wms-archive-print h2 { font-size: 12pt; }
+  #wms-archive-print :is(h3,h4,h5,h6,caption) { font-size: 10pt; }
+  #wms-archive-print :is(p,ul,ol,dl,pre) { margin: 0 0 1.5mm; }
+  #wms-archive-print :is(p,li) { orphans: 2; widows: 2; }
+  #wms-archive-print :is(ul,ol) { padding-inline-start: 5mm; }
+  #wms-archive-print :is(dl,dd) { margin-inline: 0; }
+  #wms-archive-print dt { font-weight: 600; }
+  #wms-archive-print pre { white-space: pre-wrap; font-size: 8pt; }
+  #wms-archive-print .paper-line { display: block; }
+  #wms-archive-print .paper-total { display: flex; gap: 1.5mm; margin: 1mm 0; }
+  #wms-archive-print .paper-field > strong { margin-inline-start: 1.5mm; }
+  #wms-archive-print .paper-identity { margin: 0 0 2mm; }
+  #wms-archive-print .paper-facts {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 0 3mm;
+    margin: 0 0 1.5mm;
+  }
+  #wms-archive-print .paper-facts > :is(div,article) {
+    padding: 1mm 0;
+    border-bottom: .45pt solid #b1b1b1;
+    break-inside: avoid;
+  }
+  #wms-archive-print .paper-facts > :is(div,article) > span:first-child { display: block; }
+  #wms-archive-print .paper-pairs {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,2fr);
+    gap: .7mm 2mm;
+  }
+  #wms-archive-print .paper-workflow { margin: 0 0 2mm; break-inside: avoid; }
+  #wms-archive-print .paper-workflow ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(25mm,1fr));
+    list-style: none;
+    gap: 1mm 2mm;
+    padding: 0;
+  }
+  #wms-archive-print .paper-step { padding-bottom: 1mm; border-bottom: .45pt solid #aaa; }
+  #wms-archive-print header:has(+ div > table) { break-after: avoid; }
+  #wms-archive-print .paper-notice { border: 1pt solid; padding: 2mm; font-weight: 700; }
+  #wms-archive-print table {
+    display: table;
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 2mm;
+    table-layout: fixed;
+    border-collapse: collapse;
+    color: inherit;
+    font-size: 9pt;
+    line-height: 1.24;
+  }
+  #wms-archive-print thead { display: table-header-group; break-inside: avoid; }
+  #wms-archive-print tbody { display: table-row-group; }
+  #wms-archive-print tfoot { display: table-footer-group; }
+  #wms-archive-print tr { display: table-row; break-inside: avoid; }
+  #wms-archive-print :is(th,td) {
+    display: table-cell;
+    min-width: 0;
+    padding: 1mm 1.1mm;
+    position: static;
+    color: inherit;
+    background: #fff;
+    border: .5pt solid #999;
+    text-align: left;
+    vertical-align: top;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #wms-archive-print th { font-weight: 700; border-bottom-color: #444; }
+}

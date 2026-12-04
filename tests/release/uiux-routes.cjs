@@ -131,10 +131,10 @@ function pages(ids){
  add('legacy-sales-shipping','/preparation/plans/:id/shipping',[CU],{example:'cuPlan'});
  add('receipts','/receipts',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor','production_manager']});
  add('receipt-new','/receipts/new',BOTH,{screenshot:true,roles:['logistics_field_operator'],state:'copper production date validation and cobalt plan selection'});
- add('cu-receipt','/receipts/:id',[CU],{example:'cuReceipt'});
+ add('cu-receipt','/receipts/:id',[CU],{example:'cuReceipt',state:'A4 archive with complete receipt rows and business columns'});
  add('cu-receipt-edit','/receipts/:id/edit',[CU],{example:'cuReceiptDraft',state:'draft with production date validation'});
  add('cu-receipt-import','/receipts/import',[CU],{state:'localized receipt template, Excel upload with letter suffix and production date validation'});
- add('co-prep','/receipts/:id',[CO],{example:'coPrep',screenshot:true,state:'completed or whole-batch reversal',roles:['site_supervisor','logistics_manager']});
+ add('co-prep','/receipts/:id',[CO],{example:'coPrep',screenshot:true,state:'completed or whole-batch reversal, archive across bag pages',roles:['site_supervisor','logistics_manager']});
  add('co-prep-work','/receipts/:id',[CO],{example:'coPrepEditable',screenshot:true,state:'editable',roles:['logistics_field_operator','site_supervisor']});
  add('co-prep-draft','/receipts/:id',[CO],{example:'coDraft',state:'draft'});
  add('co-prep-alias','/receipts/:id/work',[CO],{example:'coPrepEditable'});
@@ -146,7 +146,7 @@ function pages(ids){
  add('co-work-plan-detail','/preparation/work-plans/:id',[CO],{example:'coApprovedWork',screenshot:true,state:'approved with approval history'});
  add('cu-preparation-from-plan','/preparation/new',[CU],{query:'?preparation_plan=:id',example:'cuApprovedWork',screenshot:true,state:'approved plan'});
  add('co-preparation-from-plan','/receipts/new',[CO],{query:'?preparation_plan=:id',example:'coApprovedWork',screenshot:true,state:'approved plan'});
- add('cu-lot','/preparation/:id',[CU],{example:'cuLot',screenshot:true,state:'preparation detail, reselection after stock issue reversal, and whole-batch reversal',roles:['site_supervisor','logistics_manager','logistics_field_operator']});
+ add('cu-lot','/preparation/:id',[CU],{example:'cuLot',screenshot:true,state:'preparation detail, reselection after stock issue reversal, whole-batch reversal and unfiltered archive rows',roles:['site_supervisor','logistics_manager','logistics_field_operator']});
  add('co-preparation-alias','/preparation/:id',[CO],{example:'coPrep'});
  add('co-work-alias','/preparation/:id/work',[CO],{example:'coPrepEditable'});
  add('cu-sampling','/preparation/history-sampling',[CU],{state:'retired permission'});
@@ -167,10 +167,10 @@ function pages(ids){
  add('cu-plan-group-edit','/loading-plans/:id/edit',[CU],{example:'cuPlanGroup'});
  add('cu-plan-group-cancel','/loading-plans/:id/cancel',[CU],{example:'cuPlanGroup'});
  add('cu-plan-order-new','/loading-plans/:id/orders/new',[CU],{example:'cuPlanGroup'});
- add('cu-loading-plan','/loading-plans/orders/:id',[CU],{example:'cuPlanDoc',screenshot:true,state:'linked shipment month and current loading progress'});
+ add('cu-loading-plan','/loading-plans/orders/:id',[CU],{example:'cuPlanDoc',screenshot:true,state:'linked shipment month, current loading progress and A4 plan archive'});
  add('cu-loading-plan-edit','/loading-plans/orders/:id/edit',[CU],{example:'cuPlanDocEditable'});
  add('cu-loading-plan-cancel','/loading-plans/orders/:id/cancel',[CU],{example:'cuPlanDoc'});
- add('co-loading-plan','/loading-plans/orders/:id',[CO],{example:'coPlanDoc',state:'loading plan details with cancellation and history',screenshot:true});
+ add('co-loading-plan','/loading-plans/orders/:id',[CO],{example:'coPlanDoc',state:'loading plan details with cancellation, history and A4 archive',screenshot:true});
  add('co-loading-edit','/loading-plans/:id/edit',[CO],{example:'coDraftPlan',state:'draft'});
  add('co-loading-execution','/loading-plans/execution/:id',[CO],{example:'coLoad'});
  add('outbounds','/outbounds',BOTH,{screenshot:true,roles:['logistics_manager','production_manager'],state:'approval stage, reversed stock issue filter and correction links'});
@@ -186,10 +186,10 @@ function pages(ids){
  add('weight-settings','/outbounds/weight-settings',BOTH);
  add('cu-loads','/outbounds/loads',[CU]);
  add('cu-load-new','/outbounds/loads/new',[CU]);
- add('cu-load-detail','/outbounds/loads/:id',[CU],{example:'cuLoad',screenshot:true,state:'posted stock issue, controlled physical return, itemized blockers and pending reverification'});
+ add('cu-load-detail','/outbounds/loads/:id',[CU],{example:'cuLoad',screenshot:true,state:'posted stock issue, controlled physical return, itemized blockers, pending reverification and A4 vehicle archive'});
  add('cu-load-matching','/outbounds/loads/:id/matching',[CU],{example:'cuLoadPending',state:'pending'});
- add('cu-outbound-detail','/outbounds/:id',[CU],{example:'cuOutbound'});
- add('co-outbound-detail','/outbounds/:id',[CO],{example:'coLoad',screenshot:true,state:'posted stock issue and date correction with administrator self-review'});
+ add('cu-outbound-detail','/outbounds/:id',[CU],{example:'cuOutbound',state:'stock issue detail and A4 archive'});
+ add('co-outbound-detail','/outbounds/:id',[CO],{example:'coLoad',screenshot:true,state:'posted stock issue, administrator date correction and archived paged approvals'});
  add('cu-corrections','/outbounds/corrections',[CU]);
  add('cu-correction-detail','/outbounds/corrections/:id',[CU],{example:'cuCorrection',state:'authorized load cancellation and retained correction history'});
  add('cu-prepared-return','/outbounds/corrections/:id',[CU],{example:'cuPreparedReturn',state:'recorded approval and verified return to the original prepared slot'});
@@ -213,7 +213,7 @@ function pages(ids){
   add('historical-'+area,'/'+area+'/historical',BOTH,{state:'imported list'});
  add('cu-historical-stock','/inventory/historical/:id',[CU],{example:'cuHistoryUnit',state:'historical outbound'});
  add('co-historical-stock','/inventory/historical/:id',[CO],{example:'coHistoryBatch',state:'historical outbound'});
- add('cu-historical-receipt','/receipts/historical/:id',[CU],{example:'cuHistoryReceipt',state:'historical posted receipt'});
+ add('cu-historical-receipt','/receipts/historical/:id',[CU],{example:'cuHistoryReceipt',state:'historical posted receipt and original details in A4 archive'});
  add('co-historical-plan','/loading-plans/historical/:id',[CO],{example:'coHistoryPlan',state:'historical plan'});
  add('stocktakes','/stocktaking',BOTH,{screenshot:true,roles:['site_supervisor','production_manager']});
  add('stocktake-new','/stocktaking/new',BOTH);

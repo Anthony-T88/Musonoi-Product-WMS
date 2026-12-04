@@ -620,7 +620,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "standard",
+      "state": "A4 archive with complete receipt rows and business columns",
       "template": "/receipts/:id"
     },
     {
@@ -644,7 +644,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "completed or whole-batch reversal",
+      "state": "completed or whole-batch reversal, archive across bag pages",
       "template": "/receipts/:id"
     },
     {
@@ -744,7 +744,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "preparation detail, reselection after stock issue reversal, and whole-batch reversal",
+      "state": "preparation detail, reselection after stock issue reversal, whole-batch reversal and unfiltered archive rows",
       "template": "/preparation/:id"
     },
     {
@@ -891,7 +891,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "linked shipment month and current loading progress",
+      "state": "linked shipment month, current loading progress and A4 plan archive",
       "template": "/loading-plans/orders/:id"
     },
     {
@@ -915,7 +915,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "loading plan details with cancellation and history",
+      "state": "loading plan details with cancellation, history and A4 archive",
       "template": "/loading-plans/orders/:id"
     },
     {
@@ -1054,7 +1054,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "posted stock issue, controlled physical return, itemized blockers and pending reverification",
+      "state": "posted stock issue, controlled physical return, itemized blockers, pending reverification and A4 vehicle archive",
       "template": "/outbounds/loads/:id"
     },
     {
@@ -1070,7 +1070,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "standard",
+      "state": "stock issue detail and A4 archive",
       "template": "/outbounds/:id"
     },
     {
@@ -1078,7 +1078,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "posted stock issue and date correction with administrator self-review",
+      "state": "posted stock issue, administrator date correction and archived paged approvals",
       "template": "/outbounds/:id"
     },
     {
@@ -1293,7 +1293,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "historical posted receipt",
+      "state": "historical posted receipt and original details in A4 archive",
       "template": "/receipts/historical/:id"
     },
     {
