@@ -10,6 +10,9 @@ const errors={
  BUNDLE_CORRECTION_NOT_FOUND:[404,'捆包不存在或超出权限'],
  BUNDLE_CORRECTION_ROLE:[403,'当前账号无权办理捆包信息更正'],
  BUNDLE_CORRECTION_STALE_OR_LOCKED:[409,'捆包已锁定或库存资料已变化，请核对后重新申请'],
+ BUNDLE_CORRECTION_STOCK_UNAVAILABLE:[409,'当前库存或作业状态限制更正，请先核对该捆包的库存及关联作业。'],
+ BUNDLE_CORRECTION_RESERVATION_AFTER_REQUEST:[409,'申请提交后该捆包曾被备货占用。请退回原申请，核对后重新提交。'],
+ BUNDLE_CORRECTION_VERSION_CHANGED:[409,'申请提交后捆包资料已更新。请退回原申请，按最新档案重新提交。'],
  BUNDLE_CORRECTION_ALREADY_REVIEWED:[409,'该申请已办理，请刷新页面'],
  BUNDLE_CORRECTION_INVALID:[400,'请填写有效的捆包资料及更正原因'],
  BUNDLE_CORRECTION_NO_CHANGE:[400,'请至少修改一项捆包资料'],
@@ -56,11 +59,14 @@ async function register({app,pool,permitted,csrf}){
  app.get(base,{preHandler:read},req=>I.transaction(pool,async c=>{
   const bundle=await visible(c,req,B.uuid(req.params.id));
   const {rows}=await c.query(`SELECT q.id,q.bundle_version,q.original,q.changes,q.reason,q.requested_at,q.state,
-   q.reviewed_at,q.review_note,u.display_name requester,v.display_name reviewer,q.requester_id=$2 AS own_request
+   q.reviewed_at,q.review_note,u.display_name requester,v.display_name reviewer,q.requester_id=$2 AS own_request,
+   CASE WHEN q.state='PENDING' THEN bundle_correction_approval_blocker(q.bundle_id,q.bundle_version,q.requested_at,q.changes?'bundle_no')
+   END AS blocked_by
    FROM bundle_corrections q JOIN users u ON u.id=q.requester_id LEFT JOIN users v ON v.id=q.reviewer_id
    WHERE q.bundle_id=$1 ORDER BY (q.state='PENDING') DESC,q.requested_at DESC,q.id LIMIT 20`,[bundle.id,req.user.id]);
   const request=canRequest(req);
-  return {bundle,items:rows.map(row=>({...row,can_review:(!row.own_request||request)&&
+  return {bundle,items:rows.map(({blocked_by,...row})=>({...row,approval_blocked_reason:errors[blocked_by]?.[1]??null,
+    can_review:(!row.own_request||request)&&
     (row.changes.bundle_no?canReviewNumber(req):canReview(req))})),
    can_request:request&&bundle.available&&!rows.some(row=>row.state==='PENDING'),can_review:canReviewAny(req)};
  }));

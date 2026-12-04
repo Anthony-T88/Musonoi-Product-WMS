@@ -44,6 +44,9 @@ window.InventoryArchives={
  correctionError(error){
   const english={
    '捆包已锁定或库存资料已变化，请核对后重新申请':'The bundle is locked or has changed. Check its details before submitting a new request.',
+   '当前库存或作业状态限制更正，请先核对该捆包的库存及关联作业。':'The current stock or work status blocks approval. Check the bundle and its related operations.',
+   '申请提交后该捆包曾被备货占用。请退回原申请，核对后重新提交。':'The bundle was reserved for preparation after submission. Return the request for verification and resubmission.',
+   '申请提交后捆包资料已更新。请退回原申请，按最新档案重新提交。':'The bundle details changed after submission. Return the request for resubmission from the current bundle record.',
    '此捆包已有待审核的更正申请':'A correction request is already pending for this bundle.',
    '请至少修改一项捆包资料':'Change at least one bundle field.',
    '捆包号更正须由已获授权的生产管理部经理或系统管理员审核':'An authorized Production Manager or System Administrator must approve a bundle number correction.',
@@ -89,10 +92,14 @@ window.InventoryArchives={
    const changes=this.correctionChanges(row).map(([label,value])=>'<div>'+esc(label)+' · <span data-no-i18n>'+esc(value)+'</span></div>').join('');
    const state=row.state==='PENDING'&&row.changes.bundle_no?
     t('待改号审批','Awaiting Bundle Number Approval'):t(...states[row.state]);
-   const buttons=row.can_review&&row.state==='PENDING'?'<button type="button" class="button primary compact" data-bundle-correction="'+row.id+'" data-decision="APPROVED">'+t('审核通过','Approve')+
+   const blocked=row.approval_blocked_reason;
+   const reason=blocked?'<div id="bundle-correction-block-'+row.id+'" class="wms-feedback error" data-no-i18n>'+
+    esc(this.correctionError({message:blocked}))+'</div>':'';
+   const buttons=row.can_review&&row.state==='PENDING'?'<button type="button" class="button primary compact" data-bundle-correction="'+row.id+'" data-decision="APPROVED"'+
+    (blocked?' disabled aria-describedby="bundle-correction-block-'+row.id+'"':'')+'>'+t('审核通过','Approve')+
     '</button> <button type="button" class="button secondary compact" data-bundle-correction="'+row.id+'" data-decision="REJECTED">'+t('退回','Return')+'</button>':'—';
    return [changes,esc(row.reason),this.time(row.requested_at)+' · '+this.text(row.requester),
-    esc(state),this.text(row.reviewer)+(row.reviewed_at?' · '+this.time(row.reviewed_at):'')+
+    esc(state)+reason,this.text(row.reviewer)+(row.reviewed_at?' · '+this.time(row.reviewed_at):'')+
      (row.review_note?'<div>'+esc(row.review_note)+'</div>':''),buttons];
   });
   slot.innerHTML=this.section('捆包信息更正记录','Bundle Correction History',this.table([

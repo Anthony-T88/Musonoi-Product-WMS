@@ -3,6 +3,9 @@ const test=require('node:test'),assert=require('node:assert/strict'),crypto=requ
  {chromium}=require('playwright'),E=require('./environment.cjs'),P=require('./preparation-fixture.cjs');
 const cu='CU_CATHODE',requester='production_operator',reviewer='production_manager',operator='logistics_field_operator';
 const numberReview='inventory:correct-number-review';
+const activeStockBlock='当前库存或作业状态限制更正，请先核对该捆包的库存及关联作业。';
+const preparationBlock='申请提交后该捆包曾被备货占用。请退回原申请，核对后重新提交。';
+const updatedBundleBlock='申请提交后捆包资料已更新。请退回原申请，按最新档案重新提交。';
 test('bundle corrections and permission dependencies with a fresh TEST database',async t=>{
  const {client:c,name}=await E.database();let app,browser;
  try{
@@ -50,10 +53,13 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert(saved.permissions.includes('gate:exit')&&saved.permissions.includes('gate:read')&&!saved.permissions.includes('gate:print'));
 
   });
-  await t.test('locked stock, approval roles and the old direct edit boundary',async()=>{
+  await t.test('a bundle number request is blocked after preparation until it is returned and resubmitted',async()=>{
    await api('logistics_office_operator',base(main),proposed(main),403);
    await api('admin','/v262/bundles/'+main.id+'/sheets',{version:main.version,sheets_per_bundle:51,reason:'Should require approval'},409,'PATCH');
-   const draft=await api(operator,base(second),proposed(second));
+   const correctedNumber=E.receiptBundle(day,90,1).bundle_no;
+   const draft=await api(operator,base(second),{
+    version:second.version,changes:{bundle_no:correctedNumber},reason:'Verified physical bundle label'
+   });
    await api(requester,base(second),proposed(second),409);
    await api(operator,base(second)+'/'+draft.id+'/review',{decision:'APPROVED'},403);
    assert.equal((await current(second.id)).sheets_per_bundle,48);
@@ -63,12 +69,24 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    const slot=await api('admin','/masters/locations',{project_id:f.project,warehouse_id:f.warehouse,code:'P1-01',active:true});
    await c.query("UPDATE locations SET map_usage='FORMAL',map_cell_code='P1-01' WHERE id=$1",[slot.id]);
    const work=await api(operator,'/v261/lots',{preparation_plan_id:plan.id,planned_location_id:slot.id,items:[{bundle_id:second.id,sample_required:false}]});
-   await api(reviewer,base(second)+'/'+draft.id+'/review',{decision:'APPROVED'},409);
-   assert(!(await api(operator,base(second))).can_request);
+   const blocked=await api(reviewer,base(second)+'/'+draft.id+'/review',{decision:'APPROVED'},409);
+   assert.equal(blocked.error,activeStockBlock);
+   const lockedDetails=await api(operator,base(second));
+   assert(!lockedDetails.can_request);
+   assert.equal(lockedDetails.items[0].approval_blocked_reason,activeStockBlock);
    await api(operator,'/v262/lots/'+work.id+'/revoke',{version:work.version,reason:'Synthetic unlocked',work_stopped:true,physical_state_verified:true});
-   await api(reviewer,base(second)+'/'+draft.id+'/review',{decision:'APPROVED'},409);
+   const released=await api(reviewer,base(second));
+   assert(released.bundle.available);
+   assert.equal(released.items[0].approval_blocked_reason,preparationBlock);
+   const outdated=await api(reviewer,base(second)+'/'+draft.id+'/review',{decision:'APPROVED'},409);
+   assert.equal(outdated.error,preparationBlock);
    await api(reviewer,base(second)+'/'+draft.id+'/review',{decision:'REJECTED',note:'Preparation locking happened during review'});
    assert.equal((await current(second.id)).sheets_per_bundle,48);
+   const refreshed=await api(operator,base(second),{
+    version:(await current(second.id)).version,changes:{bundle_no:correctedNumber},reason:'Verified after preparation was cancelled'
+   });
+   const approved=await api(reviewer,base(second)+'/'+refreshed.id+'/review',{decision:'APPROVED'});
+   assert.equal(approved.bundle_no,correctedNumber);
   });
   await t.test('approved seal correction releases the old number for a different preparation bundle',async()=>{
    const planApi=(role,product,url,body)=>api(role,url,body);
@@ -211,7 +229,34 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    const released=await receiptAction(reviewer,resubmitted,'reject',{reason:'Release number for the verified correction'});
    assert.equal(await claim(newNumber),undefined);
    assert.equal((await api('admin',base(bundle))).items[0].can_review,true);
-   const approved=await api('admin',reviewPath,{decision:'APPROVED'});
+   // Advance the synthetic stock record while its bundle number remains unchanged and available.
+   await c.query('UPDATE bundles SET version=version+1 WHERE id=$1',[bundle.id]);
+   const stale=await api('admin',base(bundle));
+   assert(stale.bundle.number_available);
+   assert.equal(stale.items[0].approval_blocked_reason,updatedBundleBlock);
+   assert.equal((await api('admin',reviewPath,{decision:'APPROVED'},409)).error,updatedBundleBlock);
+   const {context,page}=await open('admin','zh-CN',390);
+   try{
+    await page.goto(origin+'/inventory/'+oldNumber);
+    const record=page.locator('#bundle-correction-records tr').filter({hasText:updatedBundleBlock});
+    await record.getByText(updatedBundleBlock,{exact:true}).waitFor();
+    assert(await record.getByRole('button',{name:'审核通过',exact:true}).isDisabled());
+    await record.getByRole('button',{name:'退回',exact:true}).click();
+    const dialog=page.locator('#operation-confirm');
+    await dialog.locator('#operation-confirm-comment').fill('The stock record changed after the request');
+    await dialog.locator('#operation-confirm-accept').click();
+    await record.waitFor({state:'detached'});
+    await page.locator('#bundle-correction-records').getByText('已退回',{exact:true}).waitFor();
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   }finally{await context.close();}
+   const returned=(await api(requester,base(bundle))).items.find(row=>row.id===correction.id);
+   assert.equal(returned.state,'REJECTED');
+   assert.equal(returned.review_note,'The stock record changed after the request');
+   const renewed=await api(requester,base(bundle),{
+    version:(await current(bundle.id)).version,changes:{bundle_no:newNumber},reason:'Verified current bundle record'
+   });
+   assert.equal((await api('admin',base(bundle))).items[0].approval_blocked_reason,null);
+   const approved=await api('admin',base(bundle)+'/'+renewed.id+'/review',{decision:'APPROVED'});
    assert.equal(approved.bundle_no,newNumber);
    assert.equal((await searchNew()).items[0].uuid,bundle.id);
    assert.equal((await current(bundle.id)).bundle_no,newNumber);
@@ -219,7 +264,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert.equal(blockedSubmit.code,'DUPLICATE_BUNDLE_NO');
    assert.equal((await api(requester,'/receipts/'+released.id)).status,'REJECTED');
    assert.equal(await claim(replacement.bundle_no),undefined);
-   const review=(await api('admin',base(bundle))).items[0];
+   const review=(await api('admin',base(bundle))).items.find(row=>row.id===renewed.id);
    assert.equal(review.reviewer,'Audit admin');
    assert.equal((await api(requester,'/receipts/'+source.id)).lines[0].bundle_no,oldNumber);
    assert.equal((await api(requester,'/bundles/'+oldNumber+'/history')).bundle.uuid,bundle.id);

@@ -973,6 +973,10 @@
     {
       "version": "243_v492_receipt_lifecycle_and_bundle_approvers.sql",
       "checksum": "57fb0bcdf4883f149ffa876286023ddb052c39c48c576461d419ae0d20744681"
+    },
+    {
+      "version": "244_v492_bundle_correction_approval_blockers.sql",
+      "checksum": "496973b8902d29fe7f3b0cd7241eb89d115ab6461ef35efdaebf19ff4c4dc5dd"
     }
   ]
 }

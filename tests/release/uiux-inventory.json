@@ -234,7 +234,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "bundle information correction, receipt number conflicts, production manager approval and former number lookup",
+      "state": "bundle correction, number conflicts, approval blockers, return and former number lookup",
       "template": "/inventory/:id"
     },
     {

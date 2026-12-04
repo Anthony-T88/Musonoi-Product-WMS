@@ -91,7 +91,7 @@ function pages(ids){
  add('overview-detail','/overview/details',BOTH,{query:'?metric=physical'});
  add('warnings','/overview/warning-settings',[CU]);
  add('inventory','/inventory',BOTH,{screenshot:true,roles:['production_operator','customer_admin']});
- add('cu-bag','/inventory/:id',[CU],{example:'cuBundle',state:'bundle information correction, receipt number conflicts, production manager approval and former number lookup'});
+ add('cu-bag','/inventory/:id',[CU],{example:'cuBundle',state:'bundle correction, number conflicts, approval blockers, return and former number lookup'});
  add('cu-bag-history','/inventory/:id/history',[CU],{example:'cuBundle'});
  add('co-stock-detail','/inventory/:id',[CO],{example:'coPrep',screenshot:true});
  add('co-stock-archive','/inventory/:id/archive',[CO],{example:'coPrep',screenshot:true});
