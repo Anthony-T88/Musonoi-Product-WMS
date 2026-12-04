@@ -980,6 +980,12 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   assert(returnedList.items.some(row=>row.id===load.id&&row.status==='REVERSED'));
   assert(!(await api('/v34/lists/loads?'+new URLSearchParams({search:load.code,status:'OUTBOUND'}))).items.some(row=>row.id===load.id));
   assert(!(await api(bpPath)).items.some(row=>row.source_ids.includes(load.id)));
+  const returnedBP=bpPath+'/'+bpDoc.id;
+  assert.equal((await api(returnedBP)).source_pending,true);
+  assert.equal((await api(bpPath+'?'+new URLSearchParams(archiveFilters))).documents[0].source_pending,true);
+  assert.equal((await request(returnedBP+'/print')).statusCode,409);
+  assert.equal((await request(returnedBP+'/excel?revision=2')).statusCode,409);
+  assert.equal((await request(returnedBP+'/print?revision=1')).statusCode,200);
   assert(!(await api(salesPath)).posted_batches.some(row=>row.loading_id===load.id));
   assert.equal((await api(outboundByDate)).outbound.vehicles,previousOutbound.vehicles-1);
   assert.equal((await c.query('SELECT count(*)::int n FROM sales_invoice_confirmations WHERE loading_id=$1',[load.id])).rows[0].n,1);
@@ -1044,8 +1050,31 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   steps.push('copper formal return preserves original outbound evidence, reopens only returned preparation stock and allows independent reapproval');
   let postedAgain=nextLoad;
   for(const [action,role,fields]of [['approve','site_supervisor',{}],['depart','logistics_field_operator',{actual_departure:true,outbound_date:today}],
-   ['logistics-approve','logistics_manager',{}],['manager-approve','production_manager',{}]])
+   ['logistics-approve','logistics_manager',{}]])
    postedAgain=await api('/v26/loads/'+nextLoad.id+'/'+action,role,{version:postedAgain.version,...fields});
+  await api(returnedBP+'/sync','admin',{revision:2},409);
+  assert.equal((await api(returnedBP)).revision,2);
+  postedAgain=await api('/v26/loads/'+nextLoad.id+'/manager-approve','production_manager',{version:postedAgain.version});
+  const updatedBP=await api(returnedBP);
+  assert.equal(updatedBP.number,bpDoc.document_no);
+  assert.deepEqual(updatedBP.source_ids,[nextLoad.id]);
+  assert.deepEqual(updatedBP.versions.map(row=>row.revision),[3,2,1]);
+  assert.equal(updatedBP.source_pending,false);
+  assert.equal(updatedBP.header.border,'Mokambo');
+  const refreshedRow=(await api(returnedBP+'/batches')).items[0];
+  assert.equal(Number(refreshedRow.net_mt),2.0375);
+  assert.equal(Number(refreshedRow.gross_mt),2.04);
+  assert.equal(refreshedRow.truck,returnPlate);
+  assert.match((await request(returnedBP+'/print')).body,/>2\.038</);
+  const bpExcel=new(require('exceljs').Workbook)();
+  await bpExcel.xlsx.load((await request(returnedBP+'/excel')).rawPayload);
+  const bpExcelValues=bpExcel.worksheets[0].getSheetValues().flat();
+  assert(bpExcelValues.includes(2.0375));
+  assert(bpExcelValues.includes(2.04));
+  const priorExcel=new(require('exceljs').Workbook)();
+  await priorExcel.xlsx.load((await request(returnedBP+'/excel?revision=1')).rawPayload);
+  assert(priorExcel.worksheets[0].getSheetValues().flat().includes(Number(bpRows[0].net_mt)));
+  assert.match((await request(returnedBP+'/print?revision=2')).body,/Mokambo/);
   const keepRequest=await api(correctionBase,'admin',{...returnRequest,loading_id:nextLoad.id,version:postedAgain.version,
    details:{return_target:'PREPARED',physical_return_verified:true,physical_evidence:'Synthetic physical return to the original preparation slot'}});
   const keepApplied=await stage(await stage(await stage(keepRequest,'authorize'),'verify-return'),'apply');
@@ -1467,6 +1496,12 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const oldPackingArchive='/shipping/'+departureLoad.id+'/packing-list.xlsx';
  const issuedBeforeUnload=await request(oldPackingArchive+'?revision=2');
  assert.equal(issuedBeforeUnload.statusCode,200);
+ const unloadBPSources=[departureLoad.id,revisionOrders[0]];
+ const beforeUnloadSource=await api(bpPath+'/preview','admin',{ids:unloadBPSources});
+ const unloadedBP=await api(bpPath,'admin',{...bpBody,number:'SYNTHETIC-BP-UNLOAD-'+seq,
+  ids:unloadBPSources,token:beforeUnloadSource.token,agency_id:activeAgency.id,agency_version:activeAgency.version});
+ const unloadedBPPath=bpPath+'/'+unloadedBP.id;
+ const unaffectedBPRow=(await api(unloadedBPPath)).rows.find(row=>row.id===revisionOrders[0]);
  const unloadRequest=await api(correctionBase,'admin',{loading_id:departureLoad.id,version:departureLoad.version,
   kind:'CANCEL_LOAD',reason:'Synthetic unloading after vehicle correction',
   details:{return_target:'PREPARED',physical_return_verified:true,physical_evidence:'Matching original slot, net weight and seal'}});
@@ -1487,6 +1522,8 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(repeated.statusCode,200,repeated.body);
  assert.deepEqual(repeated.json(),completed.json());
  assert.equal((await api('/loads/'+departureLoad.id)).status,'CANCELLED');
+ assert.equal((await api(unloadedBPPath)).source_pending,true);
+ assert.equal((await request(unloadedBPPath+'/print')).statusCode,409);
  assert.equal((await api(correctionBase+'/'+unloadRequest.id)).preparation_recovery.state,'PRESERVED');
  const unloadedLot=await api('/v261/lots/'+startedReturnLot.id);
  assert.equal(unloadedLot.workflow_state,'PREPARED');
@@ -1523,8 +1560,24 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   bundle_ids:[returnBundle.id]});
  for(const [action,role,extra] of [
   ['approve','site_supervisor',{}],['depart','logistics_field_operator',{actual_departure:true,outbound_date:today}],
-  ['logistics-approve','logistics_manager',{}],['manager-approve','production_manager',{}]
+  ['logistics-approve','logistics_manager',{}]
  ])rebuilt=await api('/v26/loads/'+rebuilt.id+'/'+action,role,{version:rebuilt.version,...extra});
+ // A replacement posted by an older release is synchronized through the BP archive.
+ const bpIssueActor=f.accounts.find(account=>account.role==='production_manager').id;
+ rebuilt=(await c.query('SELECT * FROM v26_load_action($1,$2,$3,$4,$5)',[bpIssueActor,rebuilt.id,rebuilt.version,'manager-approve',{}])).rows[0];
+ assert.equal(rebuilt.workflow_state,'OUTBOUND');
+ assert.equal((await api(unloadedBPPath)).source_pending,true);
+ assert(!(await api(bpPath)).items.some(row=>row.source_ids.includes(rebuilt.id)));
+ assert((await api(bpPath+'?'+new URLSearchParams({document_id:unloadedBP.id,batch_no:unloadedLot.lot_no}))).items.some(row=>row.source_ids.includes(rebuilt.id)));
+ await api(unloadedBPPath+'/sync','limited_viewer',{revision:1},403);
+ const syncedBP=await api(unloadedBPPath+'/sync','admin',{revision:1});
+ assert.equal(syncedBP.document_no,unloadedBP.document_no);
+ assert.equal(syncedBP.revision,2);
+ const syncedDocument=await api(unloadedBPPath);
+ assert.deepEqual([...syncedDocument.source_ids].sort(),[rebuilt.id,revisionOrders[0]].sort());
+ assert.deepEqual(syncedDocument.rows.find(row=>row.id===revisionOrders[0]),unaffectedBPRow);
+ assert.equal((await request(unloadedBPPath+'/print')).statusCode,200);
+ await api(unloadedBPPath+'/sync','admin',{revision:1},409);
  await arrivalProgress('OUTBOUND');
  const legacyFilter=await api(arrivalPath+'&status=PLANNED');
  assert.equal(legacyFilter.items[0].arrival_state,'OUTBOUND');

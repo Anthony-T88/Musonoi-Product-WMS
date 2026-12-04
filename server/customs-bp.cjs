@@ -34,7 +34,7 @@ const coSql=`SELECT l.id,l.code,l.version,d.version plan_version,e.version execu
  round(l.actual_net_kg/1000,6)::text net_mt,round(l.actual_gross_kg/1000,6)::text gross_mt,
  to_jsonb(ARRAY[sp.warehouse_id]) warehouses ${coFrom}`;
 const cuTruck='vehicle.vehicle_no';
-const cuFrom=withDetails=>`FROM loading_orders l JOIN copper_customers c ON c.id=l.customer_id
+const cuFrom=(withDetails,scoped=true)=>`FROM loading_orders l JOIN copper_customers c ON c.id=l.customer_id
  JOIN copper_loading_vehicle vehicle ON vehicle.loading_id=l.id
  LEFT JOIN loading_plan_matches m ON m.loading_id=l.id LEFT JOIN loading_plan_documents d ON d.id=m.document_id
  LEFT JOIN export_transport t ON t.loading_id=l.id
@@ -53,8 +53,8 @@ const cuFrom=withDetails=>`FROM loading_orders l JOIN copper_customers c ON c.id
  WHERE l.logistics_review_by IS NOT NULL AND l.logistics_review_at IS NOT NULL
  AND x.quantity>0 AND (l.workflow_state='OUTBOUND' AND (${S.posted}) OR l.workflow_state='DEPARTED_PENDING' AND l.status NOT IN('CANCELLED','REVERSED'))
  AND NOT EXISTS(SELECT 1 FROM outbound_corrections cr WHERE cr.loading_id=l.id
-  AND (cr.status IN('REQUESTED','AUTHORIZED','RETURN_VERIFIED') OR cr.kind='RETURN_OUTBOUND' AND cr.status='APPLIED')) AND ${S.scope}`;
-const cuSql=`SELECT l.id,l.code,l.version,d.version plan_version,NULL::integer execution_version,l.project_id,l.customer_id,
+  AND (cr.status IN('REQUESTED','AUTHORIZED','RETURN_VERIFIED') OR cr.kind='RETURN_OUTBOUND' AND cr.status='APPLIED'))${scoped?' AND '+S.scope:''}`;
+const cuSql=(scoped=true)=>`SELECT l.id,l.code,l.version,d.version plan_version,NULL::integer execution_version,l.project_id,l.customer_id,
  c.name customer,x.batch,x.batch_nos,coalesce((l.loaded_at AT TIME ZONE 'Africa/Lubumbashi')::date,d.planned_load_date)::text loading_date,
  l.logistics_review_at approved_at,l.workflow_state state,
  coalesce(nullif(d.transporter,''),nullif(t.fields->>'forwarder',''),l.carrier) transporter,
@@ -66,7 +66,7 @@ const cuSql=`SELECT l.id,l.code,l.version,d.version plan_version,NULL::integer e
  coalesce(nullif(a.passport_no,''),t.fields->>'passport_no') passport,
  coalesce((SELECT k.document_no FROM packing_list_documents k WHERE k.loading_id=l.id),d.packing_list_no) packing_list_no,
  coalesce(nullif(d.export_license_no,''),t.fields->>'eb_license') license,
- x.quantity,x.net_mt,x.gross_mt,to_jsonb(x.warehouses) warehouses ${cuFrom(true)}`;
+ x.quantity,x.net_mt,x.gross_mt,to_jsonb(x.warehouses) warehouses ${cuFrom(true,scoped)}`;
 const coList=`SELECT l.id,l.code,sp.project_id,sp.customer_id,c.name customer,${coBatch} batch,ARRAY[upper(btrim(${coBatch}))] batch_nos,
  l.transport_snapshot->>'truck_no' truck,e.logistics_at approved_at,round(l.actual_net_kg/1000,6)::text net_mt ${coFrom}`;
 const cuList=`SELECT l.id,l.code,l.project_id,l.customer_id,c.name customer,x.batch,x.batch_nos,${cuTruck} truck,l.logistics_review_at approved_at,x.net_mt ${cuFrom(false)}`;
@@ -82,9 +82,11 @@ const scopeFor=rows=>[...new Map(rows.flatMap(row=>row.warehouses.map(warehouse_
  const scope={project_id:row.project_id,customer_id:row.customer_id,warehouse_id};
  return [JSON.stringify(scope),scope];
 }))).values()];
-const coords=co=>co?coSql:cuSql;
+const coords=co=>co?coSql:cuSql();
 const join=(rows,key)=>[...new Set(rows.map(row=>row[key]).filter(Boolean))].sort().join(' / ');
 const date=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lubumbashi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const retiredCopperSource=alias=>`(${alias}.status IN('CANCELLED','REVERSED') OR ${require('./copper-returns.cjs').applied(alias+'.id')})`;
+const pendingCopperSources=ids=>`EXISTS(SELECT 1 FROM loading_orders retired WHERE retired.id=ANY(${ids}) AND ${retiredCopperSource('retired')})`;
 
 function text(value,max){
  if(typeof value!=='string'||value.length>max||/[\x00-\x1f]/.test(value))throw B.error(400,'BP_INVALID_FIELD');
@@ -125,7 +127,8 @@ async function list(c,req){
  const size=Number(q.page_size||10),documentSize=Number(q.document_page_size||10);
  if(![page,documentPage].every(n=>Number.isInteger(n)&&n>=1&&n<=100000)||
   ![size,documentSize].every(n=>[10,25,50,100].includes(n)))throw B.error(400,'BP_INVALID_FIELD');
- const customer=q.customer_id?B.uuid(q.customer_id):null,generatedDate=q.generated_date?B.date(q.generated_date):null;
+ const doc=q.document_id?await archived(c,req,null,q.document_id):null;
+ const customer=doc?.customer_id||(q.customer_id?B.uuid(q.customer_id):null),generatedDate=q.generated_date?B.date(q.generated_date):null;
  const batch=text(q.batch_no||'',160),documentNo=text(q.document_no||'',80),legacy=text(q.search||'',160);
  const {rows:[result]}=await c.query(`WITH eligible AS MATERIALIZED (
   ${co?coList:cuList}
@@ -133,11 +136,13 @@ async function list(c,req){
   SELECT COALESCE(NULLIF(batch,''),id::text) batch_key,customer_id,max(batch) batch,max(customer) customer,
    string_agg(DISTINCT truck,' / ' ORDER BY truck) truck,max(approved_at) approved_at,array_agg(id ORDER BY id) source_ids,
    CASE WHEN count(*)=count(net_mt) THEN sum(net_mt::numeric)::text END net_mt
-  FROM eligible WHERE NOT ${claimed('eligible','$2')} AND ($3::uuid IS NULL OR customer_id=$3) AND ($4='' OR strpos(lower(batch),lower($4))>0)
+  FROM eligible WHERE NOT ${claimed('eligible','$2','$12')} AND ($3::uuid IS NULL OR customer_id=$3)
+    AND ($13::uuid IS NULL OR project_id=$13) AND ($4='' OR strpos(lower(batch),lower($4))>0)
   GROUP BY batch_key,customer_id HAVING bool_or($7='' OR strpos(lower(concat_ws(' ',batch,code,customer,truck)),lower($7))>0)
  ), visible AS MATERIALIZED (
   SELECT d.id,coalesce(nullif(r.snapshot->>'number',''),d.document_no) document_no,d.created_at,
    coalesce(r.snapshot->'source_context',d.source_context) source_context,coalesce(r.snapshot,d.snapshot) snapshot,
+   coalesce(d.current_source_ids,d.source_ids) source_ids,
    cardinality(coalesce(d.current_source_ids,d.source_ids)) vehicle_count,coalesce(r.revision,1) revision
   FROM customs_bp_documents d LEFT JOIN LATERAL (SELECT revision,snapshot FROM customs_bp_revisions
    WHERE document_id=d.id ORDER BY revision DESC LIMIT 1) r ON true
@@ -161,10 +166,11 @@ async function list(c,req){
   coalesce((SELECT jsonb_agg(f ORDER BY approved_at DESC,batch_key,customer_id)
    FROM (SELECT * FROM grouped ORDER BY approved_at DESC,batch_key,customer_id LIMIT $8 OFFSET $9) f),'[]') items,
   coalesce((SELECT jsonb_agg(f ORDER BY created_at DESC,id) FROM (
-   SELECT id,document_no,created_at,vehicle_count,revision,snapshot->'header'->>'customer' customer,
+   SELECT id,document_no,created_at,vehicle_count,revision,${co?'false':pendingCopperSources('source_ids')} source_pending,snapshot->'header'->>'customer' customer,
     snapshot->'total'->>'net_mt' net_mt,snapshot->'total'->>'gross_mt' gross_mt FROM bp_page) f),'[]') documents,
   coalesce((SELECT jsonb_agg(customers ORDER BY name,id) FROM customers),'[]') customer_options`,
- [req.user.id,req.productCode,customer,batch,documentNo,generatedDate,legacy,size,(page-1)*size,documentSize,(documentPage-1)*documentSize]);
+ [req.user.id,req.productCode,customer,batch,documentNo,generatedDate,legacy,size,(page-1)*size,documentSize,(documentPage-1)*documentSize,
+  doc?.id||null,doc?.project_id||null]);
  return {...result,page,page_size:size,document_page:documentPage,document_page_size:documentSize};
 }
 function selection(body){
@@ -285,16 +291,17 @@ async function save(c,req){
  return {...doc,revision:1};
 }
 
-async function archived(c,req,revision=null,id=req.params.id){
+async function archived(c,req,revision=null,id=req.params.id,internal=false){
  const context="coalesce(r.snapshot->'source_context',d.source_context)";
  const doc=(await c.query(`SELECT d.id,d.document_no original_number,d.created_at,d.source_context->0->>'project_id' project_id,
   d.source_context->0->>'customer_id' customer_id,${context} source_context,coalesce(d.current_source_ids,d.source_ids) source_ids,
   coalesce(r.snapshot,d.snapshot) snapshot,
-  CASE WHEN $4::integer=1 THEN 1 ELSE coalesce(r.revision,1) END revision
+  CASE WHEN $4::integer=1 THEN 1 ELSE coalesce(r.revision,1) END revision,
+  coalesce((SELECT max(v.revision) FROM customs_bp_revisions v WHERE v.document_id=d.id),1) latest_revision
   FROM customs_bp_documents d LEFT JOIN LATERAL (
    SELECT snapshot,revision FROM customs_bp_revisions WHERE document_id=d.id AND ($4::integer IS NULL OR revision=$4::integer)
    ORDER BY revision DESC LIMIT 1) r ON true
-  WHERE d.product_code=$2 AND d.id=$3 AND ${clearanceScope(context)}`,
+  WHERE d.product_code=$2 AND d.id=$3 AND ${internal?'$1::uuid IS NOT NULL':clearanceScope(context)}`,
  [req.user.id,req.productCode,B.uuid(id),revision])).rows[0];
  if(!doc||revision!==null&&doc.revision!==revision)throw B.error(404,'BP_NOT_FOUND');
  const number=doc.revision===1?doc.original_number:doc.snapshot.number||doc.original_number;
@@ -328,6 +335,7 @@ function archiveForOutput(pool,req){
  const revision=req.query.revision===undefined?null:B.version(Number(req.query.revision));
  return C.readTransaction(pool,async c=>{
   const doc=await archived(c,req,revision);
+  if(doc.revision===doc.latest_revision&&await sourcePending(c,req,doc))throw B.error(409,'BP_SOURCE_PENDING');
   return {...doc,snapshot:await withPrintIdentification(c,req.productCode,doc.snapshot)};
  });
 }
@@ -352,17 +360,103 @@ async function revised(c,req,doc,lock=false){
   if(ids.length===doc.source_ids.length&&ids.every(id=>doc.source_ids.includes(id)))throw B.error(400,'BP_BATCH_UNCHANGED');
   if(lock)await lockSources(c,req,ids,doc);
   const source=await chosen(c,req,ids,doc);
+  if(await sourcePending(c,req,doc)&&source.rows.some(row=>!doc.source_ids.includes(row.id)&&row.state!=='OUTBOUND'))
+   throw B.error(409,'BP_SOURCE_PENDING');
   snapshot=await draft(c,req,source,{prior:doc.snapshot,lock});
   snapshot.source_context=scopeFor(source.rows);
   changed={ids,rows:source.rows,reason};
  }else{
   const basis=await archiveBasis(c,req,doc);
+  if(await sourcePending(c,req,doc))throw B.error(409,'BP_SOURCE_PENDING');
   const {agency_id,...fields}=await declaration(c,req,body,doc.project_id,{prior:doc.snapshot,lock});
   snapshot={...doc.snapshot,...basis,header:{...basis.header,...fields},agency_id};
  }
  snapshot.number=requested===doc.document_no?requested:
   await documentNumber(c,req.productCode,requested,{reserve:lock,documentId:doc.id});
  return {snapshot,changed};
+}
+
+async function sourcePending(c,req,doc){
+ if(req.productCode===CO)return false;
+ return (await c.query(`SELECT ${pendingCopperSources('$1::uuid[]')} pending`,[doc.source_ids])).rows[0].pending;
+}
+
+// A correction can replace an archived row only with the same lot and bundle identities.
+const assignments=loading=>`SELECT array_agg(i.bundle_id::text||'/'||r.allocation_id::text ORDER BY i.bundle_id) items
+ FROM loading_items i JOIN reservations r ON r.id=i.reservation_id WHERE i.loading_id=${loading} AND NOT i.plan_removed`;
+async function replacementOrders(c,ids){
+ const {rows}=await c.query(`SELECT old.id,candidates.ids
+  FROM loading_orders old
+  CROSS JOIN LATERAL (${assignments('old.id')}) original
+  CROSS JOIN LATERAL (
+   SELECT max(q.applied_at) returned_at FROM outbound_corrections q WHERE q.loading_id=old.id
+    AND q.kind IN('CANCEL_LOAD','RETURN_OUTBOUND') AND q.status='APPLIED' AND q.verified_at IS NOT NULL
+  ) evidence
+  CROSS JOIN LATERAL (
+   SELECT array_agg(next.id) ids FROM (
+    SELECT l.id FROM loading_orders l CROSS JOIN LATERAL (${assignments('l.id')}) actual
+    WHERE l.id<>old.id AND l.project_id=old.project_id AND l.customer_id=old.customer_id
+     AND l.workflow_state='OUTBOUND' AND ${S.posted} AND l.manager_at>evidence.returned_at
+     AND actual.items=original.items
+    LIMIT 2
+   ) next
+  ) candidates WHERE old.id=ANY($1::uuid[]) AND ${retiredCopperSource('old')}`,[ids]);
+ if(!rows.length||rows.some(row=>row.ids?.length!==1))return null;
+ return new Map(rows.map(row=>[row.id,row.ids[0]]));
+}
+
+async function synchronizeArchive(c,req,id,{internal=false,expected}={}){
+ await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['customs-bp-edit/'+id]);
+ const doc=await archived(c,req,null,id,internal);
+ if(expected!==undefined&&expected!==doc.revision)throw B.error(409,'BP_REVISION_CHANGED');
+ const replacements=await replacementOrders(c,doc.source_ids);
+ if(!replacements)return null;
+ const ids=doc.source_ids.map(source=>replacements.get(source)||source);
+ if(new Set(ids).size!==ids.length)return null;
+ const {rows:sources}=await c.query(`SELECT eligible.*,${claimed('eligible','$3','$4')} claimed FROM (${cuSql(!internal)}) eligible
+  WHERE eligible.id=ANY($2::uuid[]) AND $1::uuid IS NOT NULL`,[req.user.id,ids,req.productCode,doc.id]);
+ const archivedScope=new Set(doc.source_context.map(s=>[s.project_id,s.customer_id,s.warehouse_id].join('/')));
+ if(sources.length!==ids.length||sources.some(source=>source.claimed||source.project_id!==doc.project_id||source.customer_id!==doc.customer_id
+  || !source.batch_nos?.length||!source.warehouses.length||source.warehouses.some(warehouse=>!archivedScope.has([source.project_id,source.customer_id,warehouse].join('/')))))return null;
+
+ const byId=new Map(sources.map(source=>[source.id,source]));
+ const prior=doc.snapshot;
+ let rows,total;
+ try{
+  rows=prior.rows.map(row=>{
+   const next=byId.get(replacements.get(row.order_id));
+   return next?{...fieldMap(rowFieldsFrom(next),rowFields),order_id:next.id,code:next.code}:row;
+  });
+  if(rows.length!==ids.length||ids.some(source=>!rows.some(row=>row.order_id===source))||
+   rows.some(row=>!row.batch||!row.truck||!row.net_mt||!row.gross_mt))return null;
+  total=totals(rows,true);
+ }catch(error){
+  if(error.statusCode===400)return null;
+  throw error;
+ }
+ const heading=sourceHeader({customer:sources[0].customer,license:join(sources,'license'),loading_date:join(rows,'loading_date')},false);
+ const snapshot={...prior,source_context:doc.source_context,rows,total,header:{...prior.header,...heading},
+  original:{...prior.original,header:{...prior.original?.header,...heading},rows:rows.map(rowFieldsFrom)}};
+ const revision=doc.revision+1,reason='重新正式出库后同步 BP 明细及重量';
+ await claimBatches(c,req.productCode,id,sources,true);
+ await c.query('UPDATE customs_bp_documents SET current_source_ids=$2 WHERE id=$1',[id,ids]);
+ await c.query('INSERT INTO customs_bp_revisions(document_id,revision,snapshot,created_by,batch_change_reason) VALUES($1,$2,$3,$4,$5)',
+  [id,revision,snapshot,req.user.id,reason]);
+ await B.audit(c,req,'customs_bp_batches_revised','customs_bp_documents',id,
+  {document_no:doc.document_no,project_id:doc.project_id,product_code:req.productCode,revision:doc.revision,total:prior.total},
+  {document_no:doc.document_no,project_id:doc.project_id,product_code:req.productCode,revision,total,reason,
+   replacements:[...replacements].map(([old_id,new_id])=>({old_id,new_id}))});
+ return {id,document_no:doc.document_no,revision};
+}
+
+async function syncAfterCopperIssue(c,req,loadId){
+ if(req.productCode===CO)return;
+ const {rows}=await c.query(`SELECT DISTINCT d.id FROM loading_items next
+  JOIN loading_items previous ON previous.bundle_id=next.bundle_id AND NOT previous.plan_removed
+  JOIN loading_orders old ON old.id=previous.loading_id
+  JOIN customs_bp_documents d ON d.product_code=$2 AND coalesce(d.current_source_ids,d.source_ids) @> ARRAY[old.id]
+  WHERE next.loading_id=$1 AND NOT next.plan_removed AND ${retiredCopperSource('old')} ORDER BY d.id`,[loadId,req.productCode]);
+ for(const row of rows)await synchronizeArchive(c,req,row.id,{internal:true});
 }
 
 async function archiveBatches(c,req,rows){
@@ -481,7 +575,7 @@ function register({app,pool,permitted,csrf}){
     WHERE d.id=$2 AND ${clearanceScope("coalesce(v.snapshot->'source_context',d.source_context)")} ORDER BY v.revision DESC`,
     [req.user.id,doc.id]);
    return {...view,options:choices,project_id:doc.project_id,customer_id:doc.customer_id,source_ids:doc.source_ids,
-    agencies:await Agencies.list(c,req,doc.project_id),versions:rows};
+    agencies:await Agencies.list(c,req,doc.project_id),versions:rows,source_pending:await sourcePending(c,req,doc)};
   }));
   app.post(url+'/:id/print/preview',{preHandler:[permission,csrf]},req=>C.readTransaction(pool,async c=>{
    const {snapshot:prepared}=await revised(c,req,await archived(c,req));
@@ -489,6 +583,12 @@ function register({app,pool,permitted,csrf}){
    return {number:snapshot.number,content:E.content(snapshot)};
   }));
   app.patch(url+'/:id',{preHandler:[permission,csrf]},req=>B.mutate(pool,req,c=>editArchive(c,req)));
+  if(!co)app.post(url+'/:id/sync',{preHandler:[permission,csrf]},req=>B.mutate(pool,req,async c=>{
+   keys(req.body,{revision:0});
+   const result=await synchronizeArchive(c,req,B.uuid(req.params.id),{expected:B.version(req.body.revision)});
+   if(!result)throw B.error(409,'BP_SOURCE_PENDING');
+   return result;
+  }));
   app.get(url+'/:id/batches',{preHandler:permission},req=>C.readTransaction(pool,async c=>archiveBatches(c,req,(await archived(c,req)).snapshot.rows)));
   app.get(url+'/:id/print',{preHandler:permission},async(req,reply)=>{
    const doc=await archiveForOutput(pool,req);
@@ -501,4 +601,4 @@ function register({app,pool,permitted,csrf}){
  }
 }
 
-module.exports={register,allowed,totals};
+module.exports={register,allowed,totals,syncAfterCopperIssue};

@@ -505,6 +505,33 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     await page.locator('#operation-confirm-accept').click();assert(await read.isChecked()&&await print.isChecked());
    }finally{await context.close();}
   });
+  await t.test('a pending BP hides current output and shows the revised weights after synchronization',async()=>{
+   const {context,page}=await open('admin','zh-CN',1440);
+   try{
+    const id=crypto.randomUUID(),number='SYNTH-BP-RETURN';
+    let synced=false;
+    await page.route(url=>url.pathname==='/api/v1/customs/bp',route=>route.fulfill({json:{
+     items:[],total:0,document_total:1,page:1,page_size:10,document_page:1,document_page_size:10,customer_options:[],
+     documents:[{id,document_no:number,created_at:'2026-12-04T06:00:00Z',vehicle_count:1,revision:synced?2:1,
+      source_pending:!synced,customer:'Synthetic customer',net_mt:synced?'2.0100':'1.9900',gross_mt:synced?'2.0125':'1.9925'}]
+    }}));
+    await page.route('**/api/v1/customs/bp/'+id+'/sync',route=>{
+     assert.deepEqual(route.request().postDataJSON(),{revision:1});
+     synced=true;
+     return route.fulfill({json:{id,document_no:number,revision:2}});
+    });
+    await page.goto(origin+'/customs/bp?view=documents');
+    const row=page.locator('#customs-bp-documents tbody tr').filter({hasText:number}).first();
+    await row.getByText('待同步',{exact:true}).waitFor();
+    assert.equal(await row.getByRole('link',{name:'下载 Excel'}).count(),0);
+    assert.equal(await row.getByRole('link',{name:'预览 / 打印'}).count(),0);
+    await row.getByRole('button',{name:'同步出库数据'}).click();
+    await row.getByText('r2',{exact:true}).waitFor();
+    await row.getByRole('cell',{name:'2.010 MT',exact:true}).waitFor();
+    await row.getByRole('link',{name:'预览 / 打印'}).waitFor();
+    assert.match(await row.getByRole('link',{name:'下载 Excel'}).getAttribute('href'),/revision=2/);
+   }finally{await context.close();}
+  });
   await t.test('vehicle arrivals offer a new plan after the rejected loading plan is closed',async()=>{
    const {context,page}=await open('logistics_manager','zh-CN',1440);
    try{

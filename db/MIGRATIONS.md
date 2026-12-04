@@ -1,3 +1,7 @@
+# V4.9.3
+
+BP 出库同步复用已有 BP 版本与批次占用表，发布基线为 `248_v492_close_rejected_loading_plans.sql`。
+
 # V4.9.2-ui21
 
 `248_v492_close_rejected_loading_plans.sql` 同步关闭在装车审核阶段已驳回且无实际装车占用的阴极铜装车计划，保留原匹配和审批记录，并沿用现有取消规则释放占用。

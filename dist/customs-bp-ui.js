@@ -11,6 +11,7 @@ window.CustomsBP={
    BP_CUSTOMER_MISMATCH:['同一张BP表只能选择同一客户的批次。','Choose lots for a single customer per BP sheet.'],
    BP_NOT_FOUND:['BP表不存在或超出查看范围。','This BP sheet is unavailable in your scope.'],
    BP_SOURCE_CHANGED:['选中单据的审批或数据已变化，请重新选择并生成预览。','A selected document or approval changed. Select the lots again.'],
+   BP_SOURCE_PENDING:['请等待同批同捆重新出库终审。捆包或批次有变化时，请在BP表内修改批次。','Wait for final stock issue for the same lots and bundles. If the selection changed, use Change Lots on the BP sheet.'],
    BP_REQUIRED_DETAILS:['装车单缺少车头号、件数或重量，请补齐来源单据后重试。','Complete the truck plate, package count or weights on the loading order and try again.'],
    BP_DECLARATION_REQUIRED:['请选择运输方式、出境口岸、清关代理和签署日期。','Select the transport mode, exit border, customs agency and signature date.'],
    BP_TEMPLATE_FIELDS_REQUIRED:['请填写所有模板固定资料。','Complete all fixed template fields.'],
@@ -103,6 +104,7 @@ window.CustomsBP={
   };
   for(const button of document.querySelectorAll('[data-bp-expand]'))button.onclick=()=>this.expand(button);
   for(const button of document.querySelectorAll('[data-bp-edit-doc]'))button.onclick=()=>this.editDocument(button);
+  for(const button of document.querySelectorAll('[data-bp-sync]'))button.onclick=()=>this.syncDocument(button);
   this.bindTools();
   if(!archive)this.bindSelection(d.items);
   ProductContext.dirty=false;
@@ -111,15 +113,29 @@ window.CustomsBP={
   const t=this.t,headers=[['BP编号','BP Number'],['车辆数','Vehicles'],['客户','Customer'],['总净重','Total Net Weight'],['总毛重','Total Gross Weight'],['生成时间','Generated At'],['操作','Actions']];
   const rows=documents.flatMap(row=>{
    const id=esc(row.id),panel='customs-bp-batch-'+id,number=esc(row.document_no);
-   return ['<tr><td>'+number+' <span class="bp-archive-version">r'+row.revision+'</span></td><td>'+row.vehicle_count+'</td><td>'+esc(row.customer||'—')+'</td><td>'+
+   const output=row.source_pending?'<button type="button" class="button secondary compact" data-bp-sync="'+id+'" data-revision="'+row.revision+'">'+
+    t('同步出库数据','Sync Stock Issue Data')+'</button>':
+    this.excelLink(id,row.revision)+'<a class="button secondary compact" href="'+esc(API.link('/api/v1'+this.base()+'/'+id+'/print'))+
+     '" target="_blank" rel="noopener">'+t('预览 / 打印','Preview / Print')+'</a>';
+   return ['<tr><td>'+number+' <span class="bp-archive-version">r'+row.revision+'</span>'+
+    (row.source_pending?' <span class="bp-archive-version">'+t('待同步','Pending Sync')+'</span>':'')+
+    '</td><td>'+row.vehicle_count+'</td><td>'+esc(row.customer||'—')+'</td><td>'+
     esc(this.displayWeight(row.net_mt))+'</td><td>'+esc(this.displayWeight(row.gross_mt))+'</td><td>'+esc(BusinessTime.display(row.created_at))+
     '</td><td><div class="bp-archive-actions"><button type="button" class="button secondary compact" data-bp-expand="'+id+'" data-bp-number="'+number+
     '" aria-expanded="false" aria-controls="'+panel+'" aria-label="'+t('展开批次','Expand Lots')+' '+number+'">'+t('展开批次','Expand Lots')+
     '</button><button type="button" class="button secondary compact" data-bp-edit-doc="'+id+'" aria-label="'+t('编辑BP表 ','Edit BP Sheet ')+number+'">'+t('编辑','Edit')+
-    '</button>'+this.excelLink(id,row.revision)+'<a class="button secondary compact" href="'+esc(API.link('/api/v1'+this.base()+'/'+id+'/print'))+'" target="_blank" rel="noopener">'+t('预览 / 打印','Preview / Print')+'</a></div></td></tr>',
+    '</button>'+output+'</div></td></tr>',
     '<tr class="bp-batch-expansion" id="'+panel+'" hidden><td colspan="7"><div class="bp-batch-panel" aria-live="polite"></div></td></tr>'];
   });
   return ExportLicenses.table(headers,rows,'customs-bp-documents',true,{numeric:[1,3,4],actions:[6]});
+ },
+ async syncDocument(button){
+  button.disabled=true;
+  try{
+   await API.request(this.base()+'/'+button.dataset.bpSync+'/sync',{method:'POST',body:{revision:Number(button.dataset.revision)}});
+   if(button.isConnected)await this.page();
+  }catch(error){if(button.isConnected)notify(this.feedback(error));}
+  finally{button.disabled=false;}
  },
  excelLink(id,revision,classes='button secondary compact'){
   return '<a class="'+classes+'" data-bp-excel href="'+esc(API.link('/api/v1'+this.base()+'/'+encodeURIComponent(id)+'/excel?revision='+revision))+
@@ -200,7 +216,7 @@ window.CustomsBP={
   const load=async page=>{
    const current=++sequence;error.textContent='';result=null;render();
    try{
-    const data=await API.request(base+'?'+new URLSearchParams({customer_id:d.customer_id,batch_no:filter,page}));
+    const data=await API.request(base+'?'+new URLSearchParams({document_id:d.id,customer_id:d.customer_id,batch_no:filter,page}));
     if(belongs()&&current===sequence){result=data;render();}
    }catch(failure){
     if(belongs()&&current===sequence){list.replaceChildren();error.textContent=this.feedback(failure);}
@@ -441,9 +457,14 @@ window.CustomsBP={
   const summary={...header,product,loading_date:BusinessTime.longDate(header.loading_date)};
   const facts=keys=>UI46Pages.factList(keys.map(key=>[labels.get(key),esc(summary[key]||'—')]));
   const history=d.versions?'<details class="bp-versions"><summary>'+t('历史版本','Revision History')+'</summary><ul>'+
-   d.versions.map(v=>'<li><a href="'+esc(API.link('/api/v1'+this.base()+'/'+encodeURIComponent(d.id)+'/print?revision='+v.revision))+'" target="_blank" rel="noopener">r'+v.revision+'</a> · '+
-   (v.document_no?esc(v.document_no)+' · ':'')+esc(BusinessTime.display(v.created_at))+(v.actor_name?' · '+esc(v.actor_name):'')+' · '+
-   this.excelLink(d.id,v.revision,'bp-version-download')+(v.batch_change_reason?'<div>'+esc(v.batch_change_reason)+'</div>':'')+'</li>').join('')+'</ul></details>':'';
+   d.versions.map(v=>{
+    const pending=d.source_pending&&v.revision===d.revision;
+    const version=pending?'r'+v.revision:'<a href="'+esc(API.link('/api/v1'+this.base()+'/'+encodeURIComponent(d.id)+'/print?revision='+v.revision))+
+     '" target="_blank" rel="noopener">r'+v.revision+'</a>';
+    return '<li>'+version+' · '+(v.document_no?esc(v.document_no)+' · ':'')+esc(BusinessTime.display(v.created_at))+
+     (v.actor_name?' · '+esc(v.actor_name):'')+(pending?'':' · '+this.excelLink(d.id,v.revision,'bp-version-download'))+
+     (v.batch_change_reason?'<div>'+esc(v.batch_change_reason)+'</div>':'')+'</li>';
+   }).join('')+'</ul></details>':'';
   const select=(key,entries,selected,placeholder,required=true)=>'<label class="wms-field">'+labels.get(key)+
    '<select name="'+key+'"'+(required?' required':'')+'><option value="">'+esc(placeholder)+'</option>'+
    entries.map(([id,name])=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
@@ -457,7 +478,7 @@ window.CustomsBP={
   const rows=d.rows.map(row=>'<tr>'+[row.batch,row.truck,row.transporter,row.quantity,this.displayWeight(row.net_mt),this.displayWeight(row.gross_mt)]
    .map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>');
   const missing=(!d.id||d.token)&&d.rows.some(row=>!row.truck||!row.quantity||!row.net_mt||!row.gross_mt);
-  const problem=missing?'BP_REQUIRED_DETAILS':'';
+  const problem=missing?'BP_REQUIRED_DETAILS':d.source_pending&&!d.token?'BP_SOURCE_PENDING':'';
   this.frame(d.id?t('编辑BP表','Edit BP Sheet'):t('编制BP表','Prepare BP Sheet'),
    '<form id="customs-bp-form" class="user-form" data-wms-validation>'+
    '<section class="wms-section"><div class="bp-review-heading"><h2>'+t('单据资料','Document Details')+'</h2><span>'+

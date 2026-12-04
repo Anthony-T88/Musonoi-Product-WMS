@@ -57,6 +57,8 @@ module.exports={enabled,context,productionLines,stats,register:async function({a
    const payload=day?{...body,departed_at:(await c.query('SELECT clock_timestamp() AS stamp')).rows[0].stamp}:body;
    const row=await call(c,req,'v26_load_action',[req.user.id,id,B.version(body.version),action,JSON.stringify(payload)]);
    if(day)await Dates.declare(c,req,{orderId:id,day});
+   if(action==='manager-approve'&&row.workflow_state==='OUTBOUND')
+    await require('./customs-bp.cjs').syncAfterCopperIssue(c,req,id);
    return {...row,outbound_date:await Dates.effectiveDate(c,id,false)};
   }));
  }

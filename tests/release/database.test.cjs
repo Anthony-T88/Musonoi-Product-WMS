@@ -176,9 +176,16 @@ test('isolated migration, initialization, business permission and concurrency ac
    }
    await c.query("INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,outcome) VALUES($1,'synthetic_upgrade','customers',$2,'COMMITTED')",[fixture.accounts[0].id,fixture.customers.CU_CATHODE.id]);
    const tables=(await c.query("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename<>'schema_migrations' ORDER BY tablename")).rows.map(r=>r.tablename);
+   // The loading repair migrations share one transaction revision. Compare all earlier rows, then check that revision separately.
+   const revisionBoundary=(await c.query('SELECT coalesce(max(id),0) id FROM inventory_revisions')).rows[0].id;
+   const inventorySnapshot=async()=>{
+    const {rows}=await c.query('SELECT to_jsonb(r)::text value FROM inventory_revisions r WHERE id<=$1 ORDER BY to_jsonb(r)::text COLLATE "C"',[revisionBoundary]);
+    return {rows:rows.length,digest:crypto.createHash('sha256').update(JSON.stringify(rows.map(r=>r.value))).digest('hex')};
+   };
    const snapshot=async()=>{
     const result={};
     for(const table of tables){
+     if(table==='inventory_revisions'){result[table]=await inventorySnapshot();continue;}
      const qualified='public."'+table.replaceAll('"','""')+'"';
      const projected=['vehicle_arrivals','co_vehicle_arrivals'].includes(table)?"(to_jsonb(t)-'registration_phase')":table==='stocktakes'?"(to_jsonb(t)-'period_month')":table==='co_stocktakes'?"(to_jsonb(t)-'task_type'-'period_month')":table==='sales_dispatch_vehicles'?"(to_jsonb(t)-'transporter'-'destination'-'transport_version')":table==='co_dispatch_vehicles'?"(to_jsonb(t)-'destination')":table==='co_loading_plans'?"(to_jsonb(t)-'transporter'-'cancelled_at'-'cancelled_by'-'cancel_reason')":table==='historical_sales_dispatch_links'?"(to_jsonb(t)-'automatic')":table==='co_preparations'?"(to_jsonb(t)-'planned_location_id')":table==='preparation_plans'?"(to_jsonb(t)-'reversal_id')":table==='preparation_plan_events'?"(to_jsonb(t)-'allocation_id'-'co_preparation_id')":table==='audit_logs'&&from===172?"(to_jsonb(t)-'scope_context')":['users','registration_requests'].includes(table)?"(to_jsonb(t)-'contact_phone'-'contact_email')":table==='sessions'?"(to_jsonb(t)-'replaced_at')":table==='stock_map_regions'?"(to_jsonb(t)-'slot_count')":table==='export_license_record_books'?"(to_jsonb(t)-'archived_at'-'version'-'account_name'-'swift_code')":table==='export_license_actions'?"(to_jsonb(t)-'processing_snapshot')":table==='export_licenses'?"(to_jsonb(t)-'issuing_bank_account'-'offshore_bank'-'offshore_bank_account'-'processing_records'-'issuing_bank_account_name'-'offshore_bank_account_name'-'standard_amount'-'issuing_bank_swift'-'offshore_bank_swift')":"to_jsonb(t)";
      const newPermissions="'co:metal-read','co:metal-submit','preparation-plan:write','preparation-plan:review','inventory:correct-number-review'";
@@ -221,6 +228,7 @@ test('isolated migration, initialization, business permission and concurrency ac
    for(const {version,checksum} of chain)assert.equal(checksums.get(version),checksum,version);
    await Chain.guard172(c,'after');
    assert.deepEqual(await snapshot(),before);
+   assert.equal((await c.query('SELECT count(*)::int n FROM inventory_revisions WHERE id>$1',[revisionBoundary])).rows[0].n,1);
    const metalGrants=(await c.query(`SELECT role_code,array_agg(permission_code ORDER BY permission_code) AS permissions
     FROM role_permissions WHERE permission_code IN('co:metal-read','co:metal-submit') GROUP BY role_code ORDER BY role_code`)).rows;
    assert.deepEqual(metalGrants,metalEntryRoles.map(role_code=>({role_code,permissions:['co:metal-read','co:metal-submit']})));
