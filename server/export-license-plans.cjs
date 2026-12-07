@@ -7,15 +7,10 @@ async function link(c,product,id){
  const {rows:[row]}=await c.query("SELECT a.*,l.license_no,l.proforma_no,l.unit,l.unit_basis FROM export_license_allocations a JOIN export_licenses l ON l.id=a.license_id WHERE a.product_code=$1 AND a.plan_id=$2 AND a.state<>'VOID' ORDER BY a.created_at DESC,a.id LIMIT 1",[product,id]);
  return row||null;
 }
-async function weight(c,l,batch,body){
- if(l.unit_basis==='CUSTOM'){
-  if(body.license_unit!==l.unit)throw B.error(409,'计划预占单位须与许可证一致');
-  return L.decimal(body.license_quantity,'许可证预占数量');
- }
+async function weight(c,l,batch){
  let row;
  if(l.product_code===CO){
-  const column=l.unit_basis==='COBALT_MT'?'co_estimated_metal_mt(sum(w.actual_net_kg))':'sum(w.actual_net_kg)/1000';
-  row=(await c.query('SELECT CASE WHEN count(w.actual_net_kg)=p.bag_count THEN ('+column+')::text END quantity FROM co_preparations p LEFT JOIN co_bag_work w ON w.preparation_id=p.id WHERE p.id=$1 GROUP BY p.id',[batch])).rows[0];
+  row=(await c.query('SELECT CASE WHEN count(w.actual_net_kg)=p.bag_count THEN (sum(w.actual_net_kg)/1000)::text END quantity FROM co_preparations p LEFT JOIN co_bag_work w ON w.preparation_id=p.id WHERE p.id=$1 GROUP BY p.id',[batch])).rows[0];
  }else row=(await c.query("SELECT CASE WHEN count(r.weight)=count(*) THEN sum(r.weight)::text END quantity FROM reservations r WHERE r.allocation_id=$1 AND r.released_at IS NULL",[batch])).rows[0];
  if(!row?.quantity||!/[1-9]/.test(row.quantity))throw B.error(409,'备货批次缺少可用于许可证预占的有效重量');
  return row.quantity;
@@ -32,7 +27,7 @@ async function invoiceConflict(c,invoice,owner=null){
 }
 async function hasInvoice(c,invoice,owner=null){
  const {rowCount}=await c.query(`SELECT 1 FROM (
-  SELECT invoice_no FROM export_license_allocations WHERE plan_id IS DISTINCT FROM $2::uuid AND state<>'RELEASED'
+  SELECT invoice_no FROM export_license_allocations WHERE plan_id IS DISTINCT FROM $2::uuid AND state IN('RESERVED','SETTLED')
   UNION ALL SELECT d.invoice_no FROM loading_plan_documents d JOIN loading_plan_groups g ON g.id=d.group_id
    WHERE d.id IS DISTINCT FROM $2 AND d.cancelled_at IS NULL AND g.cancelled_at IS NULL
   UNION ALL SELECT g.invoice_no FROM loading_plan_groups g WHERE g.id IS DISTINCT FROM $2 AND g.cancelled_at IS NULL
@@ -55,8 +50,9 @@ const invoices=`SELECT invoice_no FROM export_license_allocations UNION ALL SELE
  UNION ALL SELECT invoice_no FROM sales_invoice_confirmations`;
 const issuedInvoices=`SELECT source_invoice_no invoice_no FROM sales_invoice_shipments WHERE source_invoice_no IS NOT NULL
  UNION ALL SELECT coalesce(nullif(snapshot#>>'{loading_plan,invoice_no}',''),nullif(snapshot#>>'{transport,invoice_no}',''),
-   regexp_replace(snapshot->>'document_no','-?PL$','','i')) invoice_no FROM packing_list_revisions
- UNION ALL SELECT regexp_replace(document_no,'-?PL$','','i') invoice_no FROM packing_list_documents
+   regexp_replace(snapshot->>'document_no','-?PL$','','i')) invoice_no FROM packing_list_revisions r
+  WHERE NOT EXISTS(SELECT 1 FROM packing_list_documents p WHERE p.loading_id=r.loading_id AND p.released_for_plan_id IS NOT NULL)
+ UNION ALL SELECT regexp_replace(document_no,'-?PL$','','i') invoice_no FROM packing_list_documents WHERE released_for_plan_id IS NULL
  UNION ALL SELECT regexp_replace(document_no,'-?PL$','','i') invoice_no FROM co_packing_revisions`;
 const historicalInvoices=`SELECT n.invoice_no FROM historical_movement_documents m
  LEFT JOIN export_license_historical_sources s ON s.source_id=m.id
@@ -115,13 +111,13 @@ async function prepare(c,req,plan,old,body,batch,date){
    LIMIT 1`;
   if((await c.query(history,[old.id])).rowCount)throw B.error(409,'已有装车历史的计划不可变更许可证');
  }
- if(previous&&previous.state!=='RESERVED')throw B.error(409,'已核销许可证关联不可修改');
+ if(previous&&previous.state!=='RESERVED')throw B.error(409,'已使用的许可证关联不可修改');
  const ids=[...new Set([id,previous?.license_id].filter(Boolean))].sort();
  await c.query('SELECT pg_advisory_xact_lock(477189)');
  await c.query('SELECT id FROM export_licenses WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[ids]);
  const license=await L.record(c,req,id,false,plan);
  await allowedDates(c,id,date);
- const quantity=license.unit_basis==='CUSTOM'&&previous&&!switching&&!body.license_quantity?previous.reserved_quantity:await weight(c,license,batch,body);
+ const quantity=await weight(c,license,batch);
  await L.assertCapacity(c,id,!switching?previous?.id||null:null,quantity);
  const requested=!old&&body.invoice_no?B.text(body.invoice_no,'发票号',77):null;
  if(requested)await invoiceConflict(c,requested);

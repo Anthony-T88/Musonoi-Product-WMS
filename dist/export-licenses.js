@@ -12,10 +12,10 @@ window.ExportLicenses={
   offshore_bank:['离岸银行','Offshore Bank'],offshore_bank_account:['离岸银行账户号','Offshore Bank Account No.'],offshore_bank_account_name:['离岸银行账户名','Offshore Bank Account Name'],offshore_bank_swift:['离岸银行SWIFT号','Offshore Bank SWIFT Code'],
   unit_price:['单价','Unit Price'],price_unit:['计价单位','Price Unit'],amount:['正式登记金额','Registered Amount'],currency:['币种','Currency'],reference_amount:['计算参考金额','Calculated Reference Amount'],destination:['目的地','Destination'],
   valid_from:['生效日期','Valid From'],valid_until:['原失效日期','Original Expiry'],extension_on:['最近批准延期日期','Latest Extension Date'],extended_until:['延期后失效日期','Extended Expiry'],effective_until:['当前失效日期','Current Expiry Date'],closed_on:['关证日期','Closure Date'],status:['许可证状态','License Status'],note:['备注','Remarks'],
-  used:['已使用','Used'],reserved:['有效预占','Reserved'],pending:['待核销（含于预占）','Pending Reconciliation (Reserved)'],remaining:['剩余额度','Remaining'],available:['可分配额度','Allocatable'],utilization:['使用率','Usage Rate'],
+  used:['已使用','Used'],reserved:['有效预占','Reserved'],remaining:['剩余额度','Remaining'],available:['可分配额度','Allocatable'],utilization:['使用率','Usage Rate'],
   reference:['业务依据 / 凭证号','Evidence / Reference'],allocation_id:['装车计划 / 发票号','Loading Plan / Invoice']
  },
- statuses:{APPLYING:['申请中','Applying'],ACTIVE:['有效','Active'],SCHEDULED:['未到生效日','Scheduled'],EXPIRED:['已失效','Expired'],CLOSED:['已关证','Closed'],CANCELLED:['已撤销','Cancelled'],EXPIRING:['即将到期','Expiring'],PENDING:['待审批','Pending Approval'],APPROVED:['已通过','Approved'],REJECTED:['已驳回','Rejected'],RESERVED:['已预占','Reserved'],SETTLED:['已核销','Reconciled'],RELEASED:['已释放','Released'],VOID:['编号作废','Number Voided']},
+ statuses:{APPLYING:['申请中','Applying'],ACTIVE:['有效','Active'],SCHEDULED:['未到生效日','Scheduled'],EXPIRED:['已失效','Expired'],CLOSED:['已关证','Closed'],CANCELLED:['已撤销','Cancelled'],EXPIRING:['即将到期','Expiring'],PENDING:['待审批','Pending Approval'],APPROVED:['已通过','Approved'],REJECTED:['已驳回','Rejected'],RESERVED:['已预占','Reserved'],SETTLED:['已使用','Used'],RELEASED:['已释放','Released'],VOID:['编号作废','Number Voided']},
  actions:{ISSUE:['签发','Issue'],AMEND:['正式资料修改','Amend'],EXTEND:['延期','Extend'],CANCEL:['撤销','Revoke'],CLOSE:['正常关证','Close'],CLOSE_EXCEPTION:['异常关证','Exceptional Closure'],SETTLE:['核销','Reconcile'],CORRECT:['核销更正','Correct Reconciliation']},
  bases:{PHYSICAL_MT:['实物净重吨','Physical Net MT'],COBALT_MT:['钴金属吨','Cobalt Metal MT'],CUSTOM:['许可证指定单位','License-specific Unit']},
  title(){return this.t('出口许可证管理','Export License Management');},
@@ -30,7 +30,7 @@ window.ExportLicenses={
  section(title,body){return '<section class="panel export-license-section wms-section"><h2>'+title+'</h2>'+body+'</section>';},
  page(title,html){Router.page(title,'<div class="export-license-page wms-page" data-page-composed data-no-i18n>'+html+'</div>');},
  facts(keys,data){return UI46Pages.factList(keys.map(k=>[this.label(k),k==='status'?UI.status(data[k],'permit',this.state(data[k])):
-  this.value(k==='utilization'?data[k]+'%':['quantity','used','reserved','remaining','pending','available'].includes(k)&&data[k]!=null?data[k]+' '+data.unit:data[k])]));},
+  this.value(k==='utilization'?data[k]+'%':['quantity','used','reserved','remaining','available'].includes(k)&&data[k]!=null?data[k]+' '+data.unit:data[k])]));},
  processingDetails(data){
   const top=this.facts(['clearing_agent','destination','note'],data);
   const rows=['issuing_bank','offshore_bank'].map(bank=>this.facts([bank,bank+'_account',bank+'_account_name',bank+'_swift'],data)).join('');
@@ -280,7 +280,7 @@ window.ExportLicenses={
   const cards=[
    [t('批准数量','Approved Quantity'),amount('quantity'),this.bases[d.unit_basis]?t(...this.bases[d.unit_basis]):'',''],
    [t('已使用','Used'),amount('used'),t('使用率','Usage Rate')+' '+this.value(d.utilization)+'%','<progress max="100" value="'+Math.min(100,Math.max(0,rawRate))+'" aria-label="'+t('额度使用率','Quota Usage')+'"></progress>'],
-   [t('有效预占','Active Reservations'),amount('reserved'),t('含待核销','Includes Pending Reconciliation')+' '+qty('pending')+' '+unit,''],
+   [t('有效预占','Active Reservations'),amount('reserved'),t('确认出厂前占用额度','Reserved until physical gate exit'),''],
    [t('可分配额度','Allocatable Quota')+help,usable?amount('available'):t('暂不可分配','Unavailable'),remaining,'']
   ];
   return '<div class="v34-kpi-grid permit-quota" aria-label="'+t('许可证额度','License Quota')+'">'+
@@ -291,12 +291,11 @@ window.ExportLicenses={
   const rows=d.allocations.map(a=>{
    const plan=this.value(a.plan_no);
    const link=canOpen&&a.plan_id?'<a href="/loading-plans/orders/'+esc(a.plan_id)+'">'+plan+'</a>':plan;
-   const state=a.state==='RESERVED'&&a.posted_at?'PENDING_RECONCILIATION':a.state;
-   const label=state==='PENDING_RECONCILIATION'?t('待核销','Pending Reconciliation'):this.state(state);
+   const state=a.state,label=this.state(state);
    return '<tr><td>'+link+'</td><td>'+this.value(a.invoice_no)+'</td><td>'+qty(a.reserved_quantity)+'</td><td>'+qty(a.used_quantity)+'</td><td>'+
-    UI.status(state==='PENDING_RECONCILIATION'?'PENDING':state,'permit',label)+'</td><td>'+esc(a.posted_at?BusinessTime.display(a.posted_at):'—')+'</td></tr>';
+    UI.status(state,'permit',label)+'</td><td>'+esc(a.posted_at?BusinessTime.display(a.posted_at):'—')+'</td><td>'+esc(a.actual_exit_at?BusinessTime.display(a.actual_exit_at):'—')+'</td></tr>';
   });
-  const headings=[['装车计划','Loading Plan'],['发票号','Invoice'],['预占数量','Reserved'],['正式核销量','Reconciled'],['状态','Status'],['正式出库','Stock Issue Posted']];
+  const headings=[['装车计划','Loading Plan'],['发票号','Invoice'],['预占数量','Reserved'],['已使用数量','Used'],['状态','Status'],['正式出库','Stock Issue Posted'],['实际出厂','Physical Gate Exit']];
   const table=rows.length?this.detailTable(headings,rows,'permit-allocations'):'<p role="status">'+t('暂无关联装车','No linked loading plans')+'</p>';
   const history=d.historical_usage||[],historical=headings.slice(0,2);
   historical[0]=['历史装箱单','Historical Packing List'];
@@ -321,11 +320,13 @@ window.ExportLicenses={
    .map(([key,value])=>this.label(key)+' '+(value??t('清空','Clear'))).join(' · ');
   const change=a.result?.previous_effective_until?this.value(a.result.previous_effective_until)+' → '+this.value(a.result.extended_until):
    t('拟延期至','Proposed Expiry')+' '+this.value(date);
+  const reviewNote=a.result?.retired_by_release?
+   t('人工核销已停用，确认车辆出厂后自动计入已使用','Manual reconciliation retired. Confirmed gate exit records usage automatically.'):a.review_note;
   return '<article id="permit-review-'+esc(a.id)+'"><header><strong>'+t(...this.actions[a.action])+'</strong>'+
    UI.status(a.decision,'permit',this.state(a.decision))+'</header>'+
    (a.action==='EXTEND'?'<p>'+change+'</p>':evidence?'<p>'+esc(evidence)+'</p>':'')+
    '<p>'+esc([a.requester,BusinessTime.display(a.requested_at),a.reason].filter(Boolean).join(' · '))+'</p>'+
-   (a.reviewer?'<p>'+esc([a.reviewer,BusinessTime.display(a.reviewed_at),a.review_note].filter(Boolean).join(' · '))+'</p>':'')+'</article>';
+   (a.reviewed_at?'<p>'+esc([a.reviewer,BusinessTime.display(a.reviewed_at),reviewNote].filter(Boolean).join(' · '))+'</p>':'')+'</article>';
  },
  async detail(id,view){
   const t=this.t,api=this.api()+'/'+id,d=await API.request(api),write=this.can('write');
@@ -439,10 +440,6 @@ window.ExportLicenses={
  },
  actionForm(d){
   const t=this.t,options=d.state==='APPLYING'?['ISSUE','CANCEL']:d.state==='ISSUED'?['AMEND','CLOSE','CLOSE_EXCEPTION','CANCEL']:[];
-  if(['ISSUED','CLOSED'].includes(d.state)){
-   if(d.allocations.some(a=>a.state==='RESERVED'&&a.posted_at))options.push('SETTLE');
-   if(d.allocations.some(a=>a.state==='SETTLED'&&a.posted_at))options.push('CORRECT');
-  }
   return options.length?'<form id="permit-action" class="user-form"><label>'+t('审核事项','Action for Review')+'<select name="action">'+this.options(Object.fromEntries(options.map(k=>[k,this.actions[k]])))+'</select></label><div id="permit-action-fields" class="form-grid"></div><label>'+t('申请原因','Reason')+'<input name="reason" required maxlength="1000"></label><button class="button secondary">'+t('提交审核','Submit for Review')+'</button><p class="error" role="alert"></p></form>':'';
  },
  bindAction(d){
@@ -454,10 +451,7 @@ window.ExportLicenses={
    let inputs;
    if(action==='ISSUE')inputs=this.input('license_no',{},'text',true)+this.input('valid_from',{},'date',true)+this.input('valid_until',{},'date',true);
    else if(action==='AMEND')inputs=(d.standard_amount?this.moneyFields(d):['quantity','unit_price','price_unit','amount','currency'].map(k=>this.input(k,d)).join(''))+this.bookControls();
-   else if(['SETTLE','CORRECT'].includes(action)){
-    const candidates=d.allocations.filter(a=>a.state===(action==='SETTLE'?'RESERVED':'SETTLED')&&a.posted_at);
-    inputs='<label>'+this.label('allocation_id')+'<select name="allocation_id" required>'+candidates.map(a=>'<option value="'+a.id+'">'+esc(a.plan_no+' / '+a.invoice_no)+'</option>').join('')+'</select></label>'+this.input('quantity',{},'text',true)+this.input('reference',{},'text',true)+'<p>'+t('核销单位','Reconciliation Unit')+' '+esc(d.unit)+'</p>';
-   }else inputs=(action==='CANCEL'?'':this.input('closed_on',{},'date',true))+this.input('reference',{},'text',true);
+   else inputs=(action==='CANCEL'?'':this.input('closed_on',{},'date',true))+this.input('reference',{},'text',true);
    $('permit-action-fields').innerHTML=inputs;
    if(action==='AMEND'){if(d.standard_amount)this.bindMoney(f);books=this.bindBooks(f.querySelector('[data-permit-books]'),()=>d.project_id,d);}
   };
@@ -524,20 +518,10 @@ window.ExportLicenses={
   select.required=creating;
   select.setAttribute('aria-describedby',id+'-note');
   manual.before(select);
-  const quantity=document.createElement('label');
-  quantity.hidden=true;
-  quantity.textContent=t('预占数量','Reserved Quantity');
-  const amount=document.createElement('input'),unit=document.createElement('input');
-  amount.name='license_quantity';
-  amount.inputMode='decimal';
-  amount.disabled=true;
-  unit.type='hidden';
-  unit.name='license_unit';
-  quantity.append(amount,unit);
   const note=document.createElement('p');
   note.id=id+'-note';
   note.setAttribute('role','status');
-  slot.append(quantity,note);
+  slot.append(note);
   if(date&&!date.value)date.value=BusinessTime.today();
 
   let packing=form.elements.packing_list_no;
@@ -600,7 +584,6 @@ window.ExportLicenses={
    t('原许可证号 ','Original License No. ')+legacyNumber:t('不关联出口许可证','No Export License');
   const show=()=>{
    const token=++previewRequest,licenseId=select.value,license=known.get(licenseId),reserved=!!license;
-   const isCustom=license?.unit_basis==='CUSTOM';
    if(invoice){
     invoice.required=creating||!reserved&&ProductContext.isCopper();
     invoice.readOnly=reserved&&!creating;
@@ -608,10 +591,6 @@ window.ExportLicenses={
    }
    suggest('');
    manual.value=license?.license_no||legacyNumber;
-   quantity.hidden=!isCustom;
-   amount.disabled=!isCustom;
-   amount.required=isCustom;
-   unit.value=isCustom?license.unit:'';
    note.textContent=optionsMessage||(license?.available!=null?
     t('可分配 ','Allocatable ')+Tonnes.fixed(Tonnes.scaled(license.available,4),4)+' '+license.unit+
     ' · '+t('有效至 ','Valid until ')+(license.effective_until||'—'):'');
@@ -678,7 +657,6 @@ window.ExportLicenses={
    desired=options.has(desired)?desired:old?.license_id||'';
    select.value=desired;
    select.disabled=!options.size;
-   if(desired===old?.license_id&&old?.unit_basis==='CUSTOM')amount.value=old.reserved_quantity;
    const reasons={
     PLAN_CONTRACT_MISSING:t('请先为销售计划关联合同。','Link a contract to the sales plan first.'),
     NO_ACTIVE_LICENSE:t('该产品和客户当前没有有效的已签发许可证。','There is no currently valid issued license for this product and customer.'),

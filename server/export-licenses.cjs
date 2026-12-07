@@ -3,7 +3,7 @@
 const B=require('./business-common.cjs'),C=require('./cobalt.cjs'),Books=require('./export-license-books.cjs');
 const CU='CU_CATHODE',CO='CO_HYDROXIDE',today="(statement_timestamp() AT TIME ZONE 'Africa/Lubumbashi')::date";
 const read='export-license:read',write='export-license:write',approve='export-license:approve';
-const actions=['ISSUE','AMEND','EXTEND','CANCEL','CLOSE','CLOSE_EXCEPTION','SETTLE','CORRECT'];
+const actions=['ISSUE','AMEND','EXTEND','CANCEL','CLOSE','CLOSE_EXCEPTION'];
 const allowed=(path,method)=>{
  if(/^\/api\/v1\/cobalt\/export-permits\/record-books\/[0-9a-f-]{36}$/i.test(path))return ['PATCH','DELETE'].includes(method);
  const m=/^\/api\/v1\/cobalt\/export-permits(?:\/operations\/status|\/(options|invoice-number|contracts|preferences|record-books|[0-9a-f-]{36})(?:\/actions(?:\/[0-9a-f-]{36})?)?)?$/i.exec(path);
@@ -17,11 +17,10 @@ const contracts="(SELECT 'CU_CATHODE'::text product_code,k.id,k.project_id,k.cus
 const effective="coalesce(l.extended_until,l.valid_until)";
 const status="CASE WHEN l.state<>'ISSUED' THEN l.state WHEN "+effective+"<"+today+" THEN 'EXPIRED' WHEN l.valid_from>"+today+" THEN 'SCHEDULED' ELSE 'ACTIVE' END";
 const displayStatus="CASE WHEN EXISTS(SELECT 1 FROM export_license_actions pending WHERE pending.license_id=l.id AND pending.decision='PENDING') THEN 'PENDING' ELSE "+status+" END";
-const observed="CASE l.unit_basis WHEN 'PHYSICAL_MT' THEN p.net_mt WHEN 'COBALT_MT' THEN coalesce(p.confirmed_metal_mt,p.estimated_metal_mt) END";
-const held="greatest(a.reserved_quantity,coalesce("+observed+",a.reserved_quantity))";
+const held="greatest(a.reserved_quantity,coalesce(p.net_mt,a.reserved_quantity))";
 const historicalUsed="coalesce((SELECT sum(h.used_quantity) FROM export_license_historical_usage h WHERE h.license_id=l.id),0)";
-const totalsSQL="SELECT coalesce(sum(a.used_quantity),0)+"+historicalUsed+" used,coalesce(sum("+held+") FILTER(WHERE a.state='RESERVED'),0) reserved,coalesce(sum("+held+") FILTER(WHERE a.state='RESERVED' AND p.posted_at IS NOT NULL),0) pending,count(*) FILTER(WHERE a.state='RESERVED')::int open_allocations FROM export_license_allocations a LEFT JOIN export_license_postings p ON p.allocation_id=a.id WHERE a.license_id=l.id";
-const projection="SELECT l.id,l.product_code,l.project_id,l.customer_id,l.contract_id,l.applied_on,l.proforma_no,l.license_no,l.quantity::text,l.unit_basis,l.unit,l.clearing_agent,l.issuing_bank,l.unit_price::text,l.price_unit,l.amount::text,l.currency,l.destination,l.valid_from,l.valid_until,l.extension_on,l.extended_until,"+effective+" effective_until,"+displayStatus+" status,l.state,l.standard_amount,l.closed_on,l.note,l.version,k.contract_no,k.buyer,t.used::text,t.reserved::text,t.pending::text,t.open_allocations,(l.quantity-t.used)::text remaining,(l.quantity-t.used-t.reserved)::text available,round(t.used/l.quantity*100,2)::text utilization,CASE WHEN lower(l.price_unit)=lower(l.currency||'/'||l.unit) THEN (l.quantity*l.unit_price)::text END reference_amount FROM export_licenses l JOIN "+contracts+" k ON k.id=l.contract_id AND k.product_code=l.product_code CROSS JOIN LATERAL("+totalsSQL+") t";
+const totalsSQL="SELECT coalesce(sum(a.used_quantity),0)+"+historicalUsed+" used,coalesce(sum("+held+") FILTER(WHERE a.state='RESERVED'),0) reserved,count(*) FILTER(WHERE a.state='RESERVED')::int open_allocations FROM export_license_allocations a LEFT JOIN export_license_postings p ON p.allocation_id=a.id WHERE a.license_id=l.id";
+const projection="SELECT l.id,l.product_code,l.project_id,l.customer_id,l.contract_id,l.applied_on,l.proforma_no,l.license_no,l.quantity::text,l.unit_basis,l.unit,l.clearing_agent,l.issuing_bank,l.unit_price::text,l.price_unit,l.amount::text,l.currency,l.destination,l.valid_from,l.valid_until,l.extension_on,l.extended_until,"+effective+" effective_until,"+displayStatus+" status,l.state,l.standard_amount,l.closed_on,l.note,l.version,k.contract_no,k.buyer,t.used::text,t.reserved::text,t.open_allocations,(l.quantity-t.used)::text remaining,(l.quantity-t.used-t.reserved)::text available,round(t.used/l.quantity*100,2)::text utilization,CASE WHEN lower(l.price_unit)=lower(l.currency||'/'||l.unit) THEN (l.quantity*l.unit_price)::text END reference_amount FROM export_licenses l JOIN "+contracts+" k ON k.id=l.contract_id AND k.product_code=l.product_code CROSS JOIN LATERAL("+totalsSQL+") t";
 
 function decimal(value,label,zero=false){
  if(typeof value!=='string'||!/^\d{1,18}(\.\d{1,12})?$/.test(value)||!zero&&!/[1-9]/.test(value))throw fail(400,label+'须为有效十进制数量');
@@ -81,7 +80,7 @@ async function detail(c,req,id){
  const license=await record(c,req,id);
  const data=(await c.query(projection+' WHERE l.id=$1',[id])).rows[0];
  const history=(await c.query(`SELECT a.*,u.display_name requester,v.display_name reviewer,coalesce(a.processing_snapshot - 'processing_records',a.result - 'processing_records',(SELECT jsonb_object_agg(s.key,b.value) FROM jsonb_each_text(coalesce(a.payload->'processing_records','{}')) s LEFT JOIN export_license_record_books b ON b.id::text=s.value AND b.product_code=$2 AND b.project_id=$3 AND b.kind=s.key)) processing_changes FROM export_license_actions a JOIN users u ON u.id=a.requested_by LEFT JOIN users v ON v.id=a.reviewed_by WHERE a.license_id=$1 ORDER BY a.requested_at DESC,a.id`,[id,license.product_code,license.project_id])).rows;
- const allocations=(await c.query("SELECT a.id,a.plan_id,a.batch_id,a.invoice_no,a.reserved_quantity::text,a.used_quantity::text,a.state,a.closed_at,p.loading_id,p.posted_at,p.net_mt::text,p.estimated_metal_mt::text,p.confirmed_metal_mt::text,coalesce(d.code,cp.code) plan_no FROM export_license_allocations a LEFT JOIN export_license_postings p ON p.allocation_id=a.id LEFT JOIN loading_plan_documents d ON d.id=a.cu_plan_id LEFT JOIN co_loading_plans cp ON cp.id=a.co_plan_id WHERE a.license_id=$1 ORDER BY a.created_at,a.id",[id])).rows;
+ const allocations=(await c.query("SELECT a.id,a.plan_id,a.batch_id,a.invoice_no,a.reserved_quantity::text,a.used_quantity::text,a.state,a.closed_at,p.loading_id,p.posted_at,p.net_mt::text,gate.actual_exit_at,gate.confirmed_at gate_confirmed_at,coalesce(d.code,cp.code) plan_no FROM export_license_allocations a LEFT JOIN export_license_postings p ON p.allocation_id=a.id LEFT JOIN gate_exits gate ON gate.permit_id=a.gate_exit_permit_id LEFT JOIN loading_plan_documents d ON d.id=a.cu_plan_id LEFT JOIN co_loading_plans cp ON cp.id=a.co_plan_id WHERE a.license_id=$1 ORDER BY a.created_at,a.id",[id])).rows;
  const {issuing_bank_account,issuing_bank_account_name,issuing_bank_swift,offshore_bank,offshore_bank_account,offshore_bank_account_name,offshore_bank_swift,processing_records}=license;
  const {rows:historical_usage}=await c.query('SELECT source_id,document_no,invoice_no,business_date::text,used_quantity::text FROM export_license_historical_usage WHERE license_id=$1 ORDER BY business_date DESC,document_no',[id]);
  const {local_day}=(await c.query('SELECT '+today+'::text local_day')).rows[0];
@@ -213,7 +212,7 @@ async function approvedChange(c,req,l,a,reviewing=false){
   B.text(p.reference,'处置依据',200);
   if(!['ISSUED','APPLYING'].includes(l.state)||a.action!=='CANCEL'&&l.state!=='ISSUED')throw fail(409,'许可证状态不允许该操作');
   const state=(await c.query(projection+' WHERE l.id=$1',[l.id])).rows[0];
-  if(a.action!=='CLOSE_EXCEPTION'&&(state.open_allocations||state.remaining.startsWith('-')))throw fail(409,'存在未核销、预占或超额业务');
+  if(a.action!=='CLOSE_EXCEPTION'&&(state.open_allocations||state.remaining.startsWith('-')))throw fail(409,'存在未出厂的预占或超额业务');
   if(a.action==='CANCEL')return {state:'CANCELLED'};
   const closed=B.date(p.closed_on),day=(await c.query('SELECT '+today+'::text AS local_day')).rows[0].local_day;
   if(closed>day||closed<l.valid_from)throw fail(400,'关证日期无效');
@@ -225,28 +224,13 @@ async function assertCapacity(c,id,excluded,quantity,limit=null){
  const {rows:[result]}=await c.query("SELECT coalesce($4::numeric,l.quantity)>=t.used+t.reserved+$3::numeric ok FROM export_licenses l CROSS JOIN LATERAL("+totalsSQL+" AND a.id IS DISTINCT FROM $2::uuid) t WHERE l.id=$1",[id,excluded,quantity,limit]);
  if(!result?.ok)throw fail(409,'许可证可分配额度不足');
 }
-async function usage(c,l,a){
- const p=a.payload;
- fields(p,['allocation_id','quantity','reference']);
- B.text(p.reference,'实际核销依据',200);
- const amount=decimal(p.quantity,'实际核销数量',a.action==='CORRECT');
- const row=(await c.query('SELECT a.*,p.posted_at,('+held+')::text pending_hold FROM export_license_allocations a JOIN export_license_postings p ON p.allocation_id=a.id JOIN export_licenses l ON l.id=a.license_id WHERE a.license_id=$1 AND a.id=$2 FOR UPDATE OF a',[l.id,B.uuid(p.allocation_id)])).rows[0];
- if(!row||row.state!==(a.action==='SETTLE'?'RESERVED':'SETTLED'))throw fail(409,'只能核销已正式出库且状态有效的关联单据');
- if(a.action==='SETTLE'&&!['ISSUED','CLOSED'].includes(l.state))throw fail(409,'许可证状态不允许核销');
- const positive=/[1-9]/.test(amount);
- await assertCapacity(c,l.id,row.id,positive?amount:row.pending_hold);
- if(positive){
-  await patch(c,'export_license_allocations',row.id,{state:'SETTLED',used_quantity:amount,closed_at:new Date()});
- }else await patch(c,'export_license_allocations',row.id,{state:'RESERVED',used_quantity:'0',closed_at:null});
- return {allocation_id:row.id,old_quantity:row.used_quantity,new_quantity:amount};
-}
 async function requestAction(c,req,id){
  const l=await record(c,req,id,true),b=req.body;
  fields(b,['action','payload','reason','version']);
  if(!actions.includes(b.action)||!b.payload||Array.isArray(b.payload)||typeof b.payload!=='object'||l.version!==B.version(b.version))throw fail(409,'审核申请状态或版本无效');
  if((await c.query("SELECT 1 FROM export_license_actions WHERE license_id=$1 AND decision='PENDING'",[id])).rowCount)throw fail(409,'已有申请待审批，请先完成审核');
  let snapshot=null;
- if(!['SETTLE','CORRECT'].includes(b.action)){
+ {
   const validated=await approvedChange(c,req,l,{action:b.action,payload:b.payload});
   if(b.action==='AMEND'&&validated.processing_records){
    const financial=new Set(['quantity','unit_price','price_unit','currency','amount']);
@@ -262,11 +246,11 @@ async function review(c,req,id,actionId){
  const l=await record(c,req,id,true),b=req.body;
  fields(b,['decision','note']);
  const a=(await c.query('SELECT * FROM export_license_actions WHERE id=$1 AND license_id=$2 FOR UPDATE',[B.uuid(actionId),id])).rows[0];
- if(!a||a.decision!=='PENDING'||!['APPROVED','REJECTED'].includes(b.decision))throw fail(409,'审核状态或结果无效');
+ if(!a||!actions.includes(a.action)||a.decision!=='PENDING'||!['APPROVED','REJECTED'].includes(b.decision))throw fail(409,'审核状态或结果无效');
  let result=null;
  if(b.decision==='APPROVED'){
-  result=['SETTLE','CORRECT'].includes(a.action)?await usage(c,l,a):await approvedChange(c,req,l,a,true);
-  await patch(c,'export_licenses',id,{...(['SETTLE','CORRECT'].includes(a.action)?{}:result),version:l.version+1});
+  result=await approvedChange(c,req,l,a,true);
+  await patch(c,'export_licenses',id,{...result,version:l.version+1});
   if(a.action==='EXTEND')result={...result,previous_effective_until:l.effective_until};
  }
  await patch(c,'export_license_actions',a.id,{decision:b.decision,reviewed_by:req.user.id,reviewed_at:new Date(),review_note:B.text(b.note,'审核意见',1000),result});

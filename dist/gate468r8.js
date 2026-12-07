@@ -11,6 +11,7 @@ window.GateWorkspace468={
   const input=(key,zh,en,type='search')=>'<label>'+t(zh,en)+'<input name="'+key+'" type="'+type+'" maxlength="160" value="'+esc(q.get(key)||'')+'"></label>';
   const options=(values,key,label)=>values.map(value=>'<option value="'+esc(value)+'" '+((q.get(key)||'')===value?'selected':'')+'>'+esc(label(value))+'</option>').join('');
   return '<form id="gate-filter" class="filters wms-filter-row"><div class="form-grid">'+input('batch_no','批次号','Lot Number')+
+   input('bp_number','BP号','BP Number')+
    input('truck_no','车牌号','Truck Plate')+'<label>'+t('客户','Customer')+'<select name="customer">'+
    options(['',...(list.customers||[])],'customer',value=>value||t('全部客户','All Customers'))+'</select></label>'+
    input('approved_on','出库审批时间','Approval Date','date')+'<label>'+t('状态','State')+'<select name="state">'+

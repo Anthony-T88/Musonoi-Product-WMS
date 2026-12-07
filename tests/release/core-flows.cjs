@@ -347,6 +347,7 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal((await api('/cobalt/preparations/'+prep.id+'/reversal','site_supervisor')).block,'LOADED');
   const gateList=await api('/cobalt/gate-permits','sales_operator');
   assert.equal(gateList.items.find(row=>row.order_id===matched.order.id).bp_number,editedBpNumber);
+  assert.equal((await api('/cobalt/gate-permits?bp_number='+editedBpNumber,'sales_operator')).total,1);
   const permitJob=await api('/cobalt/gate-permits/from/'+matched.order.id,'admin',{});
   const gatePath='/cobalt/gate-permits/'+permitJob.permit_id,current=await api(gatePath);
   const dated=await api(gatePath+'/print','admin',{version:current.permit.version,business_date:'2026-05-12'});
@@ -354,6 +355,14 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal(gatePage.statusCode,200);
   assert.match(gatePage.body,/<td data-cell="D2"[^>]*>12 May 2026<\/td>/);
   assert.equal((await api(gatePath)).revisions[0].snapshot.business_date,current.revisions[0].snapshot.business_date);
+  const beforeExit=await api(licensePath);
+  assert.equal(Number(beforeExit.used),0);
+  assert.equal(Number(beforeExit.reserved),0.647123);
+  const exitBody={version:current.permit.version,actual_exit_at:new Date().toISOString(),actual_exit:true,printed_permit_checked:true};
+  const exitKey=crypto.randomUUID();
+  const exitResponses=await Promise.all([request(gatePath+'/exit','sales_manager',exitBody,exitKey),request(gatePath+'/exit','sales_manager',exitBody,exitKey)]);
+  assert.deepEqual(exitResponses.map(result=>result.statusCode),[200,200]);
+  assert.equal(Number((await api(licensePath)).used),0.647123);
   assert.equal((await api(base)).execution.state,'OUTBOUND');assert.equal((await c.query("SELECT count(*)::int n FROM co_inventory WHERE preparation_id=$1 AND status<>'OUTBOUND'",[prep.id])).rows[0].n,0);
   assert.equal(await trend(prep.id),0);
   await assert.rejects(()=>c.query("UPDATE co_loading_reviews SET reason='tamper' WHERE id=$1",[review.id]));
@@ -459,16 +468,9 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    "INSERT INTO co_metal_events(outbound_id,version,action,amount_mt,actor_id,reason) VALUES($1,2,'CONFIRMED',$2,$3,$4)",
    [initial.outbound_id,proposal.amount_mt,unauthorized,proposal.reason]),/CO_METAL_PERMISSION/);
   const quota=await api(licensePath);
-  assert.equal(Number(quota.pending),0.647123);
-  assert.equal(Number(quota.used),0);
-  const allocation=quota.allocations.find(x=>x.plan_id===plan.id);
-  const reconcile=await api(licensePath+'/actions','sales_operator',{action:'SETTLE',version:quota.version,reason:'Synthetic verified customs declaration',payload:{allocation_id:allocation.id,quantity:'0.34019',reference:'Synthetic customs reference'}});
-  const decisionBody={decision:'APPROVED',note:'Independent verification of synthetic declaration'};
-  const receipts=await Promise.all([request(licensePath+'/actions/'+reconcile.id,'sales_manager',decisionBody),request(licensePath+'/actions/'+reconcile.id,'sales_manager',decisionBody)]);
-  assert.deepEqual(receipts.map(x=>x.statusCode).sort(),[200,409]);
-  const settled=await api(licensePath);
-  assert.equal(Number(settled.used),0.34019);
-  assert.equal(Number(settled.pending),0);
+  assert.equal(Number(quota.used),0.647123);
+  assert.equal(Number(quota.reserved),0);
+  await api(licensePath+'/actions','sales_operator',{action:'CORRECT',version:quota.version,reason:'Retired manual correction',payload:{}},409);
   assert.equal((await api(base)).confirmed_mt,'0.35641');
   assert.equal(complete.difference_mt,'0.12345');assert.equal(complete.history.length,1);assert(complete.confirmed_by&&complete.confirmed_at);
   assert(!(await api(pending)).items.some(r=>r.order_id===matched.order.id));
@@ -632,6 +634,44 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   await require('./bp-lot-revision.cjs').verifyBatchRevision(api,request,
    (path,body,key=crypto.randomUUID())=>app.inject({method:'PATCH',url:'/api/v1'+path,payload:body,
     headers:{...sessions.admin,'x-product-code':'CO_HYDROXIDE','idempotency-key':key}}),bpBase,existingBP.id,order.id);
+  const migration=require('node:fs').readFileSync(require('node:path').join(__dirname,
+   '../../db/migrations/251_v493_export_license_gate_usage.sql'),'utf8');
+  await c.query('BEGIN');
+  try{
+   // Restore pre-upgrade data around actual completed and unexited synthetic vehicle workflows.
+   await c.query(`DROP TRIGGER export_license_record_gate_exit ON gate_exits;
+    DROP FUNCTION export_license_record_gate_exit();
+    DROP VIEW export_license_gate_evidence;
+    ALTER TABLE export_license_allocations DROP COLUMN gate_exit_permit_id;
+    ALTER TABLE export_licenses DROP CONSTRAINT export_license_physical_tonnes;`);
+   await c.query("UPDATE export_licenses SET standard_amount=false,unit_basis='COBALT_MT',unit='CO-MT' WHERE id=$1",[license_id]);
+   const {rows:[before]}=await c.query('SELECT quantity FROM export_licenses WHERE id=$1',[license_id]);
+   const exited=(await c.query(`UPDATE export_license_allocations SET state='RESERVED',used_quantity=0,
+    closed_at=NULL,reserved_quantity=0.35641 WHERE co_plan_id=$1 RETURNING id`,[plan.id])).rows[0];
+   const unexited=(await c.query(`UPDATE export_license_allocations SET reserved_quantity=0.23292
+    WHERE co_plan_id=$1 RETURNING id`,[lp.id])).rows[0];
+   const settled=(await c.query(`UPDATE export_license_allocations SET state='SETTLED',
+    invoice_no=$2,used_quantity=0.22222 WHERE id=(SELECT id FROM export_license_allocations
+      WHERE license_id=$1 AND state='RELEASED' ORDER BY created_at,id LIMIT 1) RETURNING id`,
+   [license_id,'SYNTH-HISTORIC-SETTLED-'+salt])).rows[0];
+   const pending=(await c.query(`INSERT INTO export_license_actions (license_id,action,payload,reason,requested_by)
+    VALUES($1,'SETTLE','{}','Synthetic legacy request',$2) RETURNING id`,[license_id,adminId])).rows[0];
+   await c.query(migration);
+   const {rows:[licensed]}=await c.query('SELECT quantity,unit_basis,unit FROM export_licenses WHERE id=$1',[license_id]);
+   assert.deepEqual(licensed,{quantity:before.quantity,unit_basis:'PHYSICAL_MT',unit:'MT'});
+   const row=async id=>(await c.query('SELECT state,reserved_quantity,used_quantity,gate_exit_permit_id FROM export_license_allocations WHERE id=$1',[id])).rows[0];
+   const converted=await row(exited.id),stillReserved=await row(unexited.id),unchanged=await row(settled.id);
+   assert.equal(converted.state,'SETTLED');
+   assert(converted.gate_exit_permit_id);
+   assert.equal(Number(converted.used_quantity),0.647123);
+   assert.equal(stillReserved.state,'RESERVED');
+   assert.equal(Number(stillReserved.reserved_quantity),0.647);
+   assert.equal(stillReserved.gate_exit_permit_id,null);
+   assert.equal(unchanged.state,'SETTLED');
+   assert.equal(Number(unchanged.used_quantity),0.22222);
+   assert.equal(unchanged.gate_exit_permit_id,null);
+   assert.equal((await c.query('SELECT decision FROM export_license_actions WHERE id=$1',[pending.id])).rows[0].decision,'REJECTED');
+  }finally{await c.query('ROLLBACK');}
   if(!browserApproval)E.save('rc2-cobalt-browser-fixture.json',{database:name,account:f.accounts.find(account=>account.role==='admin'),
    planId:sales.id,batchNo:intakePlan.batch_no});
  });

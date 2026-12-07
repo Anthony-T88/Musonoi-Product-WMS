@@ -1001,6 +1001,10 @@
     {
       "version": "250_v493_sales_plan_numbers.sql",
       "checksum": "ee5cb8dd230e5952609b70e93ee035939f6d4af2e58c654a635b41aa6a274380"
+    },
+    {
+      "version": "251_v493_export_license_gate_usage.sql",
+      "checksum": "62b8c8cf152e83931971417b0ec1d1fc9988aa7b7b47d3466e03066900b368cc"
     }
   ]
 }

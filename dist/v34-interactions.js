@@ -30,7 +30,7 @@ const feedbackRequest=API.request.bind(API),managementPending=new Set();API.requ
  }
  if(/\/v26\/loads\/[^/]+\/(approve|depart|logistics-approve)$/.test(url)){
   const action=url.split('/').pop(),loadingReview=action==='approve';
-  title=loadingReview?'请确认本车装车审核':I18n.label('确认出库日期申报','Confirm Stock Issue Date Declaration');
+  title=loadingReview?'请确认本车装车审核':action==='logistics-approve'?I18n.label('确认物流审核通过','Confirm Logistics Approval'):I18n.label('确认出库日期申报','Confirm Stock Issue Date Declaration');
   rows=[['关联装箱单号',documentNo],['该车装载捆包数',amount],['关联批次号',d.lot_nos?.join(' / ')||d.loading_plan?.shipment_batch_no||'—'],['关联车号',d.vehicle_no||d.loading_plan?.vehicle_no||'—']];
   if(!loadingReview)rows.push([I18n.label('出库日期申报','Stock Issue Date Declaration'),options.body?.outbound_date||d.outbound_date]);
   note=loadingReview?'审核将确认实际装车捆包，并释放符合规则的未装车余捆。':

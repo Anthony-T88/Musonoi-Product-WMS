@@ -481,7 +481,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "quota and linked loading plans",
+      "state": "physical net-tonne reservations and usage after confirmed gate exit",
       "template": "/export-licenses/:id"
     },
     {
@@ -489,7 +489,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "quota and linked loading plans",
+      "state": "physical net-tonne reservations and usage after confirmed gate exit",
       "template": "/export-licenses/:id"
     },
     {
@@ -949,7 +949,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "BP number above each lot, single-row desktop filters, dated tractor permit and archived Excel",
+      "state": "BP number above each lot, BP search and single-row desktop filters, dated tractor permit and archived Excel",
       "template": "/outbounds"
     },
     {
@@ -1054,7 +1054,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "posted stock issue, controlled physical return, itemized blockers, pending reverification and A4 vehicle archive",
+      "state": "delegated copper logistics review, posted stock issue, controlled physical return and A4 vehicle archive",
       "template": "/outbounds/loads/:id"
     },
     {

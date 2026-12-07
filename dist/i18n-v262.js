@@ -1,6 +1,8 @@
 'use strict';
 // Extends the existing catalog; one language state and one DOM translator are retained.
 Object.assign(TRANSLATIONS.en,{
+ '物流审核通过':'Approve Logistics Review',
+ '物流审核退回':'Return Logistics Review',
  '重选捆包':'Reselect Bundles',
  '保留原出库、返厂冲销及备货流水。重选后须重新提交备货审核。':'The original Stock Issue, return reversal and preparation records are kept. Submit the reselected bundles for preparation review.',
  '撤销备货':'Cancel Preparation',

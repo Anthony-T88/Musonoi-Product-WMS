@@ -643,7 +643,8 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     assert.doesNotMatch(await paper.textContent(),/Archive Workflow Role|Archive work operator|Operation and Release History/);
     assert((await page.pdf({preferCSSPageSize:true})).byteLength>10000);
     await page.evaluate(()=>I18n.set('zh-CN'));
-    const action=page.locator('.business-toolbar').filter({has:page.locator('#v261-filter')}).getByRole('button',{name:'重新备货（更正重量）'});
+    const action=page.locator('.p46-action-card').getByRole('button',{name:'重新备货（更正重量）'});
+    assert.equal(await page.locator('.business-toolbar').filter({has:page.locator('#v261-filter')}).locator('#v261-reopen').count(),0);
     const worker=await open('logistics_field_operator','zh-CN',1440);
     try{
      await mockLot(worker.page,false);
@@ -670,19 +671,28 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    }finally{await context.close();}
   });
   await t.test('copper stock issue list and preview distinguish logistics review from final approval',async()=>{
-   const {context,page}=await open('logistics_manager','zh-CN',1440);
+   const roles=await api('admin','/security/roles');
+   const role=roles.items.find(row=>row.code==='export_supervisor');
+   await api('admin','/security/roles/'+role.code,{version:role.version,
+    permissions:[...new Set([...role.permissions,'outbound:logistics-review'])]},200,'PUT');
+   logins.delete(role.code);
+   const {context,page}=await open(role.code,'zh-CN',1440);
    try{
     const reviewerId=f.accounts.find(account=>account.role==='logistics_manager').id;
     const row=(code,logistics_review_by)=>({
      id:crypto.randomUUID(),code,lot_no:code,workflow_state:'DEPARTED_PENDING',status:'LOADED',
-     logistics_review_by,vehicle_no:'SYNTH-TRUCK',customer_name:'Synthetic customer',total_net_weight:'30.5125',
+     logistics_review_by,vehicle_no:'SYNTH-TRUCK',customer_name:'Synthetic customer',total_net_weight:'30.5125',version:1,
      packing_list_no:code+'-PL',bundle_count:15,created_at:'2026-12-03T08:00:00Z',items:[]
     });
     const logistics=row('QA-LOGISTICS-PENDING',null),production=row('QA-FINAL-PENDING',reviewerId);
     await page.route(url=>url.pathname==='/api/v1/outbound-workspace',route=>route.fulfill({json:{
      items:[logistics,production],total:2,page:1,page_size:50,state_counts:{DEPARTED_PENDING:2},scope_total:2
     }}));
-    for(const load of [logistics,production])await page.route('**/api/v1/loads/'+load.id,route=>route.fulfill({json:load}));
+    for(const load of [logistics,production]){
+     await page.route('**/api/v1/loads/'+load.id,route=>route.fulfill({json:load}));
+     await page.route('**/api/v1/v26/reviews/loads/'+load.id,route=>route.fulfill({json:{items:[]}}));
+     await page.route('**/api/v1/outbound-workspace/orders/'+load.id+'/corrections',route=>route.fulfill({json:{items:[]}}));
+    }
     await page.goto(origin+'/outbounds');
     const preview=page.locator('#op-preview');
     for(const [load,label,step] of [[logistics,'待物流经理审核','物流'],[production,'待出库终审','终审']]){
@@ -691,12 +701,22 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
      await listed.locator('[data-op-select]').click();
      await preview.locator('.op-preview-body .op-badge').getByText(label,{exact:true}).waitFor();
      await preview.locator('[aria-current=step] .op-flow-label').getByText(step,{exact:true}).waitFor();
+     await preview.getByRole('link',{name:load===logistics?'办理物流审核':'单据详情',exact:true}).waitFor();
     }
     assert.equal(await page.locator('#op-filter option[value=DEPARTED_PENDING]').textContent(),'待出库审批');
     await page.evaluate(()=>OperationWorkspace.dispose());
     const fallback=page.locator('#ux11-outbound-table tbody tr');
     await fallback.filter({hasText:logistics.code}).getByRole('cell',{name:'待物流经理审核',exact:true}).waitFor();
     await fallback.filter({hasText:production.code}).getByRole('cell',{name:'待出库终审',exact:true}).waitFor();
+    await page.goto(origin+'/outbounds/loads/'+logistics.id);
+    await page.getByRole('button',{name:'物流审核通过',exact:true}).click();
+    const confirmation=page.locator('#operation-confirm');
+    await confirmation.getByText('确认物流审核通过',{exact:true}).waitFor();
+    await confirmation.locator('#operation-confirm-cancel').click();
+    await page.getByRole('button',{name:'物流审核退回',exact:true}).waitFor();
+    await page.goto(origin+'/outbounds/loads/'+production.id);
+    await page.locator('#business-title').waitFor();
+    assert.equal(await page.locator('[data-v26-action="logistics-approve"],[data-v26-action="manager-approve"]').count(),0);
    }finally{await context.close();}
   });
   await t.test('stock issue browser sends the selected date and displays each correction approval stage',async()=>{

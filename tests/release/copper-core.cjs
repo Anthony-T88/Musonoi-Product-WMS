@@ -410,7 +410,11 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  await c.query(`INSERT INTO export_license_allocations(license_id,product_code,cu_plan_id,batch_id,invoice_no,reserved_quantity,state,created_by,closed_at)
   SELECT license_id,product_code,cu_plan_id,batch_id,$2,reserved_quantity,'VOID',created_by,clock_timestamp()
   FROM export_license_allocations WHERE cu_plan_id=$1`,[firstDocument.id,voidInvoice]);
+ assert.equal(await invoiceTaken(voidInvoice),false);
+ const reusedVoided=await api('/loading-plans/unified','admin',{...autoPlan,invoice_no:voidInvoice});
+ assert.equal(reusedVoided.invoice_no,voidInvoice);
  assert.equal(await invoiceTaken(voidInvoice),true);
+ await api('/loading-plan-documents/'+reusedVoided.id+'/cancel','admin',{version:reusedVoided.version,reason:'Synthetic void number reuse check'});
  const reused=await api('/loading-plans/unified','admin',{...autoPlan,invoice_no:firstDocument.invoice_no});
  assert.equal(reused.invoice_no,firstDocument.invoice_no);
  assert.equal(await invoiceTaken(reused.invoice_no),true);
@@ -475,10 +479,20 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const waitingForLogistics=await workspace();
  assert.equal(waitingForLogistics.workflow_state,'DEPARTED_PENDING');
  assert.equal(waitingForLogistics.logistics_review_by,null);
- load=await api('/v26/loads/'+load.id+'/logistics-approve','logistics_manager',{version:load.version});
+ const exportReviewer=f.accounts.find(account=>account.role==='export_supervisor'),permission='outbound:logistics-review';
+ const reviewPathForExport='/v26/loads/'+load.id+'/logistics-approve',reviewVersion={version:load.version};
+ await api(reviewPathForExport,exportReviewer.role,reviewVersion,403);
+ const exportRole=(await api('/security/roles')).items.find(row=>row.code===exportReviewer.role);
+ const grant=await app.inject({method:'PUT',url:'/api/v1/security/roles/'+exportRole.code,
+  headers:{...sessions.admin,'x-product-code':cu,'idempotency-key':crypto.randomUUID()},
+  payload:{version:exportRole.version,permissions:[...exportRole.permissions,permission]}});
+ assert.equal(grant.statusCode,200,grant.body);
+ await signIn(exportReviewer);
+ assert.equal((await api('/loads/'+load.id,exportReviewer.role)).workflow_state,'DEPARTED_PENDING');
+ load=await api(reviewPathForExport,exportReviewer.role,reviewVersion);
  const waitingForProduction=await workspace();
  assert.equal(waitingForProduction.workflow_state,'DEPARTED_PENDING');
- assert.equal(waitingForProduction.logistics_review_by,f.accounts.find(account=>account.role==='logistics_manager').id);
+ assert.equal(waitingForProduction.logistics_review_by,exportReviewer.id);
  const bpPath='/customs/bp',bpIds=[load.id];
  const initialTemplate=await api(bpPath+'/template');
  const templateFields={...initialTemplate.fields,rccm:'SYNTHETIC-RCCM',id_nat:'SYNTHETIC-ID',nif:'SYNTHETIC-NIF',contact:'Synthetic contact'};
@@ -630,17 +644,10 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal((await datedOverview(earlier,beforeDateCorrection)).vehicles,1);
  assert.deepEqual((await c.query('SELECT manager_at FROM loading_orders WHERE id=$1',[load.id])).rows[0].manager_at,actualPosting);
  assert.equal((await api('/bundles/'+encodeURIComponent(number))).physical_status,'OUTBOUND');
- quota=await api(permitPath);assert.equal(Number(quota.pending),4.065);assert.equal(Number(quota.used),0);
- await licenseAction('SETTLE',{allocation_id:quota.allocations.find(a=>a.plan_id===document.id).id,quantity:'2.0325',reference:'Synthetic customs declaration'});
- quota=await api(permitPath);assert.equal(Number(quota.reserved),0);assert.equal(Number(quota.used),2.0325);
- assert.equal(Number(quota.remaining),7497.9675);
- const usedId=quota.allocations.find(a=>a.plan_id===document.id).id;
- await licenseAction('CORRECT',{allocation_id:usedId,quantity:'2.0319',reference:'Synthetic corrected customs declaration'});
- assert.equal(Number((await api(permitPath)).used),2.0319);
+ quota=await api(permitPath);assert.equal(Number(quota.reserved),4.065);assert.equal(Number(quota.used),0);
+ await api(permitPath+'/actions','sales_operator',{action:'SETTLE',payload:{},version:quota.version,reason:'Retired manual action'},409);
  await licenseAction('EXTEND',{extension_on:today,extended_until:'2099-12-31',reference:'Synthetic extension'});
  assert.match((await api(permitPath)).valid_until,/2099-12-30/);
- const closed=await licenseAction('CLOSE',{closed_on:today,reference:'Synthetic closure'});
- assert.equal(closed.status,'CLOSED');
  const redesigned=await api('/sales-workflow/plans/'+plan.id);
  assert.equal(Number(redesigned.execution.posted),2.0325);
  assert.equal(Number(redesigned.execution.fulfillment),0);
@@ -765,6 +772,11 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(crypto.createHash('sha256').update(gateOriginal.rawPayload).digest('hex'),issued.revisions[0].file_sha256);
  assert.deepEqual(gatePrintCopy.rawPayload,gateOriginal.rawPayload,'New Excel permits are already set to print on one page');
  await api(gatePath+'/exit','sales_manager',{version:printed.permit.version,actual_exit_at:new Date().toISOString(),actual_exit:true,printed_permit_checked:true});
+ quota=await api(permitPath);assert.equal(Number(quota.reserved),0);assert.equal(Number(quota.used),2.0325);
+ assert.equal(Number(quota.remaining),7497.9675);
+ assert(quota.allocations.find(a=>a.plan_id===document.id).actual_exit_at);
+ const closed=await licenseAction('CLOSE',{closed_on:today,reference:'Synthetic closure'});
+ assert.equal(closed.status,'CLOSED');
  await api(reuse,'admin',{...arrivalBody,version:arrivals[1].version});
 
  const report=await api('/v34/reports?type=outbound&group_by=vehicle_no&from='+today+'&to='+today+'&contract_id='+contract.id);

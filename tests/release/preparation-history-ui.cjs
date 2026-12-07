@@ -1325,7 +1325,7 @@ test('copper and cobalt preparation batches and historical navigation on indepen
     assert.equal(await page.locator('#historical-ledger .v34-pagination').count(),0);
     assert.equal(await page.locator('#historical-ledger .co-pager').count(),1);
     await page.goto(origin+'/outbounds?view=departures&state=EXITED');
-    await layout('#gate-filter',['batch_no','truck_no','customer','approved_on','state']);
+    await layout('#gate-filter',['batch_no','bp_number','truck_no','customer','approved_on','state']);
     const archived=page.locator('#gate-list tbody tr').filter({hasText:older.tag});
     await archived.locator('[data-state=EXITED]').waitFor();
     assert.equal(await page.locator('#gate-confirm-history').count(),0);

@@ -115,8 +115,8 @@ function pages(ids){
  add('export-licenses','/export-licenses',BOTH,{screenshot:true,roles:['sales_operator','commerce_manager','logistics_field_operator','production_operator']});
  add('export-licenses-filtered','/export-licenses',BOTH,{query:'?status=ACTIVE',state:'status filter',screenshot:true});
  add('export-license-new','/export-licenses/new',BOTH,{state:'new license record and record-book row actions',screenshot:true});
- add('cu-export-license','/export-licenses/:id',[CU],{example:'cuPermit',state:'quota and linked loading plans',screenshot:true});
- add('co-export-license','/export-licenses/:id',[CO],{example:'coPermit',state:'quota and linked loading plans',screenshot:true});
+ add('cu-export-license','/export-licenses/:id',[CU],{example:'cuPermit',state:'physical net-tonne reservations and usage after confirmed gate exit',screenshot:true});
+ add('co-export-license','/export-licenses/:id',[CO],{example:'coPermit',state:'physical net-tonne reservations and usage after confirmed gate exit',screenshot:true});
  add('cu-export-license-edit','/export-licenses/:id/edit',[CU],{example:'cuPermitDraft',state:'applying'});
  add('co-export-license-edit','/export-licenses/:id/edit',[CO],{example:'coPermitDraft',state:'applying'});
  add('sales-new','/sales-plans/new',BOTH,{roles:['sales_operator']});
@@ -174,7 +174,7 @@ function pages(ids){
  add('co-loading-edit','/loading-plans/:id/edit',[CO],{example:'coDraftPlan',state:'draft'});
  add('co-loading-execution','/loading-plans/execution/:id',[CO],{example:'coLoad'});
  add('outbounds','/outbounds',BOTH,{screenshot:true,roles:['logistics_manager','production_manager'],state:'logistics review and final stock issue approval, reversed filter and correction links'});
- add('outbound-vehicles','/outbounds',BOTH,{query:'?view=departures',screenshot:true,roles:['sales_operator','sales_manager'],state:'BP number above each lot, single-row desktop filters, dated tractor permit and archived Excel'});
+ add('outbound-vehicles','/outbounds',BOTH,{query:'?view=departures',screenshot:true,roles:['sales_operator','sales_manager'],state:'BP number above each lot, BP search and single-row desktop filters, dated tractor permit and archived Excel'});
  add('customs-entry','/customs',BOTH,{state:'default to commercial invoice and packing list'});
  add('customs','/customs/bp',BOTH,{screenshot:true,roles:['production_operator'],state:'pending lots, default BP template with issuer details and scoped template controls'});
  add('customs-bp-archive','/customs/bp',BOTH,{query:'?view=documents',state:'issued BP numbers, batch revision, number correction, archived output, and copper stock issue synchronization'});
@@ -186,7 +186,7 @@ function pages(ids){
  add('weight-settings','/outbounds/weight-settings',BOTH);
  add('cu-loads','/outbounds/loads',[CU]);
  add('cu-load-new','/outbounds/loads/new',[CU]);
- add('cu-load-detail','/outbounds/loads/:id',[CU],{example:'cuLoad',screenshot:true,state:'posted stock issue, controlled physical return, itemized blockers, pending reverification and A4 vehicle archive'});
+ add('cu-load-detail','/outbounds/loads/:id',[CU],{example:'cuLoad',screenshot:true,state:'delegated copper logistics review, posted stock issue, controlled physical return and A4 vehicle archive'});
  add('cu-load-matching','/outbounds/loads/:id/matching',[CU],{example:'cuLoadPending',state:'pending'});
  add('cu-outbound-detail','/outbounds/:id',[CU],{example:'cuOutbound',state:'stock issue detail and A4 archive'});
  add('co-outbound-detail','/outbounds/:id',[CO],{example:'coLoad',screenshot:true,state:'posted stock issue, administrator date correction and archived paged approvals'});
