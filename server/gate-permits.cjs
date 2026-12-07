@@ -51,12 +51,20 @@ async function list(c,req,tasks=false){
  const order=B.documentOrder({pending:"state IN('MISSING','READY')",historical:'historical_source_id IS NOT NULL',id:'order_id'});
  const customers=tasks?"'[]'::jsonb":`(SELECT coalesce(jsonb_agg(DISTINCT customer_name ORDER BY customer_name),'[]')
   FROM all_rows WHERE nullif(customer_name,'') IS NOT NULL)`;
+ const bpColumns=tasks?'':`, displayed_rows AS (
+  SELECT p.*,(SELECT string_agg(DISTINCT bp.number,' / ' ORDER BY bp.number)
+   FROM customs_bp_documents d LEFT JOIN LATERAL (
+    SELECT r.snapshot->>'number' number FROM customs_bp_revisions r WHERE r.document_id=d.id ORDER BY r.revision DESC LIMIT 1
+   ) revision ON true CROSS JOIN LATERAL (SELECT coalesce(nullif(revision.number,''),d.document_no) number) bp
+   WHERE p.historical_source_id IS NULL AND d.product_code=$2
+    AND coalesce(d.current_source_ids,d.source_ids) @> ARRAY[p.order_id]) bp_number
+  FROM page_rows p)`;
  const {rows:[data]}=await c.query(candidates+`, filtered_rows AS MATERIALIZED (SELECT * ${filtered}),
   stats AS (SELECT state,count(*)::int count FROM filtered_rows GROUP BY state),
   page_rows AS (SELECT * FROM filtered_rows WHERE ($9='' OR state=$9)
-   ORDER BY ${order} LIMIT $10 OFFSET $11)
+   ORDER BY ${order} LIMIT $10 OFFSET $11)${bpColumns}
   SELECT coalesce((SELECT jsonb_object_agg(state,count) FROM stats),'{}') counts,
-   coalesce((SELECT jsonb_agg(p ORDER BY ${order}) FROM page_rows p),'[]') items,${customers} customers`,
+   coalesce((SELECT jsonb_agg(p ORDER BY ${order}) FROM ${tasks?'page_rows':'displayed_rows'} p),'[]') items,${customers} customers`,
   [...values,state,size,(page-1)*size]);
  const total=state?data.counts[state]||0:Object.values(data.counts).reduce((sum,count)=>sum+count,0);
  return {...data,total,page,page_size:size};

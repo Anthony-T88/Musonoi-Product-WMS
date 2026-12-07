@@ -260,13 +260,15 @@ test('isolated migration, initialization, business permission and concurrency ac
     return {rows:rows.length,digest:crypto.createHash('sha256').update(JSON.stringify(rows.map(r=>r.value))).digest('hex')};
    };
    const snapshot=async()=>{
+    const hasPlanNumberHistory=(await c.query("SELECT to_regclass('public.sales_plan_legacy_numbers') IS NOT NULL present")).rows[0].present;
     const result={};
     for(const table of tables){
      if(table==='inventory_revisions'){result[table]=await inventorySnapshot();continue;}
      const qualified='public."'+table.replaceAll('"','""')+'"';
      const projected=['vehicle_arrivals','co_vehicle_arrivals'].includes(table)?"(to_jsonb(t)-'registration_phase')":table==='stocktakes'?"(to_jsonb(t)-'period_month')":table==='co_stocktakes'?"(to_jsonb(t)-'task_type'-'period_month')":table==='sales_dispatch_vehicles'?"(to_jsonb(t)-'transporter'-'destination'-'transport_version')":table==='co_dispatch_vehicles'?"(to_jsonb(t)-'destination')":table==='co_loading_plans'?"(to_jsonb(t)-'transporter'-'cancelled_at'-'cancelled_by'-'cancel_reason')":table==='historical_sales_dispatch_links'?"(to_jsonb(t)-'automatic')":table==='co_preparations'?"(to_jsonb(t)-'planned_location_id')":table==='preparation_plans'?"(to_jsonb(t)-'reversal_id')":table==='preparation_plan_events'?"(to_jsonb(t)-'allocation_id'-'co_preparation_id')":table==='audit_logs'&&from===172?"(to_jsonb(t)-'scope_context')":['users','registration_requests'].includes(table)?"(to_jsonb(t)-'contact_phone'-'contact_email')":table==='sessions'?"(to_jsonb(t)-'replaced_at')":table==='stock_map_regions'?"(to_jsonb(t)-'slot_count')":table==='export_license_record_books'?"(to_jsonb(t)-'archived_at'-'version'-'account_name'-'swift_code')":table==='export_license_actions'?"(to_jsonb(t)-'processing_snapshot')":table==='export_licenses'?"(to_jsonb(t)-'issuing_bank_account'-'offshore_bank'-'offshore_bank_account'-'processing_records'-'issuing_bank_account_name'-'offshore_bank_account_name'-'standard_amount'-'issuing_bank_swift'-'offshore_bank_swift')":"to_jsonb(t)";
      const newPermissions="'co:metal-read','co:metal-submit','preparation-plan:write','preparation-plan:review','inventory:correct-number-review'";
-     const projection=table==='receipts'?"(to_jsonb(t)-'cancelled_at'-'cancelled_by'-'cancel_reason')":table==='roles'?(`(to_jsonb(t)||jsonb_build_object('version',t.version-(
+     const product={sales_plans:'CU_CATHODE',co_sales_plans:'CO_HYDROXIDE'}[table];
+     const projection=hasPlanNumberHistory&&product?`(to_jsonb(t)||jsonb_build_object('code',coalesce((SELECT original_number FROM sales_plan_legacy_numbers WHERE plan_id=t.id AND product_code='${product}'),t.code)))`:table==='receipts'?"(to_jsonb(t)-'cancelled_at'-'cancelled_by'-'cancel_reason')":table==='roles'?(`(to_jsonb(t)||jsonb_build_object('version',t.version-(
       SELECT count(*)::int FROM audit_logs a WHERE a.entity_type='roles' AND a.entity_id=t.code
        AND a.after_data->>'migration' IN('220_v490_cobalt_metal_permissions','221_v490_configurable_business_roles'))))`):projected;
      const permissionMigrationFilter={
@@ -293,6 +295,7 @@ test('isolated migration, initialization, business permission and concurrency ac
    const before=await snapshot(),beforeCatalog=(await catalog()).filter(row=>
     row.name!=='co_dispatch_vehicle_import_plan_fk'&&
     row.name!=='packing_list_documents_document_no_key'&&
+    !['sales_plans_code_key','co_sales_plans_code_key'].includes(row.name)&&
     !(row.relation==='bundle_corrections'&&row.definition.includes('requester_id IS DISTINCT FROM reviewer_id'))&&
     !(row.relation==='preparation_reversals'&&row.definition.includes('reviewed_by <> requested_by')));
    await assert.rejects(()=>migrate(c,{environment:'production',apply:true,backupVerified:true}),{code:'MIGRATION_TEST_CONVERSION_FORBIDDEN'});
@@ -328,7 +331,12 @@ test('isolated migration, initialization, business permission and concurrency ac
    }
    const p3=(await c.query("SELECT r.slot_count,count(c.*)::int cells FROM stock_map_regions r JOIN stock_map_cells c ON c.region_code=r.code WHERE r.code='P3' GROUP BY r.slot_count")).rows[0];
    assert.deepEqual(p3,{slot_count:1,cells:35});
-   if(from===179)assert.equal((await insertPlan()).rows[0].code,'SP-02');
+   if(from===179){
+    const plan=(await insertPlan()).rows[0];
+    assert.match(plan.code,/^CU-AUDIT-CU-\d{4}$/);
+    const {rows}=await c.query('SELECT p.code,h.original_number FROM sales_plans p JOIN sales_plan_legacy_numbers h ON h.plan_id=p.id');
+    assert.deepEqual(rows,[{code:plan.code,original_number:'SP-00000001'}]);
+   }
    assert.equal((await c.query("SELECT count(*)::int n FROM role_permission_caps WHERE role_code='sales_manager' AND permission_code='plan:write'")).rows[0].n,1);
    for(const table of ['users','registration_requests'])assert.equal((await c.query('SELECT count(*)::int n FROM '+table+' WHERE contact_phone IS NOT NULL OR contact_email IS NOT NULL')).rows[0].n,0);
    const afterCatalog=await catalog(),priorKeys=new Set(beforeCatalog.map(({kind,relation,name})=>[kind,relation,name].join('/')));
@@ -892,7 +900,7 @@ test('isolated migration, initialization, business permission and concurrency ac
   await api('admin','CU_CATHODE','/security/roles/admin',{version:original.version,permissions:original.permissions.filter(p=>p!=='roles:manage')},400,'PUT');
   const today=(await business.client.query("SELECT (clock_timestamp() AT TIME ZONE 'Africa/Lubumbashi')::date::text d")).rows[0].d;
   for(const co of [false,true]){const product=co?'CO_HYDROXIDE':'CU_CATHODE',customer=f.customers[product],base=(co?'/cobalt':'')+'/sales-workflow',save=co?'/cobalt/sales/plans':'/plans',body={project_id:f.project,customer_id:customer.id,contract_id:customer.contract,target_weight:'100',remark:'Synthetic audit plan',...(co?{warehouse_id:f.warehouse,shipment_month:today.slice(0,7),planned_vehicle_count:1,destination:'Synthetic audit destination',status:'OPEN'}:{quantity_tolerance:'5',preparation_month:today.slice(0,7)})};
-   const p=await api('sales_operator',product,save,body),url=base+'/plans/'+p.id;let d=await api('sales_operator',product,url);await login('customer_admin');await api('customer_admin',product,url,undefined,co?404:200);await set(original.permissions.filter(p=>p!=='plan:approve'));await api('admin',product,url+'/review',{version:d.approval_version,decision:'APPROVED'},403);await set(original.permissions);const reviewKey=crypto.randomUUID(),reviews=await Promise.all([request('admin',product,url+'/review',{version:d.approval_version,decision:'APPROVED'},undefined,reviewKey),request('admin',product,url+'/review',{version:d.approval_version,decision:'APPROVED'},undefined,reviewKey)]);assert.equal(reviews[0].statusCode,200,reviews[0].body);assert.deepEqual(reviews[0].json(),reviews[1].json());d=await api('sales_operator',product,url);await api('sales_manager',product,url+'/review',{version:d.approval_version,decision:'APPROVED'},403);await api('admin',product,url+'/review',{version:d.approval_version,decision:'APPROVED'});d=await api('sales_operator',product,url);assert.equal(d.approval_state,'APPROVED');assert.equal(d.close_eligibility,'AVAILABLE');
+   const p=await api('sales_operator',product,save,body),url=base+'/plans/'+p.id;assert.equal(p.code,(co?'CO-AUDIT-CO-':'CU-AUDIT-CU-')+today.slice(2,7).replace('-',''));let d=await api('sales_operator',product,url);await login('customer_admin');await api('customer_admin',product,url,undefined,co?404:200);await set(original.permissions.filter(p=>p!=='plan:approve'));await api('admin',product,url+'/review',{version:d.approval_version,decision:'APPROVED'},403);await set(original.permissions);const reviewKey=crypto.randomUUID(),reviews=await Promise.all([request('admin',product,url+'/review',{version:d.approval_version,decision:'APPROVED'},undefined,reviewKey),request('admin',product,url+'/review',{version:d.approval_version,decision:'APPROVED'},undefined,reviewKey)]);assert.equal(reviews[0].statusCode,200,reviews[0].body);assert.deepEqual(reviews[0].json(),reviews[1].json());d=await api('sales_operator',product,url);await api('sales_manager',product,url+'/review',{version:d.approval_version,decision:'APPROVED'},403);await api('admin',product,url+'/review',{version:d.approval_version,decision:'APPROVED'});d=await api('sales_operator',product,url);assert.equal(d.approval_state,'APPROVED');assert.equal(d.close_eligibility,'AVAILABLE');
    assert.equal((await api('admin',product,url)).close_eligibility,'OTHER_SUBMITTER');
    await api('sales_operator',product,url+'/close',{version:d.version,reason:'Synthetic unused plan closure'});d=await api('sales_operator',product,url);await api('admin',product,url+'/close-review',{request_id:d.close_request_id,version:d.close_version,decision:'APPROVED'});d=await api('sales_operator',product,url);await api('sales_manager',product,url+'/close-review',{request_id:d.close_request_id,version:d.close_version,decision:'APPROVED'},403);await api('admin',product,url+'/close-review',{request_id:d.close_request_id,version:d.close_version,decision:'APPROVED'});const closed=await api('sales_operator',product,url);assert.equal(closed.status,'CLOSED');assert.equal(closed.close_eligibility,'CLOSED');
   }await set(original.permissions);

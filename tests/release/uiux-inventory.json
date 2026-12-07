@@ -522,7 +522,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "stock issue and invoice confirmation with actual loading dates",
+      "state": "monthly customer and product plan number, stock issue and invoice confirmation with actual loading dates",
       "template": "/sales-plans/:id"
     },
     {
@@ -546,7 +546,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "stock issue and invoice confirmation with actual loading dates",
+      "state": "monthly customer and product plan number, stock issue and invoice confirmation with actual loading dates",
       "template": "/sales-plans/:id"
     },
     {
@@ -620,7 +620,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "A4 archive, return and retained receipt cancellation history",
+      "state": "A4 archive with approval steps and no node roles, return and retained receipt cancellation history",
       "template": "/receipts/:id"
     },
     {
@@ -744,7 +744,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "preparation detail, returned batch weight correction and blockers, reselection after stock issue reversal, whole-batch reversal and unfiltered archive rows",
+      "state": "preparation detail, localized work history, clean filing copy, returned batch weight correction and reselection after stock issue reversal",
       "template": "/preparation/:id"
     },
     {
@@ -949,7 +949,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "single-row desktop filters, dated tractor permit, first-use setup and archived Excel",
+      "state": "BP number above each lot, single-row desktop filters, dated tractor permit and archived Excel",
       "template": "/outbounds"
     },
     {

@@ -1567,12 +1567,17 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  rebuilt=(await c.query('SELECT * FROM v26_load_action($1,$2,$3,$4,$5)',[bpIssueActor,rebuilt.id,rebuilt.version,'manager-approve',{}])).rows[0];
  assert.equal(rebuilt.workflow_state,'OUTBOUND');
  assert.equal((await api(unloadedBPPath)).source_pending,true);
+ const gateRows=async()=> (await api('/gate-permits?'+new URLSearchParams({batch_no:unloadedLot.lot_no}),'sales_operator')).items;
+ assert.equal((await gateRows()).find(row=>row.order_id===rebuilt.id).bp_number,null);
  assert(!(await api(bpPath)).items.some(row=>row.source_ids.includes(rebuilt.id)));
  assert((await api(bpPath+'?'+new URLSearchParams({document_id:unloadedBP.id,batch_no:unloadedLot.lot_no}))).items.some(row=>row.source_ids.includes(rebuilt.id)));
  await api(unloadedBPPath+'/sync','limited_viewer',{revision:1},403);
  const syncedBP=await api(unloadedBPPath+'/sync','admin',{revision:1});
  assert.equal(syncedBP.document_no,unloadedBP.document_no);
  assert.equal(syncedBP.revision,2);
+ const gateAfterSync=await gateRows();
+ assert.equal(gateAfterSync.find(row=>row.order_id===rebuilt.id).bp_number,unloadedBP.document_no);
+ assert(!gateAfterSync.some(row=>row.order_id===departureLoad.id));
  const syncedDocument=await api(unloadedBPPath);
  assert.deepEqual([...syncedDocument.source_ids].sort(),[rebuilt.id,revisionOrders[0]].sort());
  assert.deepEqual(syncedDocument.rows.find(row=>row.id===revisionOrders[0]),unaffectedBPRow);

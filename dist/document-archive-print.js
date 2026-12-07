@@ -8,7 +8,8 @@ window.DocumentArchivePrint=(()=>{
  const request=API.request.bind(API);
  const omitted=[
   '[aria-hidden="true"]','nav','dialog','footer','script','style','svg','iframe','embed','object',
-  '.wms-help','.v34-table-tools','.v34-pagination','.co-pager','.co469-toolbar','.co-work-table-guide',
+  '.wms-help','[data-preparation-work-history]','.r10-work-details','#v262-history',
+  '.r10-step-roles','.ux10-flow-person','.op-flow-person','.v34-table-tools','.v34-pagination','.co-pager','.co469-toolbar','.co-work-table-guide',
   '.p46-related-nav','.back-link','[data-task-notice]','[role="tablist"]','.r10-native-hidden','.r10-history-pager',
   'label:has(> #v261-filter)','label:has(> [data-v261-mark])','[data-sys-code="SYS-13"]'
  ].join(',');
@@ -157,14 +158,14 @@ window.DocumentArchivePrint=(()=>{
    const labels=[...source.children];
    output.className=labels.some(node=>node.matches('dt,dd'))?'paper-pairs':'paper-facts';
   }
-  if(source.matches('.ux10-workflow,.r10-flow,.p46-progress'))output.className='paper-workflow';
-  if(source.matches('.ux10-flow-label,.ux10-flow-person,.r5-document-kicker,.loading465-reference,.r10-step-roles > span'))output.className='paper-line';
+  if(source.matches('.ux10-workflow,.r10-flow,.op-flow,.p46-progress'))output.className='paper-workflow';
+  if(source.matches('.ux10-flow-label,.r5-document-kicker,.loading465-reference'))output.className='paper-line';
   if(source.matches('.loading465-banner,.wms-identity,.co469-heading'))output.className='paper-identity';
   if(source.matches('.receipt-bundle-total'))output.className='paper-total';
   if(source.matches('.co469-placement-current'))output.className='paper-field';
-  if(source.matches('li.done,li.current,li.rejected,li.waiting')){
+  if(source.matches('li.done,li.current,li.rejected,li.returned,li.waiting')){
    output.classList.add('paper-step');
-   if(source.matches('.done')&&!source.closest('.r10-flow'))output.prepend(document.createTextNode('✓ '));
+   if(source.matches('.done')&&!source.closest('.r10-flow,.op-flow'))output.prepend(document.createTextNode('✓ '));
   }
   if(source.matches('.r5-document-kicker')&&source.textContent.trim()===context.title)return null;
   if(source.matches('h2')&&/^[A-Z]+-[\w-]+$/.test(source.textContent.trim())&&context.title.endsWith(source.textContent.trim()))return null;

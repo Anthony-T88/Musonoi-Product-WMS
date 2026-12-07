@@ -86,7 +86,7 @@ async function preview(buffer,sheetName='PL'){
  const rows=[];sheet.eachRow({includeEmpty:true},row=>{const cells=[];for(let i=1;i<=7;i++){const c=row.getCell(i),v=c.type===Excel.ValueType.Formula?c.result:c.value,borders={...c.border,...mergedBorders.get(c.address)};
   const plain=v&&typeof v==='object'&&!(v instanceof Date)?v.richText?.map(r=>r.text).join('')??v.text??v.result??'':v;
   let text=plain instanceof Date?v.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):plain??'';
-  if(typeof v==='number'){const wholeKg=row.number>=30&&i>=6&&c.numFmt==='#,##0',net=invoice?.netWeightCell.test(c.address);text=v.toLocaleString('en-US',{minimumFractionDigits:net?3:wholeKg?0:row.number>=30&&i>=6?1:0,maximumFractionDigits:net?3:wholeKg?0:4});}
+  if(typeof v==='number'){const wholeKg=row.number>=30&&i>=6&&c.numFmt==='#,##0',net=invoice?.netWeightCell.test(c.address),gross=invoice?.grossWeightCell.test(c.address);text=v.toLocaleString('en-US',{minimumFractionDigits:gross?4:net?3:wholeKg?0:row.number>=30&&i>=6?1:0,maximumFractionDigits:net?3:wholeKg?0:4});}
   const singleLine=!!invoice&&/^[DE]14$/.test(c.address);
   if(singleLine)text=invoice.singleLine(text);
   cells.push({address:c.address,text,font:{name:c.font.name||'Times New Roman',size:c.font.size||11,bold:c.font.bold,italic:c.font.italic,color:color(c.font.color)},fill:c.fill.type==='pattern'&&c.fill.pattern==='solid'?color(c.fill.fgColor):null,alignment:singleLine?{...c.alignment,shrinkToFit:true,wrapText:false}:c.alignment,singleLine,border:Object.fromEntries(['top','bottom','left','right'].map(k=>[k,{style:borders[k]?.style,color:color(borders[k]?.color)}]))});

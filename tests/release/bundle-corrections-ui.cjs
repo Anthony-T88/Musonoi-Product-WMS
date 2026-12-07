@@ -549,6 +549,25 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     assert.match(await row.getByRole('link',{name:'下载 Excel'}).getAttribute('href'),/revision=2/);
    }finally{await context.close();}
   });
+  await t.test('vehicle gate exit shows a BP number above each lot on desktop and mobile',async()=>{
+   for(const [language,width,label] of [['en',1440,'BP Number'],['zh-CN',390,'BP号']]){
+    const {context,page}=await open('sales_operator',language,width);
+    try{
+     const rows=[{bp_number:'MUSONOI BP 269-2026-CU',state:'MISSING'},
+      {bp_number:null,state:'MISSING'},{bp_number:null,state:'EXITED',historical_source_id:crypto.randomUUID(),shipping_date:'2026-12-01'}]
+      .map((row,i)=>({order_id:crypto.randomUUID(),batch_number:'SYNTHETIC-LOT-'+(i+1),code:'ARCHIVE-'+i,
+       truck_no:'SYNTH-TRUCK',customer_name:'Synthetic Buyer',approved_at:'2026-12-07T12:00:00Z',...row}));
+     await page.route(url=>url.pathname==='/api/v1/gate-permits',route=>route.fulfill({json:{items:rows,counts:{MISSING:2,EXITED:1},total:3,page:1,page_size:30}}));
+     await page.goto(origin+'/outbounds?view=departures');
+     for(const row of rows){
+      const line=page.locator('#gate-list [data-gate-order="'+row.order_id+'"] [data-gate-bp]');
+      await line.getByText(label+' · '+(row.bp_number||'—'),{exact:true}).waitFor();
+      assert.equal(await line.evaluate(node=>node.nextElementSibling.textContent),row.batch_number);
+     }
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    }finally{await context.close();}
+   }
+  });
   await t.test('vehicle arrivals offer a new plan after the rejected loading plan is closed',async()=>{
    const {context,page}=await open('logistics_manager','zh-CN',1440);
    try{
@@ -588,7 +607,14 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
      plan:{code:'SYNTH-PLAN',customer_name:'Synthetic customer'},planned:{code:'P1-01'},
      items:[{id:bundleId,bundle_no:'SYNTH-001',batch:'SYNTH',sample_stage:'NOT_REQUIRED',final_weighed:true,
       gross_weight:'2.0450',net_weight:'2.0425',seal_valid:true,seal_no:'SYNTH-SEAL'}],
-     history:[],summary:{total:1,weighed:1,known_gross:'2.0450',known_net:'2.0425'}
+     history:[{action:'WEIGH',actor_name:'Archive work operator',occurred_at:'2026-12-07 14:00:00',before_data:{},
+      after_data:{gross_weight:'2.0450',net_weight:'2.0425'}},{action:'SEAL_INVALIDATED',actor_name:'Archive work operator',
+      occurred_at:'2026-12-07 14:00:00',before_data:{seal_valid:true},after_data:{seal_valid:false},note:'取样/复磅后须重新确认铅封'}],
+     summary:{total:1,weighed:1,known_gross:'2.0450',known_net:'2.0425'},
+     _approval:{kind:'lot',id,product:cu,workflows:[{kind:'lot',state:'PREPARED',rank:0,
+      nodes:[{title:'备货审核',title_en:'Preparation Review',roles:[{code:'supervisor',name:'打印测试岗位',name_en:'Archive Workflow Role'}]}]}],
+      history:{items:[{id:'review',at:'2026-12-07T14:00:00Z',title:['审核通过','Approved'],actor_name:'Archive Approver',
+       role_name:'审批记录岗位',role_name_en:'Archive Recorded Role',result:['已通过','Approved']}],page:1,page_size:20,total:1}}
     }}));
     await mockLot(page);
     await page.route('**'+path+'/reopen',route=>{
@@ -603,6 +629,20 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     await page.locator('#op-table [data-op-row="'+id+'"]').getByText('备货完成',{exact:true}).waitFor();
     await page.locator('#op-table [data-op-row="'+stillLoading+'"]').getByText('装车出库办理中',{exact:true}).waitFor();
     await page.goto(origin+'/preparation/'+id);
+    await page.locator('#v262-history summary').click();
+    await page.evaluate(()=>I18n.set('en'));
+    const work=page.locator('#v262-history');
+    await work.getByText('Seal Invalidated',{exact:true}).waitFor();
+    assert.match(await work.locator('code').first().textContent(),/Recorded.*Gross Weight.*Net Weight/);
+    assert.doesNotMatch(await work.textContent(),/\p{Script=Han}/u);
+    await page.getByText('Archive Workflow Role',{exact:true}).waitFor();
+    await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
+    const paper=page.locator('#wms-archive-print');
+    assert.match(await paper.textContent(),/✓.*Preparation Review/);
+    assert.match(await paper.textContent(),/Archive Recorded Role/);
+    assert.doesNotMatch(await paper.textContent(),/Archive Workflow Role|Archive work operator|Operation and Release History/);
+    assert((await page.pdf({preferCSSPageSize:true})).byteLength>10000);
+    await page.evaluate(()=>I18n.set('zh-CN'));
     const action=page.locator('.business-toolbar').filter({has:page.locator('#v261-filter')}).getByRole('button',{name:'重新备货（更正重量）'});
     const worker=await open('logistics_field_operator','zh-CN',1440);
     try{

@@ -121,7 +121,7 @@ function pages(ids){
  add('co-export-license-edit','/export-licenses/:id/edit',[CO],{example:'coPermitDraft',state:'applying'});
  add('sales-new','/sales-plans/new',BOTH,{roles:['sales_operator']});
  for(const [product,prefix] of [[CU,'cu'],[CO,'co']]){
-  add(prefix+'-sales-detail','/sales-plans/:id',[product],{example:prefix+'Plan',screenshot:true,state:'stock issue and invoice confirmation with actual loading dates'});
+  add(prefix+'-sales-detail','/sales-plans/:id',[product],{example:prefix+'Plan',screenshot:true,state:'monthly customer and product plan number, stock issue and invoice confirmation with actual loading dates'});
   add(prefix+'-sales-edit','/sales-plans/:id/edit',[product],{example:prefix+'Plan'});
   add(prefix+'-dispatch','/sales-plans/:id/dispatch',[product],{example:prefix+'Plan',screenshot:true,roles:['logistics_manager','sales_operator','sales_manager'],state:'vehicle search, month transfer, original workbook restoration, duplicate sheet check and removal evidence'});
  }
@@ -131,7 +131,7 @@ function pages(ids){
  add('legacy-sales-shipping','/preparation/plans/:id/shipping',[CU],{example:'cuPlan'});
  add('receipts','/receipts',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor','production_manager']});
  add('receipt-new','/receipts/new',BOTH,{screenshot:true,roles:['logistics_field_operator'],state:'copper production date validation, approved former numbers available for a new receipt, and cobalt plan selection'});
- add('cu-receipt','/receipts/:id',[CU],{example:'cuReceipt',state:'A4 archive, return and retained receipt cancellation history'});
+ add('cu-receipt','/receipts/:id',[CU],{example:'cuReceipt',state:'A4 archive with approval steps and no node roles, return and retained receipt cancellation history'});
  add('cu-receipt-edit','/receipts/:id/edit',[CU],{example:'cuReceiptDraft',state:'production date validation and cancellation after removing the last line'});
  add('cu-receipt-import','/receipts/import',[CU],{state:'localized receipt template, Excel upload with letter suffix and production date validation'});
  add('co-prep','/receipts/:id',[CO],{example:'coPrep',screenshot:true,state:'completed or whole-batch reversal, archive across bag pages',roles:['site_supervisor','logistics_manager']});
@@ -146,7 +146,7 @@ function pages(ids){
  add('co-work-plan-detail','/preparation/work-plans/:id',[CO],{example:'coApprovedWork',screenshot:true,state:'approved with approval history'});
  add('cu-preparation-from-plan','/preparation/new',[CU],{query:'?preparation_plan=:id',example:'cuApprovedWork',screenshot:true,state:'approved plan'});
  add('co-preparation-from-plan','/receipts/new',[CO],{query:'?preparation_plan=:id',example:'coApprovedWork',screenshot:true,state:'approved plan'});
- add('cu-lot','/preparation/:id',[CU],{example:'cuLot',screenshot:true,state:'preparation detail, returned batch weight correction and blockers, reselection after stock issue reversal, whole-batch reversal and unfiltered archive rows',roles:['site_supervisor','logistics_manager','logistics_field_operator']});
+ add('cu-lot','/preparation/:id',[CU],{example:'cuLot',screenshot:true,state:'preparation detail, localized work history, clean filing copy, returned batch weight correction and reselection after stock issue reversal',roles:['site_supervisor','logistics_manager','logistics_field_operator']});
  add('co-preparation-alias','/preparation/:id',[CO],{example:'coPrep'});
  add('co-work-alias','/preparation/:id/work',[CO],{example:'coPrepEditable'});
  add('cu-sampling','/preparation/history-sampling',[CU],{state:'retired permission'});
@@ -174,7 +174,7 @@ function pages(ids){
  add('co-loading-edit','/loading-plans/:id/edit',[CO],{example:'coDraftPlan',state:'draft'});
  add('co-loading-execution','/loading-plans/execution/:id',[CO],{example:'coLoad'});
  add('outbounds','/outbounds',BOTH,{screenshot:true,roles:['logistics_manager','production_manager'],state:'logistics review and final stock issue approval, reversed filter and correction links'});
- add('outbound-vehicles','/outbounds',BOTH,{query:'?view=departures',screenshot:true,roles:['sales_operator','sales_manager'],state:'single-row desktop filters, dated tractor permit, first-use setup and archived Excel'});
+ add('outbound-vehicles','/outbounds',BOTH,{query:'?view=departures',screenshot:true,roles:['sales_operator','sales_manager'],state:'BP number above each lot, single-row desktop filters, dated tractor permit and archived Excel'});
  add('customs-entry','/customs',BOTH,{state:'default to commercial invoice and packing list'});
  add('customs','/customs/bp',BOTH,{screenshot:true,roles:['production_operator'],state:'pending lots, default BP template with issuer details and scoped template controls'});
  add('customs-bp-archive','/customs/bp',BOTH,{query:'?view=documents',state:'issued BP numbers, batch revision, number correction, archived output, and copper stock issue synchronization'});

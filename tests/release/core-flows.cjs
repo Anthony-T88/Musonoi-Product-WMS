@@ -269,8 +269,9 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   for(const [cell,label,field] of [['A4','RCCM','rccm'],['A5','ID-NAT','id_nat'],['A6','NIF','nif'],['A7','Contact','contact']])
    assert(sheet.getCell(cell).text===label+': '+template.fields[field],label);
   await api(bp+'/'+bpDoc.id+'/print','customer_admin',undefined,404);
+  const editedBpNumber='SYNTHETIC-GATE-BP-CO';
   const edit=await app.inject({method:'PATCH',url:'/api/v1'+bp+'/'+bpDoc.id,headers:{...sessions.admin,'x-product-code':co,'idempotency-key':crypto.randomUUID()},
-   payload:{revision:1,header:{mode:'RAILWAY',border:'Mokambo',signature_date:today}}});
+   payload:{revision:1,number:editedBpNumber,header:{mode:'RAILWAY',border:'Mokambo',signature_date:today}}});
   assert.equal(edit.statusCode,200,edit.body);assert.equal(edit.json().revision,2);
   assert.match((await request(bp+'/'+bpDoc.id+'/print')).body,/RAILWAY[\s\S]*Mokambo/);
   assert.equal(await trend(prep.id),0.647123);
@@ -344,6 +345,8 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal(await issuePoint(tomorrow),undefined);
   assert.equal((await issuePoint(today)).vehicles,1);
   assert.equal((await api('/cobalt/preparations/'+prep.id+'/reversal','site_supervisor')).block,'LOADED');
+  const gateList=await api('/cobalt/gate-permits','sales_operator');
+  assert.equal(gateList.items.find(row=>row.order_id===matched.order.id).bp_number,editedBpNumber);
   const permitJob=await api('/cobalt/gate-permits/from/'+matched.order.id,'admin',{});
   const gatePath='/cobalt/gate-permits/'+permitJob.permit_id,current=await api(gatePath);
   const dated=await api(gatePath+'/print','admin',{version:current.permit.version,business_date:'2026-05-12'});

@@ -997,6 +997,10 @@
     {
       "version": "249_v493_release_corrected_bundle_numbers.sql",
       "checksum": "d0536ff8f84e7639ac6e1c226377fe5ec06fdd665e5224a059c65369beb1a2d9"
+    },
+    {
+      "version": "250_v493_sales_plan_numbers.sql",
+      "checksum": "ee5cb8dd230e5952609b70e93ee035939f6d4af2e58c654a635b41aa6a274380"
     }
   ]
 }

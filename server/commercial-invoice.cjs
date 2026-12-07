@@ -25,6 +25,7 @@ async function bankDetails(c,loadingPlan){
 
 const singleLine=value=>String(value??'').replace(/\s+/g,' ').trim();
 const netWeightCell=/^D(?:30|31|33)$/;
+const grossWeightCell=/^E(?:30|31|33)$/;
 const forwarderRange='E14:G14';
 
 async function attach(packingBuffer,snapshot,templateBuffer){const PL=require('./packing-list.cjs'),source=await Zip.loadAsync(templateBuffer),zip=await Zip.loadAsync(packingBuffer),wb=new E.Workbook();await wb.xlsx.load(templateBuffer);const invoice=wb.getWorksheet('INV'),packing=wb.getWorksheet('PL');if(!invoice)throw Error('发票模板缺少INV页');let body=await source.file('xl/worksheets/sheet1.xml').async('string');const shared=await source.file('xl/sharedStrings.xml').async('string'),strings=shared.match(/<si\b[^>]*>[\s\S]*?<\/si>/g)||[];
@@ -77,4 +78,4 @@ const originalBook=await source.file('xl/workbook.xml').async('string'),invTag=o
 const originalRels=await source.file('xl/_rels/workbook.xml.rels').async('string'),id=invTag.match(/r:id="([^"]+)"/)[1],invRel=[...originalRels.matchAll(/<Relationship\b[^>]*\/>/g)].map(m=>m[0]).find(s=>s.includes('Id="'+id+'"'));let rels=await zip.file('xl/_rels/workbook.xml.rels').async('string');zip.file('xl/_rels/workbook.xml.rels',rels.replace('</Relationships>',invRel+'</Relationships>'));
 let types=await zip.file('[Content_Types].xml').async('string');types=types.replace('</Types>','<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');zip.file('[Content_Types].xml',types);
 return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});}
-module.exports={attach,unitPrice,freightPrice,bankDetails,singleLine,netWeightCell,forwarderRange};
+module.exports={attach,unitPrice,freightPrice,bankDetails,singleLine,netWeightCell,grossWeightCell,forwarderRange};

@@ -51,6 +51,7 @@ test('A4 filing prints complete copper and cobalt details without the applicatio
    const archive=page.locator(paper);
    assert((await archive.textContent()).includes(text),await archive.textContent());
    assert.equal(await archive.locator('nav,button,input,select,textarea').count(),0);
+   assert.equal(await archive.locator('.paper-workflow .paper-line').count(),0);
    assert.equal(await archive.locator('table tbody tr').count()>0,true);
    assert(await archive.isHidden());
   };
@@ -82,10 +83,20 @@ test('A4 filing prints complete copper and cobalt details without the applicatio
    if(file==='copper-preparation'){
     await page.locator('#v261-filter').selectOption('unweighed');
     assert.equal(await page.locator('#v261-detail-items tbody tr').count(),0);
+    await page.evaluate(()=>I18n.set('en'));
+    await page.locator('#v262-history summary').click();
+    const history=page.locator('#v262-history [data-work-action="WEIGH"]:visible').first();
+    assert.match(await history.textContent(),/Weighing/);
+    assert.match(await history.locator('code').textContent(),/Gross Weight/);
+    assert.doesNotMatch(await history.locator('code').textContent(),/\p{Script=Han}/u);
    }
    await native();
    await assertPaper(code);
-   if(file==='copper-preparation')assert((await page.locator(paper+' tbody tr').allTextContents()).some(text=>/MUS-/.test(text)));
+   if(file==='copper-preparation'){
+    assert((await page.locator(paper+' tbody tr').allTextContents()).some(text=>/MUS-/.test(text)));
+    assert.doesNotMatch(await page.locator(paper).textContent(),/Operation and Release History|Weighing Entered/);
+    assert.match(await page.locator(paper).textContent(),/Approval History/);
+   }
    await savePDF(file);
   }
   const prep=fixture.preparation,requested=[];

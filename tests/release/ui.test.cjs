@@ -234,6 +234,14 @@ test('commercial invoice prints on one page and long packing lists paginate',asy
    }
    if(name==='invoice'){
     assert.equal(layout.rows[29].cells[3].text,'85.124');
+    for(const row of [29,30,32])assert.equal(layout.rows[row].cells[4].text,'89.2500');
+    const workbook=new (require('exceljs').Workbook)();
+    await workbook.xlsx.load(file);
+    const invoice=workbook.getWorksheet('INV');
+    for(const address of ['E30','E31','E33']){
+     assert.equal(invoice.getCell(address).numFmt,'#,##0.0000');
+     assert.equal(invoice.getCell(address).result,89.25);
+    }
     assert.equal(layout.rows[43].cells[0].text,'Account Number: 000123');
     assert.equal(layout.rows[49].cells[0].text,'Account Number: 000456');
     assert.equal(layout.rows[44].cells[0].text,'');

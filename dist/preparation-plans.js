@@ -19,7 +19,7 @@ window.PreparationPlans={
   DRAFT:['草稿','Draft'],PENDING:['待物流经理审批','Pending Logistics Approval'],
   APPROVED:['已批准','Approved'],REJECTED:['已退回','Returned'],CANCELLED:['已取消','Cancelled']
  }[state]||[state,state]));},
- salesPlanLabel(plan){return [plan.code,this.t('发运月份','Shipment Month')+' '+(plan.shipment_month||'—'),plan.customer_name].join(' · ');},
+ salesPlanLabel(plan){return [plan.code,this.t('发运月份','Shipment Month')+' '+(plan.shipment_month||'—'),plan.customer_name,plan.contract_no].filter(Boolean).join(' · ');},
  orderRoute(p){return (ProductContext.isCopper()?'/preparation/':'/receipts/')+(p.allocation_id||p.co_preparation_id);},
  startRoute(p){return (ProductContext.isCopper()?'/preparation/new':'/receipts/new')+'?preparation_plan='+p.id;},
  planStatus(p){
@@ -358,7 +358,7 @@ window.PreparationPlans={
     if(!form.isConnected||n!==sequence)return;
     plans=source?d.items.filter(p=>p.project_id===source.project_id&&(!source.customer_id||p.customer_id===source.customer_id)&&
      (ProductContext.isCopper()||p.warehouse_id===source.warehouse_id)):d.items;
-    if(prior&&!plans.some(row=>row.id===prior.sales_plan_id))plans=[{id:prior.sales_plan_id,code:prior.sales_plan_no,customer_name:prior.customer_name,shipment_month:prior.sales_shipment_month},...plans];
+    if(prior&&!plans.some(row=>row.id===prior.sales_plan_id))plans=[{id:prior.sales_plan_id,code:prior.sales_plan_no,customer_name:prior.customer_name,contract_no:prior.contract_no,shipment_month:prior.sales_shipment_month},...plans];
     select.replaceChildren(new Option(t('请选择','Select'),''));
     for(const p of plans)select.add(new Option(this.salesPlanLabel(p),p.id));
     select.value=plans.some(p=>p.id===selected)?selected:'';

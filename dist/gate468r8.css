@@ -31,6 +31,7 @@
 .g468 #gate-list{min-width:0}
 .g468 #gate-list :is(th,td):nth-last-child(7){width:54px}.g468 #gate-list :is(th,td):nth-last-child(6){width:19%}.g468 #gate-list :is(th,td):nth-last-child(5){width:12%}.g468 #gate-list :is(th,td):nth-last-child(4){width:20%}.g468 #gate-list :is(th,td):nth-last-child(3){width:18%}.g468 #gate-list :is(th,td):nth-last-child(2){width:14%}.g468 #gate-list :is(th,td):nth-last-child(1){width:17%}
 .g468 td strong{display:block;font-weight:500}.g468 td small{display:block;font-size:12px;color:#718177;margin-top:8px;white-space:normal}
+.g468 td small[data-gate-bp]{margin:0 0 3px;color:var(--uix-muted,#52645a)}
 .g468-badge{display:inline-block;padding:5px 8px;border-radius:5px;background:#fff4e4;color:#8a581d;font-size:12px}
 .g468-badge[data-state=EXITED]{background:#eaf3e8;color:#2c6544}
 .g468-row-actions{display:grid;gap:10px;justify-items:stretch}.g468 .button{white-space:normal;text-align:center}.g468-text-link{color:#316d4b;text-decoration:none}
