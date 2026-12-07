@@ -130,7 +130,7 @@ function pages(ids){
  add('legacy-sales-edit','/preparation/plans/:id/edit',[CU],{example:'cuPlan'});
  add('legacy-sales-shipping','/preparation/plans/:id/shipping',[CU],{example:'cuPlan'});
  add('receipts','/receipts',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor','production_manager']});
- add('receipt-new','/receipts/new',BOTH,{screenshot:true,roles:['logistics_field_operator'],state:'copper production date validation and cobalt plan selection'});
+ add('receipt-new','/receipts/new',BOTH,{screenshot:true,roles:['logistics_field_operator'],state:'copper production date validation, approved former numbers available for a new receipt, and cobalt plan selection'});
  add('cu-receipt','/receipts/:id',[CU],{example:'cuReceipt',state:'A4 archive, return and retained receipt cancellation history'});
  add('cu-receipt-edit','/receipts/:id/edit',[CU],{example:'cuReceiptDraft',state:'production date validation and cancellation after removing the last line'});
  add('cu-receipt-import','/receipts/import',[CU],{state:'localized receipt template, Excel upload with letter suffix and production date validation'});

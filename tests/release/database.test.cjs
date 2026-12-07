@@ -53,6 +53,83 @@ test('isolated migration, initialization, business permission and concurrency ac
  await check('preproduction CLI dry-run and confirmed apply use the same verified migration chain',async()=>{
   const {execFileSync}=require('node:child_process'),url=E.options(old.name).connectionString,env={...process.env,APP_ENV:'test',DEPLOYMENT_TIER:'preproduction',DATABASE_OWNER_URL:url,DB_ALLOWED_HOSTS:'127.0.0.1',DB_EXPECTED_NAME:old.name,TEST_BACKUP_VERIFIED:'yes'};const run=args=>JSON.parse(execFileSync(process.execPath,['scripts/preproduction-db.cjs',...args],{cwd:E.root,env,windowsHide:true,encoding:'utf8'}));assert.equal(run([]).status,'DRY_RUN_ROLLED_BACK');assert.equal(run(['--apply','--confirm-database',old.name]).added,0);
  });
+ await check('upgrade releases only former numbers exclusively owned by approved copper corrections',async()=>{
+  const {client:c,name}=await connect();
+  await c.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())');
+  const releaseIndex=chain.findIndex(entry=>entry.version==='249_v493_release_corrected_bundle_numbers.sql');
+  assert(releaseIndex>0);
+  for(const entry of chain.slice(0,releaseIndex))await Chain.execute(c,entry);
+  await c.query("INSERT INTO system_info VALUES(true,'test')");
+  const f=await E.seed(c,name),customer=f.customers.CU_CATHODE.id;
+  const requester=f.accounts.find(row=>row.role==='production_operator').id;
+  const reviewer=f.accounts.find(row=>row.role==='production_manager').id;
+  const location=(await c.query("INSERT INTO locations(project_id,warehouse_id,code) VALUES($1,$2,'SYNTHETIC-INTAKE') RETURNING id",[f.project,f.warehouse])).rows[0].id;
+  const alternate=(await c.query("INSERT INTO locations(project_id,warehouse_id,code) VALUES($1,$2,'SYNTHETIC-OTHER') RETURNING id",[f.project,f.warehouse])).rows[0].id;
+  const batch=(await c.query("INSERT INTO batches(project_id,code) VALUES($1,'MUS-2026-333') RETURNING id",[f.project])).rows[0].id;
+  const createReceipt=async()=>(await c.query("INSERT INTO receipts(project_id,customer_id,origin,created_by,data_kind) VALUES($1,$2,'MANUAL',$3,'DEMO') RETURNING id",[f.project,customer,requester])).rows[0].id;
+  const labels=['MUS-2026-333-17','MUS-2026-333-18','MUS-2026-333-19','MUS-2026-333-20','MUS-2026-333-21'];
+  const insertLine=(receipt,line,label,slot)=>c.query(`INSERT INTO receipt_lines(receipt_id,line_no,bundle_no,batch_id,production_date,inbound_at,gross_weight,location_id)
+   VALUES($1,$2,$3,$4,'2026-11-30','2026-12-03T08:00:00+02:00',1.0025,$5)`,[receipt,line,label,batch,slot]);
+  const confirm=async receipt=>{
+   await c.query("UPDATE receipts SET status='PENDING',submitted_at=now(),submitted_by=$2 WHERE id=$1",[receipt,requester]);
+   await c.query('SELECT confirm_receipt($1,$2,1)',[reviewer,receipt]);
+  };
+  const receipt=await createReceipt();
+  for(const [i,label] of labels.entries())await insertLine(receipt,i+1,label,i===0?alternate:location);
+  await confirm(receipt);
+  const original=(await c.query('SELECT id FROM bundles WHERE bundle_no=$1',[labels[0]])).rows[0].id;
+  const admin=f.accounts.find(row=>row.role==='admin').id,supervisor=f.accounts.find(row=>row.role==='site_supervisor').id;
+  const exception=(await c.query(`INSERT INTO inventory_exceptions(project_id,bundle_no,category,source_key,related_kind,description,responsible_id,created_by)
+   VALUES($1,$2,'LOCATION','synthetic-former-number','BUNDLE','Synthetic adjustment',$3,$3) RETURNING id`,[f.project,labels[0],supervisor])).rows[0].id;
+  const adjustment=(await c.query('SELECT * FROM adjustment_create($1,$2,$3,$4,$5)',[supervisor,f.project,exception,
+   'Synthetic location adjustment',JSON.stringify([{kind:'LOCATION',bundle_no:labels[0],location_id:location}])])).rows[0];
+  const submitted=(await c.query("SELECT * FROM adjustment_action($1,$2,$3,'submit','Synthetic submission')",[supervisor,adjustment.id,adjustment.version])).rows[0];
+  await c.query("SELECT adjustment_action($1,$2,$3,'approve','Synthetic approval')",[admin,adjustment.id,submitted.version]);
+  for(const label of labels.slice(0,4)){
+   const b=(await c.query('SELECT id,version FROM bundles WHERE bundle_no=$1',[label])).rows[0];
+   const proposed={bundle_no:label.replace('-333-','-334-')};
+   const q=(await c.query('SELECT * FROM bundle_correction_request($1,$2,$3,$4,$5)',[requester,b.id,b.version,proposed,'Synthetic number correction'])).rows[0];
+   if(label===labels[3])continue;
+   await c.query("SELECT bundle_correction_review($1,$2,$3,'APPROVED','')",[reviewer,b.id,q.id]);
+  }
+  await c.query('UPDATE bundle_number_registry SET conflicted=true WHERE number_key=$1',[labels[1]]);
+  await c.query("UPDATE bundle_number_registry SET sources=sources||jsonb_build_array(jsonb_build_object('bundle_no',number_key,'table','receipt_lines','id',gen_random_uuid())) WHERE number_key=$1",[labels[2]]);
+  const claims=async()=>(await c.query('SELECT * FROM bundle_number_registry WHERE number_key=ANY($1) ORDER BY number_key',[labels])).rows;
+  const evidence=async()=>(await c.query(`SELECT (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM receipts r) receipts,
+   (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM receipt_lines l) lines,
+   (SELECT jsonb_agg(to_jsonb(q) ORDER BY q.id) FROM bundle_corrections q) corrections,
+   (SELECT jsonb_agg(to_jsonb(h) ORDER BY h.id) FROM bundle_metadata_history h) metadata,
+   (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.id) FROM bundles b) bundles`)).rows[0];
+  const [former,...otherClaims]=await claims(),before=await evidence();
+  assert.equal(former.number_key,labels[0]);
+  assert.equal((await migrate(c,{environment:'test',apply:true,backupVerified:true})).added,chain.length-releaseIndex);
+  assert.deepEqual(await claims(),otherClaims);
+  assert.deepEqual(await evidence(),before);
+  assert.equal((await migrate(c,{environment:'test',apply:true,backupVerified:true})).added,0);
+  const reused=await createReceipt();
+  await insertLine(reused,1,labels[0],location);
+  await confirm(reused);
+  await assert.rejects(()=>c.query("SELECT adjustment_reverse($1,$2,$3,'Synthetic reversal after number reuse')",[supervisor,adjustment.id,exception]),
+   {code:'23514',message:'Original adjustment effects have changed; do not blindly reverse'});
+  assert.deepEqual((await c.query("SELECT bundle_id FROM inventory_events WHERE after_data->>'adjustment_id'=$1",[adjustment.id])).rows,[{bundle_id:original}]);
+  const service=await require('../../server/app.cjs').build({config:f.appCfg});
+  try{
+   const {username,password}=f.accounts.find(row=>row.id===requester);
+   const login=await service.inject({method:'POST',url:'/api/v1/auth/login',headers:{origin:f.appCfg.origin},payload:{username,password}});
+   assert.equal(login.statusCode,200);
+   const headers={cookie:login.cookies.map(item=>item.name+'='+item.value).join('; '),'x-product-code':'CU_CATHODE'};
+   const history=async label=>{
+    const response=await service.inject({url:'/api/v1/bundles/'+label+'/history',headers});
+    assert.equal(response.statusCode,200);
+    return response.json();
+   };
+   const renamed=await history(labels[0].replace('-333-','-334-')),replacement=await history(labels[0]);
+   assert.equal(renamed.bundle.uuid,original);
+   assert.equal(replacement.bundle.receipt_id,reused);
+   assert(renamed.lifecycle.some(row=>row.id===adjustment.id));
+   assert(!replacement.lifecycle.some(row=>row.id===adjustment.id));
+  }finally{await service.close();}
+ });
  await check('arrival upgrade backfills blank trailer 2 fields in confirmed copper and cobalt arrivals once',async()=>{
   const {client:c,name}=await connect();
   await c.query('CREATE TABLE schema_migrations(version text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())');

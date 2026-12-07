@@ -8,7 +8,18 @@ module.exports=async({app,pool,permitted})=>{app.get('/api/v1/bundles/:id/histor
  ['装车',"SELECT d.id,d.code,d.loaded_at::text AS at,d.status,d.vehicle_no AS detail FROM loading_orders d JOIN loading_items i ON i.loading_id=d.id WHERE i.bundle_id=$1 AND coalesce(to_jsonb(i)->>'plan_removed','false')='false'"],
  ['出库 / 离场',"SELECT d.id,d.code,d.created_at::text AS at,d.status,d.reversal_status AS detail FROM outbound_orders d JOIN loading_items i ON i.loading_id=d.loading_id WHERE i.bundle_id=$1 AND coalesce(to_jsonb(i)->>'plan_removed','false')='false'"],
  ['审批 / 离场核验',"SELECT s.id::text,d.code,s.occurred_at::text AS at,s.action AS status,u.display_name AS detail FROM outbound_steps s JOIN outbound_orders d ON d.id=s.outbound_id JOIN loading_items i ON i.loading_id=d.loading_id JOIN users u ON u.id=s.actor_id WHERE i.bundle_id=$1 AND coalesce(to_jsonb(i)->>'plan_removed','false')='false'"],
- ['库存调整',"SELECT d.id,d.code,coalesce(d.approved_at,d.created_at)::text AS at,d.status,l.kind AS detail FROM stock_adjustments d JOIN adjustment_lines l ON l.adjustment_id=d.id JOIN bundles b ON b.id=$1 WHERE l.bundle_no=b.bundle_no OR EXISTS(SELECT 1 FROM bundle_corrections q WHERE q.bundle_id=b.id AND q.state='APPROVED' AND q.changes?'bundle_no' AND q.original->>'bundle_no'=l.bundle_no)"],
+ ['库存调整',`SELECT d.id,d.code,d.approved_at::text AS at,d.status,substring(e.event_type FROM 8) AS detail
+  FROM inventory_events e JOIN stock_adjustments d ON d.id::text=e.after_data->>'adjustment_id'
+  WHERE e.bundle_id=$1 AND left(e.event_type,7)='ADJUST_'
+  UNION ALL
+  SELECT d.id,d.code,d.created_at::text AS at,d.status,l.kind AS detail
+  FROM bundles b JOIN stock_adjustments d ON d.project_id=b.project_id AND d.created_at>=b.created_at
+  JOIN adjustment_lines l ON l.adjustment_id=d.id AND l.bundle_no=coalesce((
+   SELECT q.original->>'bundle_no' FROM bundle_corrections q
+   WHERE q.bundle_id=b.id AND q.state='APPROVED' AND q.changes?'bundle_no' AND q.reviewed_at>d.created_at
+   ORDER BY q.reviewed_at,q.id LIMIT 1
+  ),b.bundle_no)
+  WHERE b.id=$1 AND d.status<>'APPLIED'`],
  ['盘点',"SELECT d.id,d.code,d.snapshot_at::text AS at,d.status,'独立快照盘点' AS detail FROM stocktakes d JOIN stocktake_snapshot s ON s.stocktake_id=d.id WHERE s.bundle_id=$1"],
  ['移库',"SELECT d.id,d.code,d.confirmed_at::text AS at,d.status,(a.code||' → '||z.code) AS detail FROM stock_moves d JOIN stock_move_items i ON i.move_id=d.id JOIN locations a ON a.id=i.from_location_id JOIN locations z ON z.id=d.target_location_id WHERE i.bundle_id=$1 AND coalesce(to_jsonb(i)->>'plan_removed','false')='false'"]])for(const row of(await pool.query(sql,[bundle.uuid])).rows)lifecycle.push({...row,kind});
  // Vehicle-level totals can include other owners: retain per-bundle event identity only.

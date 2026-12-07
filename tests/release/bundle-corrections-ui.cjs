@@ -166,7 +166,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    return {context,page};
   }
   await t.test('draft edits and receipt rejection release numbers, with duplicate checks on resubmission',async()=>{
-   const oldNumber='MUS-2026-333-50',newNumber='MUS-2026-334-50';
+   const oldNumber='MUS-2026-333-17',newNumber='MUS-2026-334-17';
    const line=(bundle_no,production_date='2026-12-01')=>({
     bundle_no,production_date,sheets_per_bundle:65,inbound_at:'2026-12-03T08:00:00+02:00'
    });
@@ -179,7 +179,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    await receiptAction(reviewer,await receiptAction(requester,source,'submit'),'confirm');
    const {rows:[bundle]}=await c.query('SELECT * FROM bundles WHERE bundle_no=$1',[oldNumber]);
    const keptLine=line('MUS-2026-334-51');
-   const draft=await makeReceipt([line('MUS-2026-334-0050'),keptLine]);
+   const draft=await makeReceipt([line('MUS-2026-334-0017'),keptLine]);
    const retained=await claim(keptLine.bundle_no);
    assert.equal((await searchNew()).total,0);
    assert.equal((await claim(newNumber)).owner_id,draft.id);
@@ -208,6 +208,8 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     version:bundle.version,changes:{bundle_no:newNumber},reason:'Verified against the physical bundle label'
    });
    assert.equal(correction.state,'PENDING');
+   const checkNumber=value=>api(requester,'/identity/check',{kind:'bundle',items:[{value}]});
+   assert.equal((await checkNumber(oldNumber)).valid,false);
 
    const replacement=line('MUS-2026-334-52');
    const occupied=await receiptAction(requester,await makeReceipt([line(newNumber),replacement]),'submit');
@@ -268,6 +270,21 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert.equal(review.reviewer,'Audit admin');
    assert.equal((await api(requester,'/receipts/'+source.id)).lines[0].bundle_no,oldNumber);
    assert.equal((await api(requester,'/bundles/'+oldNumber+'/history')).bundle.uuid,bundle.id);
+   assert.equal(await claim(oldNumber),undefined,'Approval must release the former number');
+   assert.equal((await checkNumber(oldNumber)).valid,true);
+   assert.equal((await checkNumber(newNumber)).valid,false);
+   const reused=await makeReceipt([line('MUS-2026-333-0017','2026-11-30')]);
+   const competing=await api(requester,'/receipts',{project_id:f.project,lines:[line(oldNumber,'2026-11-30')]},409);
+   assert.equal(competing.code,'DUPLICATE_BUNDLE_NO');
+   await receiptAction(reviewer,await receiptAction(requester,reused,'submit'),'confirm');
+   const newArchive=(await api(requester,'/bundles/'+oldNumber+'/history')).bundle;
+   assert.notEqual(newArchive.uuid,bundle.id);
+   assert.equal(newArchive.receipt_id,reused.id);
+   const found=await api(requester,'/inventory?status=ALL&search='+oldNumber);
+   assert.deepEqual(new Set(found.items.map(row=>row.uuid)),new Set([bundle.id,newArchive.uuid]));
+   assert.equal((await api(requester,'/bundles/'+newNumber+'/history')).bundle.uuid,bundle.id);
+   assert.equal((await api(requester,'/receipts/'+source.id)).lines[0].bundle_no,oldNumber);
+   assert.equal((await api(requester,base(bundle))).items.find(row=>row.id===renewed.id).state,'APPROVED');
   });
   await t.test('the last line of a draft can be cancelled in the browser while keeping the receipt and audit history',async()=>{
    const line={...E.receiptBundle(day,85),sheets_per_bundle:65,inbound_at:new Date().toISOString()};
