@@ -1,7 +1,7 @@
 {
   "version": "4.9.3",
   "auditRevision": "v488",
-  "revision": "4.9.3-ui4",
+  "revision": "4.9.3-ui5",
   "files": [
     {
       "path": ".dockerignore",
@@ -1257,7 +1257,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "7cd7f5f40432d1c7420f00949dd3a31536f27d650013376d536b773ffb6fc53a"
+      "sha256": "f16645bee6b4aa801ec1bacdd00f6633d9c7ba75bd5cb0b3caf69304a748db41"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1265,7 +1265,7 @@
     },
     {
       "path": "dist/interaction-completion.js",
-      "sha256": "782589c7cbbb3ab64f699b5d93888fb6a24bf5fe3b1a41d63c2d185704225555"
+      "sha256": "980f02c5fe023d196850247632153d62af13b0cb00f5215368aa7121237cc43e"
     },
     {
       "path": "dist/interaction-polish.css",
@@ -1485,7 +1485,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "74f0bb5f635d7f21a6291a04655e246b5192659200ae9c6a7c0f1c48646e1f0c"
+      "sha256": "40a4e27a83e51e78825f07008d670bf2e3a9ebbc45ab29a4e1c633eaae1983e4"
     },
     {
       "path": "dist/reports463.js",
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "6302be195e499613866881e50f219f720860094027c79b648df74766be2f34c3"
+      "sha256": "747ba13f4cf1e615d09a4649e9e930bcc9c16030fa075753f1a381d503919814"
     },
     {
       "path": "dist/system46-pages.js",
@@ -2329,7 +2329,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "727f9a14f1189a8d9613f5695a4c0a74e5fb4b3f10a4094d79d247d9bf38347c"
+      "sha256": "634810442fb4654b4d497e50a34917a13b7a7f21be905d4e7ca924baf3dec388"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2405,7 +2405,7 @@
     },
     {
       "path": "server/stock-map.cjs",
-      "sha256": "b6f51d836a34068c64020b2d75bbf745f4c9f903daad221dd1c2a75a01d3b8ee"
+      "sha256": "59e06e370d394dc253adbe684acc450dbf0f7c0a88a48fdf7c69cefdd95d379d"
     },
     {
       "path": "server/stocktake-periods.cjs",
@@ -2585,7 +2585,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "1659a5fe01b7580a56272f96536973e02b767869d01d72d1f9f385ec0dc76d63"
+      "sha256": "4bb8c6af679007e68690554df31256307efa119f7b7391e54ce1c5ad80b51c91"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -2741,7 +2741,7 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "fd4ed3e157862afde47e2d28b69305be9cd17cb820d2c2041f637322e2e80ca7"
+      "sha256": "7823f681c1d1ff3b5eb1be619fa9ae89d91b616d8059f96c6403bcd44911f094"
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -2753,7 +2753,7 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "8a9f9ad73c798eb24f2651eeab097a0e528b7674e0c8acd58ae7fe7b2849c83f"
+      "sha256": "214c67c89bf9b0c9398ab86382eb5fcfc84c09a15fd36d71fbac5620849e39e1"
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -2873,7 +2873,7 @@
     },
     {
       "path": "tests/release/bundle-corrections-ui.cjs",
-      "sha256": "6c5a430557d2bd2c0406849d3bcf41a5c339ba8dd63506568b82a1c490c0ad75"
+      "sha256": "d8fa8e49fe03962e0b0af068d2d07ec320545698440f466b15697d1d9690406a"
     },
     {
       "path": "tests/release/preparation-reversal-ui.cjs",
@@ -3029,7 +3029,7 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "0dcc553cc8c86c71a70085f5436700876f651e981adbe8cac547fdde845b0548"
+      "sha256": "931db7d1c674c34869ee6cee29e851cabb9cc930d4b42c5e8f8a2485f1680d33"
     },
     {
       "path": "server/languages.cjs",

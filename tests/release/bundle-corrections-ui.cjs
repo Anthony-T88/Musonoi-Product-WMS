@@ -618,14 +618,14 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     }
    }finally{await context.close();}
   });
-  await t.test('downloaded copper map counts split lots once and sums the net weight of all matched bundles',async()=>{
+  await t.test('downloaded copper map separates leftover bundles from prepared lot counts and weights',async()=>{
    const {context,page}=await open('admin','zh-CN',1440);
    try{
-    const lot={customer_id:'synthetic-client',customer_name:'Synthetic Client',batch_no:'SYNTH-LOT',prepared:true,bundle_count:1};
+    const lot={customer_id:'synthetic-client',customer_name:'Synthetic Client',batch_no:'SYNTH-LOT',prepared:true,active_preparation:true,bundle_count:1};
     await page.route('**/api/v1/stock-map/pdf-data*',async route=>{
      const response=await route.fetch(),result=await response.json();
      for(const location of result.locations)location.matched={...location.matched,bundle_count:0,customer_batch_groups:[]};
-     for(const code of ['P1','P2']){
+     for(const code of ['P1','P2','P3']){
       const cell=result.cells.find(item=>item.region_code===code);
       let location=result.locations.find(row=>row.region_code===code);
       if(!location){
@@ -634,12 +634,21 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
       }
       const weight=code==='P1'?'1.234440':'2.345640';
       const groups=[{...lot,net_weight:weight,known_net_weight:weight,unweighed_count:0}];
+      if(code==='P3'){
+       location.map_usage='LEFTOVER';
+       const remainder={...lot,active_preparation:false,leftover:true,unweighed_count:0};
+       groups.splice(0,1,
+        {...remainder,net_weight:'1.507500',known_net_weight:'1.507500'},
+        {...remainder,batch_no:'HISTORIC-LOT',net_weight:'1.547700',known_net_weight:'1.547700'},
+        {...remainder,customer_id:'third',customer_name:'Third Client',bundle_count:4,batch_no:'HISTORIC-LOT-2',
+         net_weight:'8.150000',known_net_weight:'8.150000'});
+      }
       if(code==='P2')groups.push(
        {...lot,customer_id:'second',customer_name:'Second Client',batch_no:'SYNTH-LOT-2',bundle_count:2,
         net_weight:'0.469940',known_net_weight:'0.469940',unweighed_count:1},
        {...lot,customer_id:'waiting',customer_name:'Waiting Client',batch_no:'SYNTH-LOT-3',
         net_weight:null,known_net_weight:'0',unweighed_count:1},
-       {...lot,prepared:false,batch_no:'PRODUCTION-ONLY',net_weight:'7.5',known_net_weight:'7.5',unweighed_count:0});
+       {...lot,prepared:false,active_preparation:false,batch_no:'PRODUCTION-ONLY',net_weight:'7.5',known_net_weight:'7.5',unweighed_count:0});
       location.matched={...location.matched,bundle_count:groups.reduce((sum,group)=>sum+group.bundle_count,0),
        customer_batch_groups:groups};
      }
@@ -664,13 +673,18 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     const summary=await page.evaluate(()=>window.testLotSummary);
     assert.deepEqual(summary.clients,[['Second Client',1,'0.469940',1],['Synthetic Client',1,'3.580080',0],['Waiting Client',1,null,1]]);
     assert.equal(summary.total,3);
-    assert.equal(summary.net,'4.050020');
-    assert.equal(summary.unweighed,2);
+    assert.deepEqual(summary.preparedWeight,['4.050020',2]);
+    assert.deepEqual(summary.leftovers,[['Synthetic Client',2,'3.055200',0],['Third Client',4,'8.150000',0]]);
+    assert.equal(summary.leftoverCount,6);
+    assert.deepEqual(summary.leftoverWeight,['11.205200',0]);
+    assert.deepEqual(summary.grandWeight,['15.255220',2]);
     assert.equal(Object.fromEntries(summary.areas).P1,1);
     assert.equal(Object.fromEntries(summary.areas).P2,3);
+    assert.equal(Object.fromEntries(summary.areas).P3,0);
     const text=await page.evaluate(()=>window.testLotText);
-    for(const printed of ['净重（吨）','0.4699*','3.5801','—*','4.0500*'])assert(text.includes(printed),printed);
-    await file.saveAs(require('node:path').join(E.runtime,'v493-ui4-stock-map.pdf'));
+    for(const printed of ['净重（吨）','0.4699*','3.5801','—*','4.0500*','Synthetic Client · 剩余捆包',
+     'Third Client · 剩余捆包','11.2052','备货与余包总净重（吨） · 15.2552*'])assert(text.includes(printed),printed);
+    await file.saveAs(require('node:path').join(E.runtime,'v493-ui5-stock-map.pdf'));
     const bytes=require('node:fs').readFileSync(await file.path());
     assert(bytes.subarray(0,8).equals(Buffer.from('%PDF-1.4'))&&bytes.length>10000);
    }finally{await context.close();}

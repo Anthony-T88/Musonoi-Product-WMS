@@ -25,7 +25,7 @@ async export(){
    const firstRows=12;
    const end=this.drawSummary(ctx,summary,summaryY,0,firstRows);
    await this.drawMap(ctx,data,end+45);
-   for(let start=firstRows;start<Math.max(summary.clients.length,summary.areas.length);start+=36){
+   for(let start=firstRows;start<Math.max(summary.clients.length+summary.leftovers.length,summary.areas.length);start+=36){
     const page=this.canvas(summaryTitle);
     this.drawSummary(page.getContext('2d'),summary,summaryY,start,36);
     pages.push(page);
@@ -85,54 +85,70 @@ async export(){
   const selected=data.context?.f?.region;
   const labels=new Map(data.regions.filter(region=>!selected||region.code===selected)
    .map(region=>[region.code,new Set()]));
-  const clients=new Map(),lots=new Set();
-  let net=0n,unweighed=0,weighed=0;
+  const clients=new Map(),leftovers=new Map(),lots=new Set();
+  const tally=()=>({net:0n,unweighed:0,bundles:0});
+  const preparedTotal=tally(),leftoverTotal=tally(),grandTotal=tally();
+  const add=(bucket,bundles,missing,weight)=>{
+   bucket.net+=weight;
+   bucket.unweighed+=missing;
+   bucket.bundles+=bundles;
+  };
   for(const location of data.locations){
    const area=location.region_code||location.code;
    for(const group of location.matched.customer_batch_groups||[]){
-    if(!group.prepared||!group.batch_no||!group.bundle_count)continue;
+    if(!group.bundle_count||(!group.leftover&&!(group.active_preparation&&group.batch_no)))continue;
+    const byCustomer=group.leftover?leftovers:clients;
     const id=group.customer_id||group.customer_name||'';
-    if(!clients.has(id))clients.set(id,{name:group.customer_name||I18n.translate('未分配',true),
-     lots:new Set(),net:0n,unweighed:0,weighed:0});
-    const client=clients.get(id),missing=Number(group.unweighed_count);
+    if(!byCustomer.has(id))byCustomer.set(id,{name:group.customer_name||I18n.translate('未分配',true),lots:new Set(),...tally()});
+    const client=byCustomer.get(id),missing=Number(group.unweighed_count);
     const weight=Tonnes.scaled(group.known_net_weight,6);
-    // Each matched group describes a separate set of bundles, including when a lot spans locations.
+    add(client,group.bundle_count,missing,weight);
+    add(grandTotal,group.bundle_count,missing,weight);
+    if(group.leftover){
+     add(leftoverTotal,group.bundle_count,missing,weight);
+     continue;
+    }
+    add(preparedTotal,group.bundle_count,missing,weight);
     client.lots.add(group.batch_no);
-    client.net+=weight;
-    client.unweighed+=missing;
-    client.weighed+=group.bundle_count-missing;
-    net+=weight;
-    unweighed+=missing;
-    weighed+=group.bundle_count-missing;
     if(!labels.has(area))labels.set(area,new Set());
     labels.get(area).add(group.batch_no);
     lots.add(group.batch_no);
    }
   }
-  const amount=(value,missing,known)=>!known&&missing?null:Tonnes.fixed(value,6);
-  return {total:lots.size,net:amount(net,unweighed,weighed),unweighed,
-   clients:[...clients.values()].sort((a,b)=>a.name.localeCompare(b.name))
-    .map(client=>[client.name,client.lots.size,amount(client.net,client.unweighed,client.weighed),client.unweighed]),
+  const weightColumns=b=>[b.bundles&&b.bundles===b.unweighed?null:Tonnes.fixed(b.net,6),b.unweighed];
+  const customerRows=(map,count)=>[...map.values()].sort((a,b)=>a.name.localeCompare(b.name))
+   .map(client=>[client.name,count(client),...weightColumns(client)]);
+  return {total:lots.size,preparedWeight:weightColumns(preparedTotal),leftoverWeight:weightColumns(leftoverTotal),
+   leftoverCount:leftoverTotal.bundles,grandWeight:weightColumns(grandTotal),
+   clients:customerRows(clients,client=>client.lots.size),leftovers:customerRows(leftovers,client=>client.bundles),
    areas:[...labels].map(([name,batches])=>[name,batches.size])};
  },
  drawSummary(ctx,data,y,start,limit){
   const t=(zh,en)=>I18n.label(zh,en);
-  const blocks=[
-   [70,t('在场备货批次 · 按客户','Lots on Site by Customer'),data.clients],
-   [1730,t('在场备货批次 · 按区域','Lots on Site by Area'),data.areas]
-  ];
+  const clients=data.clients.slice(start,start+limit);
+  const leftovers=data.leftovers.slice(Math.max(0,start-data.clients.length),Math.max(0,start+limit-data.clients.length));
+  const sections=[];
+  if(!start||clients.length)sections.push(
+   [70,t('在场备货批次 · 按客户','Lots on Site by Customer'),t('客户','Customer'),t('批次数','Lots'),clients,
+    [t('备货批次合计','Prepared Lots Total'),data.total,...data.preparedWeight],true]);
+  if(leftovers.length)sections.push(
+   [70,t('装车剩余捆包','Leftover Bundles After Loading'),t('客户剩余捆包','Customer Leftover Bundles'),t('捆数','Bundles'),
+    leftovers.map(([name,...row])=>[name+' · '+t('剩余捆包','Leftover Bundles'),...row]),
+    [t('剩余捆包合计','Leftover Bundles Total'),data.leftoverCount,...data.leftoverWeight],true]);
+  if(!start||start<data.areas.length)sections.push(
+   [1730,t('在场备货批次 · 按区域','Lots on Site by Area'),t('区域','Area'),t('批次数','Lots'),
+    data.areas.slice(start,start+limit),[t('去重合计','Distinct Total'),data.total],false]);
   const height=43,width=1568,top=y+54;
-  let bottom=top;
+  const endByColumn=new Map();
   ctx.textBaseline='middle';
-  for(const [x,title,rows] of blocks){
-   const showWeight=rows===data.clients;
+  for(const [x,title,nameHeading,countHeading,rows,total,showWeight] of sections){
+   const sectionY=endByColumn.get(x)||y,tableY=sectionY+54;
    ctx.fillStyle='#17364f';
    ctx.font='bold 34px "Microsoft YaHei",sans-serif';
-   ctx.fillText(title,x,y+20);
-   const table=[[showWeight?t('客户','Customer'):t('区域','Area'),t('批次数','Lots')],
-    ...rows.slice(start,start+limit),[t('去重合计','Distinct Total'),data.total,data.net,data.unweighed]];
+   ctx.fillText(title,x,sectionY+20);
+   const table=[[nameHeading,countHeading],...rows,total];
    table.forEach(([name,value,weight,missing],index)=>{
-    const rowY=top+index*height;
+    const rowY=tableY+index*height;
     const emphasis=index===0||index===table.length-1;
     ctx.fillStyle=emphasis?'#e5eee8':index%2?'#fff':'#f4f7f5';
     ctx.fillRect(x,rowY,width,height);
@@ -144,25 +160,34 @@ async export(){
     ctx.textAlign='right';
     ctx.fillText(String(value),x+width-(showWeight?320:24),rowY+height/2);
     if(showWeight){
-     const formatted=weight==null?'—':Tonnes.format(weight,true);
-     const decimal=I18n.language==='fr'?formatted.replaceAll(',','\u202f').replace('.',','):formatted;
-     const text=index===0?t('净重（吨）','Net Weight (MT)'):decimal+(missing?'*':'');
+     const text=index===0?t('净重（吨）','Net Weight (MT)'):this.summaryWeight(weight,missing);
      ctx.fillText(text,x+width-24,rowY+height/2,275);
     }
     ctx.textAlign='left';
    });
-   bottom=Math.max(bottom,top+table.length*height);
+   endByColumn.set(x,tableY+table.length*height+16);
+  }
+  let bottom=Math.max(top,...endByColumn.values());
+  if(data.leftoverCount){
+   ctx.font='bold 28px "Microsoft YaHei",sans-serif';
+   ctx.fillText(t('备货与余包总净重（吨）','Total Prepared and Leftover Net Weight (MT)')+' · '+this.summaryWeight(...data.grandWeight),70,bottom+18);
+   bottom+=38;
   }
   ctx.font='25px "Microsoft YaHei",sans-serif';
-  ctx.fillText(t('按当前筛选的地面在库备货批次统计；同一批次跨区时各区计入一次，合计去重。',
-   'Filtered prepared lots in ground stock. A lot in multiple areas counts once per area and once in the total.'),70,bottom+33);
-  if(data.unweighed){
+  ctx.fillText(t('按当前筛选统计；跨区备货批次在合计中去重，装车剩余捆包按捆另计。',
+   'Based on current filters. The lot total excludes duplicates across areas. Leftovers are counted as bundles.'),70,bottom+33);
+  if(data.grandWeight[1]){
    ctx.fillText('* '+t('部分净重待核实，已显示的数值为已知净重小计。',
     'Some bundles await weighing. Numeric values marked * are known-weight subtotals.'),70,bottom+68);
    bottom+=35;
   }
   ctx.textBaseline='alphabetic';
   return bottom+52;
+ },
+ summaryWeight(weight,missing){
+  const formatted=weight==null?'—':Tonnes.format(weight,true);
+  const decimal=I18n.language==='fr'?formatted.replaceAll(',','\u202f').replace('.',','):formatted;
+  return decimal+(missing?'*':'');
  },
  locationName(location,code){
   if(code==='P3'||code==='P3-LEFTOVER')return StockMapReview.copperLabel('P3');

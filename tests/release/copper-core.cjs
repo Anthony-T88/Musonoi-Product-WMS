@@ -478,6 +478,12 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const p3map=await api('/stock-map?'+new URLSearchParams({project_id:f.project,warehouse_id:f.warehouse,region:'P3'}));
  assert.equal(p3map.cells.filter(x=>x.region_code==='P3').length,1);
  assert.equal(p3map.region_summary.find(x=>x.region_code==='P3').bundle_count,1);
+ const leftover=(await api('/stock-map/pdf-data?'+new URLSearchParams({project_id:f.project,warehouse_id:f.warehouse,
+  customer_id:customer.id,preparation_batch:approvedWork.batch_no}))).locations.find(x=>x.id===p3.location_id).matched.customer_batch_groups[0];
+ assert.equal(leftover.batch_no,approvedWork.batch_no);
+ assert.equal(leftover.active_preparation,false);
+ assert.equal(leftover.leftover,true);
+ assert.equal(Number(leftover.known_net_weight),2.0325);
  const p3detail=await api('/stock-map/locations/'+p3.location_id+'?'+new URLSearchParams({project_id:f.project,warehouse_id:f.warehouse,customer_id:customer.id,preparation_batch:approvedWork.batch_no}));
  assert.equal(p3detail.items[0].id,otherNumber);assert.equal(p3detail.items[0].preparation_batch,approvedWork.batch_no);
  const stockP3=await api('/inventory?'+new URLSearchParams({location:'P3-LEFTOVER',search:otherNumber}));assert.equal(stockP3.items[0].id,otherNumber);
@@ -851,6 +857,11 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const reprepare=await api('/v261/lots','logistics_field_operator',{...selection,preparation_plan_id:validWork.id});
  assert(reprepare.id!==lot.id);
  assert.equal((await c.query('SELECT count(*)::int n FROM reservations WHERE bundle_id=$1 AND released_at IS NULL',[other.id])).rows[0].n,1);
+ const reservedInP3=(await api('/stock-map?'+new URLSearchParams({project_id:f.project,warehouse_id:f.warehouse,
+  bundle_no:otherNumber}))).locations.find(x=>x.id===p3.location_id).matched.customer_batch_groups[0];
+ assert.equal(reservedInP3.batch_no,reprepare.lot_no);
+ assert.equal(reservedInP3.active_preparation,true);
+ assert.equal(reservedInP3.leftover,false);
  const cancelled=await api('/v261/lots/'+reprepare.id+'/cancel','admin',{version:reprepare.version,note:'Synthetic cancellation after P3 reuse',current_state_verified:true,observation:'Bundle remains in P3'});
  assert.equal(cancelled.workflow_state,'CANCELLED');
  assert.equal((await c.query('SELECT location_id FROM bundles WHERE id=$1',[other.id])).rows[0].location_id,p3.location_id);
