@@ -1594,7 +1594,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "f16645bee6b4aa801ec1bacdd00f6633d9c7ba75bd5cb0b3caf69304a748db41",
+      "sha256": "b0ca3d7a1bebe89135943d89ba7e23707a7eaea84abd744363df2e06d95c2403",
       "bytes": 15483
     },
     {
@@ -1879,7 +1879,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "40a4e27a83e51e78825f07008d670bf2e3a9ebbc45ab29a4e1c633eaae1983e4",
+      "sha256": "4c0ebc499b26daafb370e9fa4498ee57ea83335be5173166c5ceadd1c7bb7c13",
       "bytes": 572
     },
     {
@@ -1939,7 +1939,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "747ba13f4cf1e615d09a4649e9e930bcc9c16030fa075753f1a381d503919814",
+      "sha256": "65a1e00027f9b59e89cc313d11de30e171967290096a4dcea20172285c1fd80b",
       "bytes": 3043
     },
     {
@@ -3139,8 +3139,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "d311b5d0aea9f469cf32d61def37bb7e5634947ea2161e932473de728778ff41",
-      "bytes": 30734
+      "sha256": "063ef92ba8ee3474dd1d021e3f99c59b113d6afcb1e05011c322a27f2292f096",
+      "bytes": 30903
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -3454,8 +3454,8 @@
     },
     {
       "path": "server/export-licenses.cjs",
-      "sha256": "95079cb4e4df1be184e754dbfc88e113ef4f3a9855dee0ace2bfcf2ba6a9c668",
-      "bytes": 28012
+      "sha256": "5c9c3f77fa26affd17346d1e3fdd4af61c7ee2dbc23a2503b0b85b18063a46d9",
+      "bytes": 28109
     },
     {
       "path": "server/customs-bp-print.cjs",
@@ -3724,7 +3724,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "634810442fb4654b4d497e50a34917a13b7a7f21be905d4e7ca924baf3dec388",
+      "sha256": "79bf295f8bdce4ff53dfa7bc2ef6815823417671d925995fea2deeac2d652bd5",
       "bytes": 221
     },
     {
@@ -3944,7 +3944,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "ca8862952ff7bbe555f2ea3330fffdf530910b77d3b1be6673276054dbd2c401",
+      "sha256": "adad3ecd247c3efb7112fa9023eba4abea37475016c774229ce82642888d64f3",
       "bytes": 115225
     },
     {
@@ -4049,8 +4049,8 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "4bb8c6af679007e68690554df31256307efa119f7b7391e54ce1c5ad80b51c91",
-      "bytes": 144417
+      "sha256": "881eda4bc7d0582b507e6651e87e8b76870a36a176954b61576b6d1f82b93cf2",
+      "bytes": 144900
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -4821,5 +4821,5 @@
   "sourceFiles": 789,
   "runtimeRequiredMigrations": 252,
   "format": 2,
-  "status": "V4.9.3-ui5"
+  "status": "V4.9.3-ui6"
 }

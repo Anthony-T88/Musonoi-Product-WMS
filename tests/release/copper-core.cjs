@@ -658,7 +658,16 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal((await datedOverview(earlier,beforeDateCorrection)).vehicles,1);
  assert.deepEqual((await c.query('SELECT manager_at FROM loading_orders WHERE id=$1',[load.id])).rows[0].manager_at,actualPosting);
  assert.equal((await api('/bundles/'+encodeURIComponent(number))).physical_status,'OUTBOUND');
- quota=await api(permitPath);assert.equal(Number(quota.reserved),4.065);assert.equal(Number(quota.used),0);
+ quota=await api(permitPath);
+ assert.equal(Number(quota.reserved),2.0325);
+ assert.equal(Number(quota.used),0);
+ assert.equal(Number(quota.available),7497.9675);
+ const postedReservation=quota.allocations.find(a=>a.plan_id===document.id);
+ assert.equal(Number(postedReservation.reserved_quantity),4.065);
+ assert.equal(Number(postedReservation.active_reserved_quantity),2.0325);
+ assert.equal(Number(postedReservation.net_mt),2.0325);
+ assert.equal(postedReservation.state,'RESERVED');
+ assert.equal(postedReservation.actual_exit_at,null);
  await api(permitPath+'/actions','sales_operator',{action:'SETTLE',payload:{},version:quota.version,reason:'Retired manual action'},409);
  await licenseAction('EXTEND',{extension_on:today,extended_until:'2099-12-31',reference:'Synthetic extension'});
  assert.match((await api(permitPath)).valid_until,/2099-12-30/);
@@ -788,6 +797,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  await api(gatePath+'/exit','sales_manager',{version:printed.permit.version,actual_exit_at:new Date().toISOString(),actual_exit:true,printed_permit_checked:true});
  quota=await api(permitPath);assert.equal(Number(quota.reserved),0);assert.equal(Number(quota.used),2.0325);
  assert.equal(Number(quota.remaining),7497.9675);
+ assert.equal(Number(quota.available),7497.9675);
  assert(quota.allocations.find(a=>a.plan_id===document.id).actual_exit_at);
  const closed=await licenseAction('CLOSE',{closed_on:today,reference:'Synthetic closure'});
  assert.equal(closed.status,'CLOSED');
