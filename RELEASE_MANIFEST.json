@@ -1594,7 +1594,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "060eed5373dd019f9d6e56f6e35dd2892e62e8bd4bd1fa18fff46b01f17b7ae4",
+      "sha256": "7cd7f5f40432d1c7420f00949dd3a31536f27d650013376d536b773ffb6fc53a",
       "bytes": 15483
     },
     {
@@ -1604,8 +1604,8 @@
     },
     {
       "path": "dist/interaction-completion.js",
-      "sha256": "8ae7a0f9a9c0f901da1f850cbdc8cb35f8b7484d4f650ed64531bce051d83523",
-      "bytes": 16738
+      "sha256": "782589c7cbbb3ab64f699b5d93888fb6a24bf5fe3b1a41d63c2d185704225555",
+      "bytes": 18142
     },
     {
       "path": "dist/interaction-polish.css",
@@ -1879,7 +1879,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "3c3d3a1596bd0036ddb576fe534f1dc074694c965f09ac9d5ac113c28616030f",
+      "sha256": "74f0bb5f635d7f21a6291a04655e246b5192659200ae9c6a7c0f1c48646e1f0c",
       "bytes": 572
     },
     {
@@ -1939,7 +1939,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "45a836176a6b3229f9c5fa03f2ba5e4d9077cfe7c05ab81aafa29361f57400af",
+      "sha256": "6302be195e499613866881e50f219f720860094027c79b648df74766be2f34c3",
       "bytes": 3043
     },
     {
@@ -2544,13 +2544,13 @@
     },
     {
       "path": "docs/uiux/COVERAGE.md",
-      "sha256": "5c752c915e14896e737949104bf81630ebcc740c07d908ec54c72ad3d233181c",
-      "bytes": 47968
+      "sha256": "187988b50654f02ee9771d584a1b2cd7960c78a21573a36edc5aebb650b440d2",
+      "bytes": 48082
     },
     {
       "path": "docs/uiux/DESIGN.md",
-      "sha256": "754c47a9d96b31d0c96e8a1a2ed0f5d3f92d4d66290de68c52ec9bfb039c9bd7",
-      "bytes": 34466
+      "sha256": "3e741e7be73b99df0829380386167942b5747c30bff41444ad15218e9c409260",
+      "bytes": 34646
     },
     {
       "path": "docs/uiux/QUALITY.md",
@@ -3724,7 +3724,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "0c8be1e401dd350dff9517171987d6fe1c309f2f53f3935f6f051e0b2decba53",
+      "sha256": "727f9a14f1189a8d9613f5695a4c0a74e5fb4b3f10a4094d79d247d9bf38347c",
       "bytes": 221
     },
     {
@@ -3944,7 +3944,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "b0e48d5aeb2101d6e3236c057b6396bcc5c125ccb177064571e581f29741127c",
+      "sha256": "7b3dff001190578575845dc74403338e9f4b127d73172d66f58eae5ba247c45f",
       "bytes": 115225
     },
     {
@@ -4244,8 +4244,8 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "769a024b37885b980cb4e1eb1e26ad8d5177a15849a62e3dcdc05c4d1d4c9a08",
-      "bytes": 40299
+      "sha256": "fd4ed3e157862afde47e2d28b69305be9cd17cb820d2c2041f637322e2e80ca7",
+      "bytes": 40323
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -4259,8 +4259,8 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "9d4ae296fc78d49067dde6847c32424f05a785155cd3d5dc055ec3876860d82c",
-      "bytes": 27427
+      "sha256": "8a9f9ad73c798eb24f2651eeab097a0e528b7674e0c8acd58ae7fe7b2849c83f",
+      "bytes": 27451
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -4419,8 +4419,8 @@
     },
     {
       "path": "tests/release/bundle-corrections-ui.cjs",
-      "sha256": "151fb0b3027b848496d97b4b0918401f9e82b982e668e4deecc7be00e237cf53",
-      "bytes": 60179
+      "sha256": "6c5a430557d2bd2c0406849d3bcf41a5c339ba8dd63506568b82a1c490c0ad75",
+      "bytes": 61493
     },
     {
       "path": "tests/release/preparation-reversal-ui.cjs",
@@ -4634,8 +4634,8 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "2a96cbcbbd0732e45f6a03991cf3b835a38902a253e6c5bdf1c761b760375d1e",
-      "bytes": 96574
+      "sha256": "0dcc553cc8c86c71a70085f5436700876f651e981adbe8cac547fdde845b0548",
+      "bytes": 96773
     },
     {
       "path": "server/languages.cjs",
@@ -4821,5 +4821,5 @@
   "sourceFiles": 789,
   "runtimeRequiredMigrations": 252,
   "format": 2,
-  "status": "V4.9.3-ui3"
+  "status": "V4.9.3-ui4"
 }

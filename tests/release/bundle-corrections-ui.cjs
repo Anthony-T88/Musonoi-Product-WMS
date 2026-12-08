@@ -618,7 +618,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     }
    }finally{await context.close();}
   });
-  await t.test('downloaded copper map counts a split lot once in the total',async()=>{
+  await t.test('downloaded copper map counts split lots once and sums the net weight of all matched bundles',async()=>{
    const {context,page}=await open('admin','zh-CN',1440);
    try{
     const lot={customer_id:'synthetic-client',customer_name:'Synthetic Client',batch_no:'SYNTH-LOT',prepared:true,bundle_count:1};
@@ -632,7 +632,16 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
        location={...result.locations[0],id:crypto.randomUUID(),map_usage:'FORMAL',region_code:code,cell_code:cell.code,code:cell.code};
        result.locations.push(location);
       }
-      location.matched={...location.matched,bundle_count:1,customer_batch_groups:[lot]};
+      const weight=code==='P1'?'1.234440':'2.345640';
+      const groups=[{...lot,net_weight:weight,known_net_weight:weight,unweighed_count:0}];
+      if(code==='P2')groups.push(
+       {...lot,customer_id:'second',customer_name:'Second Client',batch_no:'SYNTH-LOT-2',bundle_count:2,
+        net_weight:'0.469940',known_net_weight:'0.469940',unweighed_count:1},
+       {...lot,customer_id:'waiting',customer_name:'Waiting Client',batch_no:'SYNTH-LOT-3',
+        net_weight:null,known_net_weight:'0',unweighed_count:1},
+       {...lot,prepared:false,batch_no:'PRODUCTION-ONLY',net_weight:'7.5',known_net_weight:'7.5',unweighed_count:0});
+      location.matched={...location.matched,bundle_count:groups.reduce((sum,group)=>sum+group.bundle_count,0),
+       customer_batch_groups:groups};
      }
      await route.fulfill({response,json:result});
     });
@@ -641,16 +650,27 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     await button.waitFor();
     await page.evaluate(()=>{
      const draw=MapPDF.drawSummary;
-     MapPDF.drawSummary=function(ctx,summary,...rest){window.testLotSummary=summary;return draw.call(this,ctx,summary,...rest);};
+     MapPDF.drawSummary=function(ctx,summary,...rest){
+      window.testLotSummary=summary;
+      window.testLotText=[];
+      const fill=ctx.fillText;
+      ctx.fillText=function(text,...args){window.testLotText.push(text);return fill.call(this,text,...args);};
+      try{return draw.call(this,ctx,summary,...rest);}finally{ctx.fillText=fill;}
+     };
     });
     const download=page.waitForEvent('download');
     await button.click();
     const file=await download;
     const summary=await page.evaluate(()=>window.testLotSummary);
-    assert.deepEqual(summary.clients,[['Synthetic Client',1]]);
-    assert.equal(summary.total,1);
-    for(const code of ['P1','P2'])assert.equal(Object.fromEntries(summary.areas)[code],1);
-    await file.saveAs(require('node:path').join(E.runtime,'v493-ui3-stock-map.pdf'));
+    assert.deepEqual(summary.clients,[['Second Client',1,'0.469940',1],['Synthetic Client',1,'3.580080',0],['Waiting Client',1,null,1]]);
+    assert.equal(summary.total,3);
+    assert.equal(summary.net,'4.050020');
+    assert.equal(summary.unweighed,2);
+    assert.equal(Object.fromEntries(summary.areas).P1,1);
+    assert.equal(Object.fromEntries(summary.areas).P2,3);
+    const text=await page.evaluate(()=>window.testLotText);
+    for(const printed of ['净重（吨）','0.4699*','3.5801','—*','4.0500*'])assert(text.includes(printed),printed);
+    await file.saveAs(require('node:path').join(E.runtime,'v493-ui4-stock-map.pdf'));
     const bytes=require('node:fs').readFileSync(await file.path());
     assert(bytes.subarray(0,8).equals(Buffer.from('%PDF-1.4'))&&bytes.length>10000);
    }finally{await context.close();}

@@ -1505,6 +1505,7 @@ Lots on Site=Lots présents sur le site
 Lots on Site by Customer=Lots sur site par client
 Lots on Site by Area=Lots sur site par zone
 Distinct Total=Total sans doublons
+Some bundles await weighing. Numeric values marked * are known-weight subtotals.=Certains paquets restent à peser. Les valeurs marquées d’un astérisque indiquent le sous-total des poids connus.
 Filtered prepared lots in ground stock. A lot in multiple areas counts once per area and once in the total.=Lots préparés au sol selon les filtres. Un lot réparti entre plusieurs zones compte une fois par zone et une seule fois dans le total.
 Generate BP sheet=Générer un formulaire BP
 Change own password=Modifier son mot de passe

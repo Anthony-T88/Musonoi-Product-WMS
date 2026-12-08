@@ -86,20 +86,34 @@ async export(){
   const labels=new Map(data.regions.filter(region=>!selected||region.code===selected)
    .map(region=>[region.code,new Set()]));
   const clients=new Map(),lots=new Set();
+  let net=0n,unweighed=0,weighed=0;
   for(const location of data.locations){
    const area=location.region_code||location.code;
    for(const group of location.matched.customer_batch_groups||[]){
     if(!group.prepared||!group.batch_no||!group.bundle_count)continue;
     const id=group.customer_id||group.customer_name||'';
-    if(!clients.has(id))clients.set(id,{name:group.customer_name||I18n.translate('未分配',true),lots:new Set()});
-    clients.get(id).lots.add(group.batch_no);
+    if(!clients.has(id))clients.set(id,{name:group.customer_name||I18n.translate('未分配',true),
+     lots:new Set(),net:0n,unweighed:0,weighed:0});
+    const client=clients.get(id),missing=Number(group.unweighed_count);
+    const weight=Tonnes.scaled(group.known_net_weight,6);
+    // Each matched group describes a separate set of bundles, including when a lot spans locations.
+    client.lots.add(group.batch_no);
+    client.net+=weight;
+    client.unweighed+=missing;
+    client.weighed+=group.bundle_count-missing;
+    net+=weight;
+    unweighed+=missing;
+    weighed+=group.bundle_count-missing;
     if(!labels.has(area))labels.set(area,new Set());
     labels.get(area).add(group.batch_no);
     lots.add(group.batch_no);
    }
   }
-  return {total:lots.size,clients:[...clients.values()].sort((a,b)=>a.name.localeCompare(b.name))
-   .map(client=>[client.name,client.lots.size]),areas:[...labels].map(([name,batches])=>[name,batches.size])};
+  const amount=(value,missing,known)=>!known&&missing?null:Tonnes.fixed(value,6);
+  return {total:lots.size,net:amount(net,unweighed,weighed),unweighed,
+   clients:[...clients.values()].sort((a,b)=>a.name.localeCompare(b.name))
+    .map(client=>[client.name,client.lots.size,amount(client.net,client.unweighed,client.weighed),client.unweighed]),
+   areas:[...labels].map(([name,batches])=>[name,batches.size])};
  },
  drawSummary(ctx,data,y,start,limit){
   const t=(zh,en)=>I18n.label(zh,en);
@@ -111,12 +125,13 @@ async export(){
   let bottom=top;
   ctx.textBaseline='middle';
   for(const [x,title,rows] of blocks){
+   const showWeight=rows===data.clients;
    ctx.fillStyle='#17364f';
    ctx.font='bold 34px "Microsoft YaHei",sans-serif';
    ctx.fillText(title,x,y+20);
-   const table=[[x===70?t('客户','Customer'):t('区域','Area'),t('批次数','Lots')],
-    ...rows.slice(start,start+limit),[t('去重合计','Distinct Total'),data.total]];
-   table.forEach(([name,value],index)=>{
+   const table=[[showWeight?t('客户','Customer'):t('区域','Area'),t('批次数','Lots')],
+    ...rows.slice(start,start+limit),[t('去重合计','Distinct Total'),data.total,data.net,data.unweighed]];
+   table.forEach(([name,value,weight,missing],index)=>{
     const rowY=top+index*height;
     const emphasis=index===0||index===table.length-1;
     ctx.fillStyle=emphasis?'#e5eee8':index%2?'#fff':'#f4f7f5';
@@ -125,9 +140,15 @@ async export(){
     ctx.strokeRect(x,rowY,width,height);
     ctx.fillStyle='#17364f';
     ctx.font=(emphasis?'bold ':'')+'28px "Microsoft YaHei",sans-serif';
-    ctx.fillText(name,x+22,rowY+height/2,width-250);
+    ctx.fillText(name,x+22,rowY+height/2,width-(showWeight?580:250));
     ctx.textAlign='right';
-    ctx.fillText(String(value),x+width-24,rowY+height/2);
+    ctx.fillText(String(value),x+width-(showWeight?320:24),rowY+height/2);
+    if(showWeight){
+     const formatted=weight==null?'—':Tonnes.format(weight,true);
+     const decimal=I18n.language==='fr'?formatted.replaceAll(',','\u202f').replace('.',','):formatted;
+     const text=index===0?t('净重（吨）','Net Weight (MT)'):decimal+(missing?'*':'');
+     ctx.fillText(text,x+width-24,rowY+height/2,275);
+    }
     ctx.textAlign='left';
    });
    bottom=Math.max(bottom,top+table.length*height);
@@ -135,6 +156,11 @@ async export(){
   ctx.font='25px "Microsoft YaHei",sans-serif';
   ctx.fillText(t('按当前筛选的地面在库备货批次统计；同一批次跨区时各区计入一次，合计去重。',
    'Filtered prepared lots in ground stock. A lot in multiple areas counts once per area and once in the total.'),70,bottom+33);
+  if(data.unweighed){
+   ctx.fillText('* '+t('部分净重待核实，已显示的数值为已知净重小计。',
+    'Some bundles await weighing. Numeric values marked * are known-weight subtotals.'),70,bottom+68);
+   bottom+=35;
+  }
   ctx.textBaseline='alphabetic';
   return bottom+52;
  },
