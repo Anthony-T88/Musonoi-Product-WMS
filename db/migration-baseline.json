@@ -1009,6 +1009,10 @@
     {
       "version": "252_v493_cancelled_license_reservations.sql",
       "checksum": "3f5459091cbf84f9992e18285a268ea04d4ccbabe1fe3a8d2eb9ffe059477c35"
+    },
+    {
+      "version": "253_v493_reversed_copper_batch_reuse.sql",
+      "checksum": "8c5627b1cf9d9d7b0b88e4146bb92506f84a8a418c41865088688c682f449035"
     }
   ]
 }

@@ -164,15 +164,38 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
    await api(operator,copper,revokePath,revokeBody(approved.version),409);
    const reversalPath=lotPath(work.id)+'/reversal';
    assert.equal((await api(supervisor,copper,reversalPath)).can_request,true);
+   const requester=f.accounts.find(a=>a.role===supervisor);
+   const requesterContext=await browser.newContext({serviceWorkers:'block'});
+   try{
+    const login=await requesterContext.request.post(origin+'/api/v1/auth/login',{headers:{origin},
+     data:{username:requester.username,password:requester.password,language:'zh-CN'}});
+    assert(login.ok());
+    const page=await requesterContext.newPage();
+    await page.addLocatorHandler(page.locator('#task-notice[open] [data-task-dismiss]'),button=>button.click());
+    await page.goto(origin+'/preparation/'+work.id);
+    const section=page.locator('#preparation-reversal');
+    await section.getByRole('button',{name:'申请整批撤销备货',exact:true}).waitFor();
+    const language=page.locator('.top-actions select[data-language]');
+    await language.selectOption('en');
+    await section.getByRole('heading',{name:'Whole-Batch Preparation Reversal',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Reopen Preparation (Correct Weight)',exact:true}).waitFor();
+    await section.getByRole('button',{name:'Request Whole-Batch Reversal',exact:true}).click();
+    const form=page.locator('#preparation-reversal-form');
+    await form.getByLabel('Reason for Reversal').waitFor();
+    await form.getByLabel('Physical Stock, Quantity and Location Check').waitFor();
+    assert.doesNotMatch(await form.innerText(),/\p{Script=Han}/u);
+    await form.getByRole('button',{name:'Cancel',exact:true}).click();
+    await language.selectOption('zh-CN');
+    await section.getByRole('button',{name:'申请整批撤销备货',exact:true}).waitFor();
+   }finally{await requesterContext.close();sessions.delete(supervisor);}
    const pendingReversal=await api(supervisor,copper,reversalPath,requestBody(approved.version));
+   await api(supervisor,copper,lotPath(work.id)+'/reopen',{version:approved.version,note:'Correct the selected bundle'},409);
+   await api(manager,copper,reversalPath+'/'+pendingReversal.reversal_id+'/review',rejection);
    const reopened=await api(supervisor,copper,lotPath(work.id)+'/reopen',{version:approved.version,note:'Correct the selected bundle'});
    assert.equal(reopened.workflow_state,'RECTIFY');
    const resubmitted=await api(operator,copper,lotPath(work.id)+'/submit',{version:reopened.version});
    const rejected=await api(supervisor,copper,lotPath(work.id)+'/reject',{version:resubmitted.version,note:'Wrong bundle selected'});
    assert.equal(rejected.workflow_state,'RECTIFY');
-   assert.equal((await api(operator,copper,lotPath(work.id))).preapproval.blocked_code,'REVERSAL');
-   await api(operator,copper,revokePath,revokeBody(rejected.version),409);
-   await api(manager,copper,reversalPath+'/'+pendingReversal.reversal_id+'/review',rejection);
    const returnedFacts=(await api(operator,copper,lotPath(work.id))).preapproval;
    assert.equal(returnedFacts.was_approved,true);
    assert.equal(returnedFacts.has_active_approval,false);
@@ -262,7 +285,7 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
   await t.test('manager approves the copper reversal and administrator approves their own cobalt reversal',async()=>{
    for(const [i,product] of [copper,cobalt].entries()){
     const role=i?'admin':manager,a=f.accounts.find(x=>x.role===role);
-    const context=await browser.newContext({viewport:{width:1280,height:900}});
+    const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
     try{
      assert.equal((await context.request.post(origin+'/api/v1/auth/login',{headers:{origin},data:{username:a.username,password:a.password}})).status(),200);
      const page=await context.newPage();
@@ -274,7 +297,7 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
      if(i){
       await page.goto(origin+'/overview?management=todos');
       await page.locator('#c461-task-product').selectOption(product);
-      await page.waitForFunction(()=>window.ProductContext?.ready&&ProductContext.code==='CO_HYDROXIDE'&&!Router.rendering);
+      await page.waitForFunction(()=>window.ProductContext?.ready&&ProductContext.code==='CO_HYDROXIDE'&&typeof Router!=='undefined'&&!Router.rendering);
      }
      const path=(i?'/receipts/':'/preparation/')+fx.workId+'?reversal='+fx.id+'#preparation-reversal';
      await page.goto(origin+'/overview?management=todos');
@@ -311,6 +334,34 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
      }
     }finally{await context.close();sessions.delete(role);}
    }
+  });
+
+  await t.test('approved copper reversal releases the batch number for a new bulk plan and new work',async()=>{
+   const {sale,plan,payload,reversal:fx}=fixtures[copper];
+   const path=planBase(copper),creator='export_supervisor';
+   const values={sales_plan_id:sale,shipment_month:P.localMonth(),batch_no:plan.batch_no};
+   const occupiedPath=path+'/occupied?search='+encodeURIComponent(plan.batch_no);
+   assert.deepEqual((await api(creator,copper,occupiedPath)).items,[]);
+   const batch={items:[values]};
+   assert.deepEqual((await api(creator,copper,path+'/batch/preview',batch)).items,[{index:0,error:null}]);
+   const {items:[created]}=await api(creator,copper,path+'/batch',batch);
+   await api(creator,copper,path,values,409);
+   const draft=await api(creator,copper,path+'/'+created.id);
+   const pending=await api(creator,copper,path+'/'+draft.id+'/submit',{version:draft.version});
+   const next=await api(manager,copper,path+'/'+draft.id+'/approve',{version:pending.version});
+   const {rows:[cell]}=await c.query(`SELECT code FROM stock_map_cells s WHERE region_code='P1'
+    AND NOT EXISTS(SELECT 1 FROM locations l WHERE l.code=s.code OR l.map_cell_code=s.code) ORDER BY code LIMIT 1`);
+   const location=await api('admin',copper,'/masters/locations',{project_id:f.project,warehouse_id:f.warehouse,code:cell.code,active:true});
+   await c.query('UPDATE stock_map_cells SET x=300,y=0,width=100,height=100 WHERE code=$1',[cell.code]);
+   await c.query("UPDATE locations SET map_usage='FORMAL',map_cell_code=$1 WHERE id=$2",[cell.code,location.id]);
+   const start=await api(operator,copper,base(copper),{...payload,planned_location_id:location.id,preparation_plan_id:next.id,preparation_plan_version:next.version});
+   assert.notEqual(start.id,fx.workId);
+   assert.equal(start.lot_no,plan.batch_no);
+   assert.equal((await api(creator,copper,occupiedPath)).items.length,1);
+   const old=await api(creator,copper,path+'/'+plan.id);
+   assert.equal(old.state,'CANCELLED');
+   const archive=await api(operator,copper,fx.url+'/reversal?record='+fx.id);
+   assert(archive.items.some(x=>x.id===fx.id&&x.state==='APPROVED'&&x.stock.length===2));
   });
 
   await t.test('replacement cobalt plan uses the same bags, location and receipt, while retaining the old batch',async()=>{

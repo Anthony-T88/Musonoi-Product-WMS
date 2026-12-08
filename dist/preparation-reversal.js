@@ -12,7 +12,9 @@ window.PreparationReversal={
    PREPARATION_REVERSAL_STALE:['备货或库存资料已变更，请退回申请并重新核实。','Preparation or stock details changed. Return the request and verify again.'],
    PREPARATION_REVERSAL_PENDING:['该批次已有待审核的整批撤销申请。','This batch already has a pending reversal request.'],
    PREPARATION_REVERSAL_HANDLED:['该申请已办理，请刷新查看。','This request has already been reviewed. Refresh to see the result.'],
-   PREPARATION_REVERSAL_SOURCE_INVALID:['请选择适用于该批次的销售计划和新批次号。','Choose a sales plan for this batch and enter a new lot number.'],
+   PREPARATION_REVERSAL_SOURCE_INVALID:ProductContext.isCopper()?
+    ['请选择适用于该批次的销售计划和可用批次号。','Choose a sales plan for this batch and enter an available lot number.']:
+    ['请选择适用于该批次的销售计划和新批次号。','Choose a sales plan for this batch and enter a new lot number.'],
    PREPARATION_REVERSAL_ALREADY_LINKED:['该撤销记录已关联新的备货计划。','This reversal already has a replacement preparation plan.'],
    PREPARATION_PLAN_STALE:['备货计划已变化，请返回重新选择。','The preparation plan changed. Go back and select it again.'],
    PREPARATION_REVERSAL_INVALID:['请填写必填资料并确认核对结果。','Complete the required fields and confirm the stock check.'],
@@ -23,12 +25,19 @@ window.PreparationReversal={
  },
  async mount(area,id,returnedForCorrection){
   if(!area)return;
-  const params=new URLSearchParams(location.search),t=this.t,record=params.get('reversal'),route=this.base(id);
+  const params=new URLSearchParams(location.search),record=params.get('reversal'),route=this.base(id);
   const query=record?new URLSearchParams({record,stock_page:params.get('stock_page')||'1'}):null;
   let d;
   try{d=await API.request(route+(query?'?'+query:''));}
   catch(err){if(area.isConnected&&record)area.innerHTML='<p class="error" role="alert">'+esc(this.message(err.message))+'</p>';return;}
   if(!area.isConnected)return;
+  const draw=()=>{if(area.isConnected)this.render(area,route,record,d,returnedForCorrection);};
+  this.refreshLanguage=draw;
+  draw();
+  if(record)area.scrollIntoView({block:'start'});
+ },
+ render(area,route,record,d,returnedForCorrection){
+  const t=this.t;
   const pending=d.items.find(row=>row.state==='PENDING');
   const eligibleState=['PREPARED','COMPLETED','REVERSED'].includes(d.state);
   if(!d.items.length&&!d.can_request&&!(eligibleState&&CurrentUser.permissions.includes('lot:reverse-request')))return;
@@ -53,6 +62,7 @@ window.PreparationReversal={
     t('此批次保留装车历史。重量更正请在原备货单办理。','This batch retains its loading history. Correct weights on the original preparation batch.'):
     this.message('PREPARATION_REVERSAL_'+d.block))+'</p>':'';
   area.hidden=false;
+  area.dataset.noI18n='';
   area.innerHTML='<h2>'+t('整批撤销备货','Whole-Batch Preparation Reversal')+'</h2>'+blocked+history+
    '<p class="error" role="alert"></p><div class="business-toolbar">'+
    (d.can_request?action('request','申请整批撤销备货','Request Whole-Batch Reversal','danger-outline'):'')+
@@ -75,7 +85,6 @@ window.PreparationReversal={
    if(op==='request')return this.request(route,d.version,run);
    this.review(route,pending,op==='approve',button.textContent,run);
   };
-  if(record)area.scrollIntoView({block:'start'});
  },
  request(route,version,run){
   const t=this.t;
@@ -133,3 +142,4 @@ window.PreparationReversal={
   });
  }
 };
+window.addEventListener('language-changed',()=>PreparationReversal.refreshLanguage?.());

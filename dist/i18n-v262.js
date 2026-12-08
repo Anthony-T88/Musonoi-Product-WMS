@@ -1,6 +1,7 @@
 'use strict';
 // Extends the existing catalog; one language state and one DOM translator are retained.
 Object.assign(TRANSLATIONS.en,{
+ '重新备货（更正重量）':'Reopen Preparation (Correct Weight)',
  '物流审核通过':'Approve Logistics Review',
  '物流审核退回':'Return Logistics Review',
  '重选捆包':'Reselect Bundles',

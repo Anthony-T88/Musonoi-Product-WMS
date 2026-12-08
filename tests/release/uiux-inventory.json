@@ -744,7 +744,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "preparation detail, stacked sample badge, localized work history, clean filing copy, returned batch weight correction and reselection after stock issue reversal",
+      "state": "preparation detail, stacked sample badge, localized work history, clean filing copy, returned batch weight correction and reselection after stock issue reversal, localized whole-batch reversal",
       "template": "/preparation/:id"
     },
     {

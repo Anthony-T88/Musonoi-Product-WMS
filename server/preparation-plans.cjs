@@ -102,7 +102,7 @@ async function occupied(c,req){
    coalesce(w.workflow_state,w.status) state,CASE WHEN p.id IS NULL THEN 'HISTORICAL_WORK' ELSE 'WORK' END source
   FROM allocations w JOIN sales_plans sale ON sale.id=w.plan_id
   LEFT JOIN preparation_plans p ON p.allocation_id=w.id LEFT JOIN locations location ON location.id=w.planned_location_id
-  WHERE w.lot_no IS NOT NULL AND NOT copper_preparation_batch_released(w.workflow_state,w.status,w.cancellation_observation)`;
+  WHERE w.lot_no IS NOT NULL AND NOT copper_preparation_batch_reusable(w.workflow_state,w.status,w.cancellation_observation)`;
  const {rows}=await c.query(`WITH lots AS (
    SELECT batch_no,customer_id,project_id,warehouse_id,shipment_month,state,'PLAN' source
    FROM preparation_plans WHERE product_code=$2 AND state<>'CANCELLED' AND allocation_id IS NULL AND co_preparation_id IS NULL
@@ -178,12 +178,13 @@ async function save(c,req,id=null,body=req.body,{preview=false,bulk=false}={}){
    AND ($2='CU_CATHODE' OR r.warehouse_id=$5) AND EXISTS(SELECT 1 FROM user_scopes x
     WHERE x.user_id=$6 AND x.project_id=r.project_id AND (x.customer_id IS NULL OR x.customer_id=r.customer_id)
     AND (x.warehouse_id IS NULL OR x.warehouse_id=r.warehouse_id))`,[reversalId,req.productCode,plan.project_id,plan.customer_id,co?plan.warehouse_id:null,req.user.id])).rows[0];
-  if(!source||source.batch_no===batch)throw B.error(409,'PREPARATION_REVERSAL_SOURCE_INVALID');
+  if(!source||(co&&source.batch_no===batch))throw B.error(409,'PREPARATION_REVERSAL_SOURCE_INVALID');
  }
  const used=await c.query(co?"SELECT 1 FROM co_preparations WHERE preparation_batch_no=$1 AND status<>'WITHDRAWN'":
-  'SELECT 1 FROM allocations WHERE lot_no=$1 AND NOT copper_preparation_batch_released(workflow_state,status,cancellation_observation)',[batch]);
+  'SELECT 1 FROM allocations WHERE lot_no=$1 AND NOT copper_preparation_batch_reusable(workflow_state,status,cancellation_observation)',[batch]);
  if(used.rowCount||(await c.query(`SELECT 1 FROM preparation_plans WHERE product_code=$1 AND batch_no=$2 AND state<>'CANCELLED' AND id IS DISTINCT FROM $3
-  UNION ALL SELECT 1 FROM preparation_reversals WHERE product_code=$1 AND batch_no=$2 AND state='APPROVED'`,[req.productCode,batch,id])).rowCount)
+  UNION ALL SELECT 1 FROM preparation_reversals WHERE product_code=$1 AND product_code='CO_HYDROXIDE'
+    AND batch_no=$2 AND state='APPROVED'`,[req.productCode,batch,id])).rowCount)
   throw B.error(409,'备货批次号已占用');
  if(preview)return;
  const values=[req.productCode,plan.project_id,plan.customer_id,co?plan.warehouse_id:null,co?null:plan.id,co?plan.id:null,batch,month];
