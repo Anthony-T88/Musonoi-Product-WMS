@@ -41,12 +41,7 @@ async function list(c,req,tasks=false){
   NULL::uuid historical_detail_id,NULL::text shipping_date ${from}`;
  const archive=tasks?" AND $2::text IS NOT NULL":' UNION ALL '+require('./historical-gate.cjs').listSql;
  const candidates='WITH all_rows AS MATERIALIZED ('+live+archive+') ';
- const bpNumber=alias=>`(SELECT string_agg(DISTINCT bp.number,' / ' ORDER BY bp.number)
-   FROM customs_bp_documents d LEFT JOIN LATERAL (
-    SELECT r.snapshot->>'number' number FROM customs_bp_revisions r WHERE r.document_id=d.id ORDER BY r.revision DESC LIMIT 1
-   ) revision ON true CROSS JOIN LATERAL (SELECT coalesce(nullif(revision.number,''),d.document_no) number) bp
-   WHERE ${alias}.historical_source_id IS NULL AND d.product_code=$2
-    AND coalesce(d.current_source_ids,d.source_ids) @> ARRAY[${alias}.order_id])`;
+ const bpNumber=alias=>require('./customs-bp.cjs').numberForLoading(alias+'.order_id','$2',alias+'.historical_source_id IS NULL');
  const filtered=`FROM all_rows WHERE ($3='' OR strpos(lower(coalesce(batch_number,'')),lower($3))>0 OR ($8<>'' AND strpos(lower(coalesce(document_no,'')),lower($8))>0))
   AND ($4='' OR strpos(lower(coalesce(truck_no,'')),lower($4))>0)
   AND ($5='' OR customer_name=$5)

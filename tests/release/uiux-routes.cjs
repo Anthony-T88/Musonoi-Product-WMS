@@ -96,7 +96,7 @@ function pages(ids){
  add('co-stock-detail','/inventory/:id',[CO],{example:'coPrep',screenshot:true});
  add('co-stock-archive','/inventory/:id/archive',[CO],{example:'coPrep',screenshot:true});
  add('co-stock-history-alias','/inventory/:id/history',[CO],{example:'coPrep'});
- add('map','/stock-map',BOTH,{screenshot:true,state:'copper customer batch details, separate new-production storage and cobalt site map'});
+ add('map','/stock-map',BOTH,{screenshot:true,state:'copper customer batch details and on-site lot summary in PDF, separate new-production storage and cobalt site map'});
  add('co-map-expired-filter','/stock-map',[CO],{query:'?zone_id=obsolete&unit=old-stock-archive&page=0',state:'recovers expired map filter'});
  add('map-move','/stock-map/relocate',[CU]);
  add('customers','/customers',BOTH,{screenshot:true,roles:['sales_operator','customer_admin']});
@@ -115,8 +115,8 @@ function pages(ids){
  add('export-licenses','/export-licenses',BOTH,{screenshot:true,roles:['sales_operator','commerce_manager','logistics_field_operator','production_operator']});
  add('export-licenses-filtered','/export-licenses',BOTH,{query:'?status=ACTIVE',state:'status filter',screenshot:true});
  add('export-license-new','/export-licenses/new',BOTH,{state:'new license record and record-book row actions',screenshot:true});
- add('cu-export-license','/export-licenses/:id',[CU],{example:'cuPermit',state:'physical net-tonne reservations and usage after confirmed gate exit',screenshot:true});
- add('co-export-license','/export-licenses/:id',[CO],{example:'coPermit',state:'physical net-tonne reservations and usage after confirmed gate exit',screenshot:true});
+ add('cu-export-license','/export-licenses/:id',[CU],{example:'cuPermit',state:'BP and lot columns, allocatable quota help, cancelled reservations and gate usage',screenshot:true});
+ add('co-export-license','/export-licenses/:id',[CO],{example:'coPermit',state:'BP and lot columns, allocatable quota help, cancelled reservations and gate usage',screenshot:true});
  add('cu-export-license-edit','/export-licenses/:id/edit',[CU],{example:'cuPermitDraft',state:'applying'});
  add('co-export-license-edit','/export-licenses/:id/edit',[CO],{example:'coPermitDraft',state:'applying'});
  add('sales-new','/sales-plans/new',BOTH,{roles:['sales_operator']});
@@ -146,7 +146,7 @@ function pages(ids){
  add('co-work-plan-detail','/preparation/work-plans/:id',[CO],{example:'coApprovedWork',screenshot:true,state:'approved with approval history'});
  add('cu-preparation-from-plan','/preparation/new',[CU],{query:'?preparation_plan=:id',example:'cuApprovedWork',screenshot:true,state:'approved plan'});
  add('co-preparation-from-plan','/receipts/new',[CO],{query:'?preparation_plan=:id',example:'coApprovedWork',screenshot:true,state:'approved plan'});
- add('cu-lot','/preparation/:id',[CU],{example:'cuLot',screenshot:true,state:'preparation detail, localized work history, clean filing copy, returned batch weight correction and reselection after stock issue reversal',roles:['site_supervisor','logistics_manager','logistics_field_operator']});
+ add('cu-lot','/preparation/:id',[CU],{example:'cuLot',screenshot:true,state:'preparation detail, stacked sample badge, localized work history, clean filing copy, returned batch weight correction and reselection after stock issue reversal',roles:['site_supervisor','logistics_manager','logistics_field_operator']});
  add('co-preparation-alias','/preparation/:id',[CO],{example:'coPrep'});
  add('co-work-alias','/preparation/:id/work',[CO],{example:'coPrepEditable'});
  add('cu-sampling','/preparation/history-sampling',[CU],{state:'retired permission'});

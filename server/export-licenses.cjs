@@ -80,7 +80,22 @@ async function detail(c,req,id){
  const license=await record(c,req,id);
  const data=(await c.query(projection+' WHERE l.id=$1',[id])).rows[0];
  const history=(await c.query(`SELECT a.*,u.display_name requester,v.display_name reviewer,coalesce(a.processing_snapshot - 'processing_records',a.result - 'processing_records',(SELECT jsonb_object_agg(s.key,b.value) FROM jsonb_each_text(coalesce(a.payload->'processing_records','{}')) s LEFT JOIN export_license_record_books b ON b.id::text=s.value AND b.product_code=$2 AND b.project_id=$3 AND b.kind=s.key)) processing_changes FROM export_license_actions a JOIN users u ON u.id=a.requested_by LEFT JOIN users v ON v.id=a.reviewed_by WHERE a.license_id=$1 ORDER BY a.requested_at DESC,a.id`,[id,license.product_code,license.project_id])).rows;
- const allocations=(await c.query("SELECT a.id,a.plan_id,a.batch_id,a.invoice_no,a.reserved_quantity::text,a.used_quantity::text,a.state,a.closed_at,p.loading_id,p.posted_at,p.net_mt::text,gate.actual_exit_at,gate.confirmed_at gate_confirmed_at,coalesce(d.code,cp.code) plan_no FROM export_license_allocations a LEFT JOIN export_license_postings p ON p.allocation_id=a.id LEFT JOIN gate_exits gate ON gate.permit_id=a.gate_exit_permit_id LEFT JOIN loading_plan_documents d ON d.id=a.cu_plan_id LEFT JOIN co_loading_plans cp ON cp.id=a.co_plan_id WHERE a.license_id=$1 ORDER BY a.created_at,a.id",[id])).rows;
+ const order='coalesce(cm.loading_id,cp.current_load_id)';
+ const bp=require('./customs-bp.cjs').numberForLoading(order,'a.product_code',order+' IS NOT NULL');
+ const allocations=(await c.query(`SELECT a.id,a.plan_id,a.batch_id,a.invoice_no,a.reserved_quantity::text,
+  (CASE WHEN a.state='RESERVED' THEN ${held} ELSE 0 END)::text active_reserved_quantity,
+  a.used_quantity::text,a.state,a.closed_at,p.loading_id,p.posted_at,p.net_mt::text,
+  gate.actual_exit_at,gate.confirmed_at gate_confirmed_at,coalesce(d.code,cp.code) plan_no,
+  coalesce(cu.lot_no,co.preparation_batch_no) batch_no,${bp} bp_number
+  FROM export_license_allocations a
+  LEFT JOIN export_license_postings p ON p.allocation_id=a.id
+  LEFT JOIN gate_exits gate ON gate.permit_id=a.gate_exit_permit_id
+  LEFT JOIN loading_plan_documents d ON d.id=a.cu_plan_id
+  LEFT JOIN loading_plan_matches cm ON cm.document_id=d.id
+  LEFT JOIN allocations cu ON a.product_code='CU_CATHODE' AND cu.id=a.batch_id
+  LEFT JOIN co_loading_plans cp ON cp.id=a.co_plan_id
+  LEFT JOIN co_preparations co ON a.product_code='CO_HYDROXIDE' AND co.id=a.batch_id
+  WHERE a.license_id=$1 ORDER BY a.created_at,a.id`,[id])).rows;
  const {issuing_bank_account,issuing_bank_account_name,issuing_bank_swift,offshore_bank,offshore_bank_account,offshore_bank_account_name,offshore_bank_swift,processing_records}=license;
  const {rows:historical_usage}=await c.query('SELECT source_id,document_no,invoice_no,business_date::text,used_quantity::text FROM export_license_historical_usage WHERE license_id=$1 ORDER BY business_date DESC,document_no',[id]);
  const {local_day}=(await c.query('SELECT '+today+'::text local_day')).rows[0];

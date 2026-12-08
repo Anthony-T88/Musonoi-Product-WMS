@@ -292,14 +292,13 @@ window.ExportLicenses={
    const plan=this.value(a.plan_no);
    const link=canOpen&&a.plan_id?'<a href="/loading-plans/orders/'+esc(a.plan_id)+'">'+plan+'</a>':plan;
    const state=a.state,label=this.state(state);
-   return '<tr><td>'+link+'</td><td>'+this.value(a.invoice_no)+'</td><td>'+qty(a.reserved_quantity)+'</td><td>'+qty(a.used_quantity)+'</td><td>'+
+   return '<tr><td>'+link+'</td><td>'+this.value(a.bp_number)+'</td><td>'+this.value(a.batch_no)+'</td><td>'+this.value(a.invoice_no)+'</td><td>'+qty(a.active_reserved_quantity)+'</td><td>'+qty(a.used_quantity)+'</td><td>'+
     UI.status(state,'permit',label)+'</td><td>'+esc(a.posted_at?BusinessTime.display(a.posted_at):'—')+'</td><td>'+esc(a.actual_exit_at?BusinessTime.display(a.actual_exit_at):'—')+'</td></tr>';
   });
-  const headings=[['装车计划','Loading Plan'],['发票号','Invoice'],['预占数量','Reserved'],['已使用数量','Used'],['状态','Status'],['正式出库','Stock Issue Posted'],['实际出厂','Physical Gate Exit']];
+  const headings=[['装车计划','Loading Plan'],['BP号','BP Number'],['批次号','Lot No.'],['发票号','Invoice'],['有效预占','Active Reservations'],['已使用数量','Used'],['状态','Status'],['正式出库','Stock Issue Posted'],['实际出厂','Physical Gate Exit']];
   const table=rows.length?this.detailTable(headings,rows,'permit-allocations'):'<p role="status">'+t('暂无关联装车','No linked loading plans')+'</p>';
-  const history=d.historical_usage||[],historical=headings.slice(0,2);
-  historical[0]=['历史装箱单','Historical Packing List'];
-  historical.push(['发运日期','Shipping Date'],['已用量','Used']);
+  const history=d.historical_usage||[];
+  const historical=[['历史装箱单','Historical Packing List'],['发票号','Invoice'],['发运日期','Shipping Date'],['已用量','Used']];
   const historyRows=history.map(a=>{
    const document=this.value(a.document_no);
    const link=CurrentUser.role_code==='admin'?'<a href="/workbench/historical-movements/'+esc(a.source_id)+'?product='+esc(d.product_code)+'">'+document+'</a>':document;

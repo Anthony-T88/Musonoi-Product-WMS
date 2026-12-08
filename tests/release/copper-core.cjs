@@ -347,6 +347,11 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    const apparentCancellation=await api('/loading-plans/unified/documents/'+repeatPlan.id);
    assert.equal(apparentCancellation.status,'CANCELLED');
    assert.equal(apparentCancellation.cancelled_at,null);
+   const releasedRow=(await api(permitPath)).allocations.find(row=>row.plan_id===repeatPlan.id);
+   assert.equal(releasedRow.state,'RELEASED');
+   assert.equal(Number(releasedRow.active_reserved_quantity),0);
+   assert(Number(releasedRow.reserved_quantity)>0);
+   assert.equal(releasedRow.batch_no,lot.lot_no);
    assert.equal((await currentArrival()).arrival_state,'PLANNED');
    assert.equal((await api(releasedLotPath)).reopen_blocker,'ACTIVE_PLAN');
    await c.query('SELECT copper_close_rejected_loading_plan($1)',[repeatLoad.id]);
@@ -377,6 +382,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    assert.equal((await c.query('SELECT count(*)::int n FROM loading_plan_lot_locks WHERE document_id=$1',[repeatPlan.id])).rows[0].n,0);
    assert.equal((await c.query("SELECT count(*)::int n FROM audit_logs WHERE entity_id=$1 AND action='copper_rejected_loading_plan_closed'",[repeatPlan.id])).rows[0].n,1);
   }else{
+   const active=(await api(permitPath)).allocations.find(row=>row.plan_id===repeatPlan.id);
+   assert.equal(active.state,'RESERVED');
+   assert(Number(active.active_reserved_quantity)>0);
    await api('/loading-plan-documents/'+repeatPlan.id+'/cancel','admin',{version:documentAfterRelease.version,reason});
   }
   const arrivalAfterRelease=await currentArrival();

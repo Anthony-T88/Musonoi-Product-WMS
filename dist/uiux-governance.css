@@ -600,7 +600,14 @@ html[data-release-ui="46"] #page-content .permit-quota .permit-available {backgr
 .wms-help > summary {list-style:none;display:grid;place-items:center;inline-size:1.25rem;block-size:1.25rem;border:1px solid currentColor;border-radius:var(--uix-pill);font-weight:var(--uix-weight-emphasis);color:var(--uix-brand);cursor:pointer}
 .wms-help > summary::-webkit-details-marker {display:none}
 .wms-help > span {position:absolute;z-index:2;inset-block-start:calc(100% + var(--uix-gap-xs));inset-inline-end:0;inline-size:min(16rem,72vw);padding:var(--uix-gap-sm);background:var(--uix-surface);color:var(--uix-text);border:1px solid var(--uix-border);border-radius:var(--uix-radius);box-shadow:var(--uix-shadow-dialog);font-weight:400}
-html[data-release-ui="46"] #page-content .permit-quota .wms-help > span {max-width:none;margin:0;text-align:start}
+.permit-quota-label {position:relative}
+.permit-quota-label .wms-help {position:static}
+html[data-release-ui="46"] #page-content .permit-quota .wms-help > span {
+ width:min(16rem,calc(100vw - 2rem));min-width:0;max-width:none;margin:0;box-sizing:border-box;
+ white-space:normal;overflow-wrap:normal;line-height:var(--uix-line);text-align:start;color:var(--uix-text)
+}
+#v261-detail-items .sample-highlight .sample-indicator {display:table;margin:0 auto var(--uix-gap-xs)}
+#page-content .permit-table-scroll #permit-allocations {min-inline-size:58rem}
 .permit-fact-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--uix-gap)}
 #page-content .permit-detail .permit-fact-grid dl.wms-facts {grid-template-columns:repeat(2,minmax(0,1fr))}
 .permit-notice {padding:var(--uix-gap-sm);background:var(--uix-warning-soft);color:var(--uix-warning);border-radius:var(--uix-radius)}
@@ -622,9 +629,7 @@ html[data-release-ui="46"] #page-content .permit-record-tabs [role="tab"][aria-s
 }
 @media (max-width:640px){
  .permit-fact-grid {grid-template-columns:minmax(0,1fr)}
- .permit-quota-label:has(.wms-help) {position:relative}
- .permit-quota-label .wms-help {position:static}
- .permit-quota-label .wms-help > span {inset-inline-end:0}
+ .permit-quota .wms-help > span {inset-inline-end:0}
 }
 html[data-release-ui="46"] #page-content .permit-processing-details dl.wms-facts {
   grid-template-columns:repeat(3,minmax(0,1fr));

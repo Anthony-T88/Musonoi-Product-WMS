@@ -1005,6 +1005,10 @@
     {
       "version": "251_v493_export_license_gate_usage.sql",
       "checksum": "62b8c8cf152e83931971417b0ec1d1fc9988aa7b7b47d3466e03066900b368cc"
+    },
+    {
+      "version": "252_v493_cancelled_license_reservations.sql",
+      "checksum": "3f5459091cbf84f9992e18285a268ea04d4ccbabe1fe3a8d2eb9ffe059477c35"
     }
   ]
 }

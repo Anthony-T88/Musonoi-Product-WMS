@@ -592,6 +592,69 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     assert.equal(await planned.getByRole('link',{name:'查看装车计划'}).getAttribute('href'),'/loading-plans/orders/'+activePlan);
    }finally{await context.close();}
   });
+  await t.test('quota help stays readable and allocation columns keep their business order',async()=>{
+   const permit=await api('admin','/export-permits',{contract_id:f.customers[cu].contract,applied_on:day,
+    proforma_no:'SYNTH-QUOTA-DISPLAY',quantity:'7500'});
+   const {context,page}=await open('admin','zh-CN',1440);
+   try{
+    await page.route('**/api/v1/export-permits/'+permit.id,async route=>{
+     const response=await route.fetch();
+     const result=await response.json();
+     result.allocations=[{plan_no:'SYNTH-PLAN',bp_number:'123/2026/CU',batch_no:'SYNTH-LOT',
+      invoice_no:'SYNTH-INVOICE',active_reserved_quantity:'0',reserved_quantity:'30.5',used_quantity:'0',state:'RELEASED'}];
+     await route.fulfill({response,json:result});
+    });
+    await page.goto(origin+'/export-licenses/'+permit.id);
+    const row=page.locator('#permit-allocations tbody tr');
+    await row.waitFor();
+    assert.deepEqual((await row.locator('td').allTextContents()).slice(0,5),['SYNTH-PLAN','123/2026/CU','SYNTH-LOT','SYNTH-INVOICE','0.0000']);
+    const help=page.locator('.permit-quota .wms-help');
+    await help.locator('summary').click();
+    for(const width of [1440,1280,390]){
+     await page.setViewportSize({width,height:900});
+     const rect=await help.locator(':scope > span').boundingBox();
+     assert(rect.width>=220&&rect.x>=0&&rect.x+rect.width<=width,JSON.stringify(rect));
+     assert(rect.height<165,JSON.stringify(rect));
+    }
+   }finally{await context.close();}
+  });
+  await t.test('downloaded copper map counts a split lot once in the total',async()=>{
+   const {context,page}=await open('admin','zh-CN',1440);
+   try{
+    const lot={customer_id:'synthetic-client',customer_name:'Synthetic Client',batch_no:'SYNTH-LOT',prepared:true,bundle_count:1};
+    await page.route('**/api/v1/stock-map/pdf-data*',async route=>{
+     const response=await route.fetch(),result=await response.json();
+     for(const location of result.locations)location.matched={...location.matched,bundle_count:0,customer_batch_groups:[]};
+     for(const code of ['P1','P2']){
+      const cell=result.cells.find(item=>item.region_code===code);
+      let location=result.locations.find(row=>row.region_code===code);
+      if(!location){
+       location={...result.locations[0],id:crypto.randomUUID(),map_usage:'FORMAL',region_code:code,cell_code:cell.code,code:cell.code};
+       result.locations.push(location);
+      }
+      location.matched={...location.matched,bundle_count:1,customer_batch_groups:[lot]};
+     }
+     await route.fulfill({response,json:result});
+    });
+    await page.goto(origin+'/stock-map');
+    const button=page.locator('#stock-map-pdf');
+    await button.waitFor();
+    await page.evaluate(()=>{
+     const draw=MapPDF.drawSummary;
+     MapPDF.drawSummary=function(ctx,summary,...rest){window.testLotSummary=summary;return draw.call(this,ctx,summary,...rest);};
+    });
+    const download=page.waitForEvent('download');
+    await button.click();
+    const file=await download;
+    const summary=await page.evaluate(()=>window.testLotSummary);
+    assert.deepEqual(summary.clients,[['Synthetic Client',1]]);
+    assert.equal(summary.total,1);
+    for(const code of ['P1','P2'])assert.equal(Object.fromEntries(summary.areas)[code],1);
+    await file.saveAs(require('node:path').join(E.runtime,'v493-ui3-stock-map.pdf'));
+    const bytes=require('node:fs').readFileSync(await file.path());
+    assert(bytes.subarray(0,8).equals(Buffer.from('%PDF-1.4'))&&bytes.length>10000);
+   }finally{await context.close();}
+  });
   await t.test('authorized return to preparation opens the same lot for a weight correction',async()=>{
    const {context,page}=await open('site_supervisor','zh-CN',1440);
    try{
@@ -605,7 +668,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
      reopen_blocker:!reopenBodies.length&&!reviewer?'REVIEW_PERMISSION':null,
      reopen_returned:!reopenBodies.length,version:reopenBodies.length?8:7,
      plan:{code:'SYNTH-PLAN',customer_name:'Synthetic customer'},planned:{code:'P1-01'},
-     items:[{id:bundleId,bundle_no:'SYNTH-001',batch:'SYNTH',sample_stage:'NOT_REQUIRED',final_weighed:true,
+     items:[{id:bundleId,bundle_no:'SYNTH-001',batch:'SYNTH',sample_required:true,sample_stage:'WEIGHED',final_weighed:true,
       gross_weight:'2.0450',net_weight:'2.0425',seal_valid:true,seal_no:'SYNTH-SEAL'}],
      history:[{action:'WEIGH',actor_name:'Archive work operator',occurred_at:'2026-12-07 14:00:00',before_data:{},
       after_data:{gross_weight:'2.0450',net_weight:'2.0425'}},{action:'SEAL_INVALIDATED',actor_name:'Archive work operator',
@@ -636,6 +699,16 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     assert.match(await work.locator('code').first().textContent(),/Recorded.*Gross Weight.*Net Weight/);
     assert.doesNotMatch(await work.textContent(),/\p{Script=Han}/u);
     await page.getByText('Archive Workflow Role',{exact:true}).waitFor();
+    const sample=page.locator('#v261-detail-items .sample-highlight td').nth(2);
+    await sample.locator('.sample-indicator').waitFor();
+    const layout=await sample.evaluate(cell=>{
+     const badge=cell.querySelector('.sample-indicator').getBoundingClientRect(),range=document.createRange();
+     range.selectNode(cell.lastChild);
+     const text=range.getBoundingClientRect();
+     return {status:cell.lastChild.textContent,badgeBottom:badge.bottom,textTop:text.top,offset:Math.abs((badge.left+badge.right-text.left-text.right)/2)};
+    });
+    assert.match(layout.status,/Completed Weighing/);
+    assert(layout.textTop>=layout.badgeBottom&&layout.offset<3,JSON.stringify(layout));
     await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
     const paper=page.locator('#wms-archive-print');
     assert.match(await paper.textContent(),/✓.*Preparation Review/);

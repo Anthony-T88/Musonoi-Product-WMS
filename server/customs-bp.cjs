@@ -601,4 +601,11 @@ function register({app,pool,permitted,csrf}){
  }
 }
 
-module.exports={register,allowed,totals,syncAfterCopperIssue};
+function numberForLoading(order,product,condition='true'){
+ return `(SELECT string_agg(DISTINCT bp.number,' / ' ORDER BY bp.number)
+   FROM customs_bp_documents d LEFT JOIN LATERAL (
+    SELECT r.snapshot->>'number' number FROM customs_bp_revisions r WHERE r.document_id=d.id ORDER BY r.revision DESC LIMIT 1
+   ) revision ON true CROSS JOIN LATERAL (SELECT coalesce(nullif(revision.number,''),d.document_no) number) bp
+   WHERE ${condition} AND d.product_code=${product} AND coalesce(d.current_source_ids,d.source_ids) @> ARRAY[${order}])`;
+}
+module.exports={register,allowed,totals,syncAfterCopperIssue,numberForLoading};

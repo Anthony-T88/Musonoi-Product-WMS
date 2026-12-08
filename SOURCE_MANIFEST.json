@@ -1,7 +1,7 @@
 {
   "version": "4.9.3",
   "auditRevision": "v488",
-  "revision": "4.9.3-ui2",
+  "revision": "4.9.3-ui3",
   "files": [
     {
       "path": ".dockerignore",
@@ -17,7 +17,7 @@
     },
     {
       "path": "db/migration-baseline.json",
-      "sha256": "d35af74081b79dceb7a603147e6a60341a1173fee0bc534cc4e4c49a380ae469"
+      "sha256": "4e66585f734da39dc43a38a7c05213318450cb3148ba7a383988572651e1cb05"
     },
     {
       "path": "db/migration-guards/172-admin-permissions.json",
@@ -25,7 +25,7 @@
     },
     {
       "path": "db/MIGRATIONS.md",
-      "sha256": "2e456794e587505dcbbf0cede72d5fe850029f7ec4feb29ca42ce4e832047723"
+      "sha256": "2dc942deee035234df4db0fd9873f6cf965e28345bfa1c4b4c5ba87aaf708629"
     },
     {
       "path": "db/migrations/001_foundation.sql",
@@ -852,6 +852,10 @@
       "sha256": "62b8c8cf152e83931971417b0ec1d1fc9988aa7b7b47d3466e03066900b368cc"
     },
     {
+      "path": "db/migrations/252_v493_cancelled_license_reservations.sql",
+      "sha256": "3f5459091cbf84f9992e18285a268ea04d4ccbabe1fe3a8d2eb9ffe059477c35"
+    },
+    {
       "path": "db/rollback/139_v38_cobalt_empty_only.sql",
       "sha256": "768972b2ee295719bc993981cc6fc3b1786eadafa3f586afb2f921b43fcc0b80"
     },
@@ -1173,7 +1177,7 @@
     },
     {
       "path": "dist/export-licenses.js",
-      "sha256": "f1adaa4017e331e62698cd549c99be50e74bcf3cb5a6a76017fc792198d40fd3"
+      "sha256": "ea815ae9d43c5893b04ecdc5e67467b9868b0e89e453361f49f120692fd25b6a"
     },
     {
       "path": "dist/field.css",
@@ -1253,7 +1257,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "ca6b6058d7b07788cd4da2f81c0053bf93b20990f36aeb4e207a2c5de936987e"
+      "sha256": "060eed5373dd019f9d6e56f6e35dd2892e62e8bd4bd1fa18fff46b01f17b7ae4"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1261,7 +1265,7 @@
     },
     {
       "path": "dist/interaction-completion.js",
-      "sha256": "5d6771bfafc45e734670e8da7a84c9f98d552f441eb756c0762aaaff3048a4eb"
+      "sha256": "8ae7a0f9a9c0f901da1f850cbdc8cb35f8b7484d4f650ed64531bce051d83523"
     },
     {
       "path": "dist/interaction-polish.css",
@@ -1481,7 +1485,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "1e40f6079030afe09a95a303225a89d61050756c43953164fc15309c276a1c4c"
+      "sha256": "3c3d3a1596bd0036ddb576fe534f1dc074694c965f09ac9d5ac113c28616030f"
     },
     {
       "path": "dist/reports463.js",
@@ -1529,7 +1533,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "9bb67377d126f25b274be23091ae1e8cfaf804a25f87e3feb0e0f2453be51316"
+      "sha256": "45a836176a6b3229f9c5fa03f2ba5e4d9077cfe7c05ab81aafa29361f57400af"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1629,7 +1633,7 @@
     },
     {
       "path": "dist/uiux-governance.css",
-      "sha256": "4b57aa6c3cb290602c6c2e356599d0aaab0171ca9a287d9caf7bfa1e2687e8ce"
+      "sha256": "19c4641b3502ce89fbbb2e406f3abf3f527e6f6964d6c8a0cc2d5c0153291e71"
     },
     {
       "path": "dist/ux-r4.css",
@@ -1861,7 +1865,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "dc9d963731d50df9e665e2366214a3e502ab3157c17c9d656b21621535a5ec1a"
+      "sha256": "d311b5d0aea9f469cf32d61def37bb7e5634947ea2161e932473de728778ff41"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2109,7 +2113,7 @@
     },
     {
       "path": "server/export-licenses.cjs",
-      "sha256": "1a86ece119fd28cb7c7aa7339e9c915c122f7a9690bcb51eed3a1f8400f6c2b3"
+      "sha256": "95079cb4e4df1be184e754dbfc88e113ef4f3a9855dee0ace2bfcf2ba6a9c668"
     },
     {
       "path": "server/customs-bp-print.cjs",
@@ -2121,7 +2125,7 @@
     },
     {
       "path": "server/customs-bp.cjs",
-      "sha256": "f1680200c32d9ba0b16f8b78817d504f416ac8ce0c71cde09cbe1842e1feeec2"
+      "sha256": "9b606d742f2408ae9189fb5b363e81fefcbcec28e84eda2b169848cc87eeec60"
     },
     {
       "path": "server/customs-bp-agencies.cjs",
@@ -2137,7 +2141,7 @@
     },
     {
       "path": "server/gate-permits.cjs",
-      "sha256": "1f352c184de0025a843fc1bd8ba5a6ff5482949d38b39194aa777e332db0a567"
+      "sha256": "9f814234bc942d93bace114817222e6e6dddfac42024e2e1dab7362bf41e79a0"
     },
     {
       "path": "server/gate-render.cjs",
@@ -2325,7 +2329,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "fdde987c772ce320d74d9c75f91c51a04bfc3ee1034eaba1743c7e982247a675"
+      "sha256": "0c8be1e401dd350dff9517171987d6fe1c309f2f53f3935f6f051e0b2decba53"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2581,7 +2585,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "e779d1ab0b3946b46b5edb36aa58b771d31347ab364649172febd4a2995dfbdf"
+      "sha256": "1659a5fe01b7580a56272f96536973e02b767869d01d72d1f9f385ec0dc76d63"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -2593,7 +2597,7 @@
     },
     {
       "path": "tests/release/core-flows.cjs",
-      "sha256": "f4332c93c917c116b4f2288f3d75ae81d414523a5afcef62345cc1e2d14a1f13"
+      "sha256": "66dc0c9d726c550e3e7a6f8f8ac379b58ff70aa55f30510a4cadd1607c527769"
     },
     {
       "path": "tests/release/database.test.cjs",
@@ -2637,7 +2641,7 @@
     },
     {
       "path": "tests/release/migrations.test.cjs",
-      "sha256": "8549a2c2db39273034df54e8a99e30951b5a35925ba4feb2d545d45862c1df36"
+      "sha256": "0f83649dc5fd73f93920b4c1702325a4be5d3d15ae25a71d6f1952d076188e6f"
     },
     {
       "path": "tests/release/pool-reliability.cjs",
@@ -2737,7 +2741,7 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "93d2788e38c61cb665b5d3d91ab39acc9ec3ac7647f1177c3903a0977412f340"
+      "sha256": "769a024b37885b980cb4e1eb1e26ad8d5177a15849a62e3dcdc05c4d1d4c9a08"
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -2749,7 +2753,7 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "c835a24591190377778cd91c32115b388d1c60639b987faab8a5929ed4b13e71"
+      "sha256": "9d4ae296fc78d49067dde6847c32424f05a785155cd3d5dc055ec3876860d82c"
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -2869,7 +2873,7 @@
     },
     {
       "path": "tests/release/bundle-corrections-ui.cjs",
-      "sha256": "eb5d71e8908955e96e7e5561227639f43fd1c860aeba124dcc6ac8513bb973e2"
+      "sha256": "151fb0b3027b848496d97b4b0918401f9e82b982e668e4deecc7be00e237cf53"
     },
     {
       "path": "tests/release/preparation-reversal-ui.cjs",
@@ -3025,7 +3029,7 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "ce81cca4d1dd0797e546c1264fec84a1f2d011c31739aef770a76b3d3b783ca6"
+      "sha256": "2a96cbcbbd0732e45f6a03991cf3b835a38902a253e6c5bdf1c761b760375d1e"
     },
     {
       "path": "server/languages.cjs",

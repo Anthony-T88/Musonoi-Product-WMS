@@ -347,6 +347,9 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal((await api('/cobalt/preparations/'+prep.id+'/reversal','site_supervisor')).block,'LOADED');
   const gateList=await api('/cobalt/gate-permits','sales_operator');
   assert.equal(gateList.items.find(row=>row.order_id===matched.order.id).bp_number,editedBpNumber);
+  const allocation=(await api(licensePath)).allocations.find(row=>row.plan_id===plan.id);
+  assert.equal(allocation.bp_number,editedBpNumber);
+  assert.equal(allocation.batch_no,prep.preparation_batch_no);
   assert.equal((await api('/cobalt/gate-permits?bp_number='+editedBpNumber,'sales_operator')).total,1);
   const permitJob=await api('/cobalt/gate-permits/from/'+matched.order.id,'admin',{});
   const gatePath='/cobalt/gate-permits/'+permitJob.permit_id,current=await api(gatePath);

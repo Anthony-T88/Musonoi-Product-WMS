@@ -18,14 +18,24 @@ async export(){
   try{
    const data=await API.request('/stock-map/pdf-data?'+StockMap.params());
    const canvas=this.canvas(I18n.translate('库存地图')),ctx=canvas.getContext('2d');
-   await this.drawMap(ctx,data);
    const pages=[canvas];
+   const summary=this.lotSummary(data);
+   const summaryTitle=I18n.label('在场备货批次汇总','Lots on Site');
+   const summaryY=190;
+   const firstRows=12;
+   const end=this.drawSummary(ctx,summary,summaryY,0,firstRows);
+   await this.drawMap(ctx,data,end+45);
+   for(let start=firstRows;start<Math.max(summary.clients.length,summary.areas.length);start+=36){
+    const page=this.canvas(summaryTitle);
+    this.drawSummary(page.getContext('2d'),summary,summaryY,start,36);
+    pages.push(page);
+   }
    const locations=data.locations.filter(location=>location.map_usage!=='TEMPORARY'&&location.matched.bundle_count>0);
    const detailTitle=I18n.label('占用货位明细','Occupied Location Details');
    ctx.fillStyle='#17364f';
    ctx.font='bold 36px "Microsoft YaHei",sans-serif';
-   ctx.fillText(detailTitle,2140,220);
-   let y=280;
+   ctx.fillText(detailTitle,2140,end+70);
+   let y=end+130;
    for(const location of locations){
     const lines=this.detailLines(location);
     const wrapped=lines.flatMap(line=>this.wrap(ctx,line,1120));
@@ -71,6 +81,63 @@ async export(){
    this.busy=false;
   }
  },
+ lotSummary(data){
+  const selected=data.context?.f?.region;
+  const labels=new Map(data.regions.filter(region=>!selected||region.code===selected)
+   .map(region=>[region.code,new Set()]));
+  const clients=new Map(),lots=new Set();
+  for(const location of data.locations){
+   const area=location.region_code||location.code;
+   for(const group of location.matched.customer_batch_groups||[]){
+    if(!group.prepared||!group.batch_no||!group.bundle_count)continue;
+    const id=group.customer_id||group.customer_name||'';
+    if(!clients.has(id))clients.set(id,{name:group.customer_name||I18n.translate('未分配',true),lots:new Set()});
+    clients.get(id).lots.add(group.batch_no);
+    if(!labels.has(area))labels.set(area,new Set());
+    labels.get(area).add(group.batch_no);
+    lots.add(group.batch_no);
+   }
+  }
+  return {total:lots.size,clients:[...clients.values()].sort((a,b)=>a.name.localeCompare(b.name))
+   .map(client=>[client.name,client.lots.size]),areas:[...labels].map(([name,batches])=>[name,batches.size])};
+ },
+ drawSummary(ctx,data,y,start,limit){
+  const t=(zh,en)=>I18n.label(zh,en);
+  const blocks=[
+   [70,t('在场备货批次 · 按客户','Lots on Site by Customer'),data.clients],
+   [1730,t('在场备货批次 · 按区域','Lots on Site by Area'),data.areas]
+  ];
+  const height=43,width=1568,top=y+54;
+  let bottom=top;
+  ctx.textBaseline='middle';
+  for(const [x,title,rows] of blocks){
+   ctx.fillStyle='#17364f';
+   ctx.font='bold 34px "Microsoft YaHei",sans-serif';
+   ctx.fillText(title,x,y+20);
+   const table=[[x===70?t('客户','Customer'):t('区域','Area'),t('批次数','Lots')],
+    ...rows.slice(start,start+limit),[t('去重合计','Distinct Total'),data.total]];
+   table.forEach(([name,value],index)=>{
+    const rowY=top+index*height;
+    const emphasis=index===0||index===table.length-1;
+    ctx.fillStyle=emphasis?'#e5eee8':index%2?'#fff':'#f4f7f5';
+    ctx.fillRect(x,rowY,width,height);
+    ctx.strokeStyle='#9aafa6';
+    ctx.strokeRect(x,rowY,width,height);
+    ctx.fillStyle='#17364f';
+    ctx.font=(emphasis?'bold ':'')+'28px "Microsoft YaHei",sans-serif';
+    ctx.fillText(name,x+22,rowY+height/2,width-250);
+    ctx.textAlign='right';
+    ctx.fillText(String(value),x+width-24,rowY+height/2);
+    ctx.textAlign='left';
+   });
+   bottom=Math.max(bottom,top+table.length*height);
+  }
+  ctx.font='25px "Microsoft YaHei",sans-serif';
+  ctx.fillText(t('按当前筛选的地面在库备货批次统计；同一批次跨区时各区计入一次，合计去重。',
+   'Filtered prepared lots in ground stock. A lot in multiple areas counts once per area and once in the total.'),70,bottom+33);
+  ctx.textBaseline='alphabetic';
+  return bottom+52;
+ },
  locationName(location,code){
   if(code==='P3'||code==='P3-LEFTOVER')return StockMapReview.copperLabel('P3');
   if(code==='P5'||code==='临时堆存区')return StockMapReview.copperLabel('P5');
@@ -106,7 +173,7 @@ async export(){
   lines.push({...label,text:line});
   return lines;
  },
- async drawMap(ctx,data){
+ async drawMap(ctx,data,top){
   const old=StockMap.data,region=StockMap.viewRegion,zoom=StockMap.zoom;
   let clone;
   try{
@@ -117,7 +184,7 @@ async export(){
    const source=$('stock-map-svg');
    if(!source){
     ctx.font='32px "Microsoft YaHei",sans-serif';
-    ctx.fillText(I18n.label('场地图布局尚未核对','Site Map Layout Pending Verification'),85,240);
+    ctx.fillText(I18n.label('场地图布局尚未核对','Site Map Layout Pending Verification'),85,top+50);
     return;
    }
    clone=source.cloneNode(true);
@@ -173,9 +240,9 @@ async export(){
    const image=new Image();
    image.src=url;
    await image.decode();
-   const scale=Math.min(2000/image.width,(ctx.canvas.height-250)/image.height);
+   const scale=Math.min(2000/image.width,(ctx.canvas.height-top-70)/image.height);
    const width=image.width*scale,height=image.height*scale;
-   ctx.drawImage(image,65+(2000-width)/2,190,width,height);
+   ctx.drawImage(image,65+(2000-width)/2,top,width,height);
   }finally{
    URL.revokeObjectURL(url);
   }
