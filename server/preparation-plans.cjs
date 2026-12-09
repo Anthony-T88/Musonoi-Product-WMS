@@ -140,7 +140,7 @@ async function monthlyProgress(c,req){
   AND p.allocation_id IS NULL AND p.co_preparation_id IS NULL),
  quota AS (SELECT w.customer_id,sum(w.planned) planned,sum(w.maximum) maximum,sum(w.posted) posted,sum(w.assigned) assigned,
   count(*) FILTER(WHERE w.status='OPEN' AND (w.unknown OR u.sales_plan_id IS NOT NULL OR w.maximum IS NULL))::int awaiting,
-  sum(greatest(w.maximum-w.posted-w.assigned,0)) FILTER(WHERE w.status='OPEN' AND NOT w.unknown AND u.sales_plan_id IS NULL AND w.maximum IS NOT NULL) available,
+  sum(greatest(w.maximum-w.posted-w.assigned,0)) FILTER(WHERE w.status='OPEN' AND w.maximum IS NOT NULL) available,
   sum(greatest(w.posted+w.assigned-w.maximum,0)) overage
   FROM weights w LEFT JOIN unstarted u ON u.sales_plan_id=w.id GROUP BY w.customer_id),
  counts AS (SELECT p.customer_id,count(*)::int valid,count(*) FILTER(WHERE ${done})::int complete

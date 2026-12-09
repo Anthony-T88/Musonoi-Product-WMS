@@ -1223,7 +1223,7 @@ html[data-release-ui="46"] #metrics .metric-quantity-weight span{display:inline-
 .preparation-progress-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--uix-gap-sm);padding:var(--uix-gap-sm) var(--uix-gap)}
 .preparation-progress-head h2{margin:0}
 .preparation-progress-months{display:flex;gap:.25rem;flex-wrap:wrap}
-.preparation-progress-months button[aria-pressed=true]{background:var(--uix-success-soft);color:var(--uix-success);border-color:var(--uix-border);font-weight:700}
+#page-content .preparation-progress .preparation-progress-months .button[aria-pressed=true]{background:var(--uix-success-soft);color:var(--uix-success);border-color:var(--uix-border);font-weight:700}
 .preparation-progress-scroll{overflow:auto}
 .preparation-progress-scroll table{border-collapse:collapse;width:100%;min-width:54rem;font-variant-numeric:tabular-nums}
 #page-content .preparation-progress-scroll :is(th,td){padding:.55rem .85rem;text-align:right;white-space:nowrap;border-bottom:1px solid var(--uix-border);vertical-align:middle}
@@ -1233,4 +1233,5 @@ html[data-release-ui="46"] #metrics .metric-quantity-weight span{display:inline-
 .preparation-progress-scroll small{display:block;color:var(--uix-muted);font-size:var(--uix-caption)}
 .preparation-progress-scroll .preparation-progress-over{color:var(--uix-danger)}
 .preparation-progress-scroll .preparation-progress-pending{color:var(--uix-warning);font-weight:600}
-.preparation-progress-note,.preparation-progress-body > p{padding:.6rem var(--uix-gap);margin:0}
+#page-content .preparation-progress-scroll .preparation-progress-message{text-align:left;color:var(--uix-muted)}
+.preparation-progress-note{padding:.6rem var(--uix-gap);margin:0}

@@ -1,7 +1,7 @@
 {
   "version": "4.9.3",
   "auditRevision": "v488",
-  "revision": "4.9.3-ui13",
+  "revision": "4.9.3-ui14",
   "files": [
     {
       "path": ".dockerignore",
@@ -1273,7 +1273,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "62f7da82cbb2ce59da9b178a24fac34d014004a675af22817ddb86165e1a69e4"
+      "sha256": "f61ea6e92ec78e012b61900bfaa94dd114294881d89bb49171a533949ff99a42"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1461,7 +1461,7 @@
     },
     {
       "path": "dist/preparation-plans.js",
-      "sha256": "a1b61c492ca0c9a19921d13a222dc1061e341b6eacf59e3f35d8aae8bcb1dfff"
+      "sha256": "cec15065ec6e4fe74f99a24f420ba4f7131c0ac6a04825428621044ab3eb468e"
     },
     {
       "path": "dist/product-context.js",
@@ -1501,7 +1501,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "7fb06a515749c39cc8646ff1c38b855636a35b970dd1f2abafa6912e3888ad23"
+      "sha256": "0b2b05cbd073160f34dd179f50d61900155ab11f13fb9b37bb3fed2142fb7819"
     },
     {
       "path": "dist/reports463.js",
@@ -1549,7 +1549,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "71f50336ed3e3577720b1eac6c5d0d6c4bb953b8ddde472e19736e1178e71df8"
+      "sha256": "5ee32e33474013f607deb07f79d1937214f7620a883a72c9daf9f5cf903e9c1f"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1561,7 +1561,7 @@
     },
     {
       "path": "dist/system46.js",
-      "sha256": "f99e6bc615b918eedbeeb553db70e2b440505908987738aa012c01417a7382d5"
+      "sha256": "8a0822d8aa1073a1a27fa0cc5bbc7ded68ad074fe680daac4b1eb6c02aced17a"
     },
     {
       "path": "dist/task-notifications.js",
@@ -1649,7 +1649,7 @@
     },
     {
       "path": "dist/uiux-governance.css",
-      "sha256": "215a47cf71d80229fb0e11dcd79773e82f500d14cd62e810c2cd7c186e5cbb34"
+      "sha256": "b43ff7333f1054808a30104f08365473deff3b2150bd0b75b7f88dd604144700"
     },
     {
       "path": "dist/ux-r4.css",
@@ -1881,7 +1881,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "1585f7072179722a2969fe26f10f002c5c715ff615ff931653f18de275c8c427"
+      "sha256": "0d1af4036a480fcc9c62708139562c020cfff350d0d1ff8e9c402fc635a48136"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2301,7 +2301,7 @@
     },
     {
       "path": "server/preparation-plans.cjs",
-      "sha256": "8d63028ffb6ccdb4691a84256b4de2aa3fcc9465df66434747d05c385d6d7b1d"
+      "sha256": "1d4828136edf5e8eb77984273e0966de9fbb6908cd294d9575709e16e15a8b82"
     },
     {
       "path": "server/preparation-tree.cjs",
@@ -2345,7 +2345,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "167684fe74c248afd954977db0065649eeb3a44359d43eb9215fbdbf1acf4fc3"
+      "sha256": "f75f41a50b24eea52c6a48e6e381218092c3f5708eff4f4375a7273e52945791"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2897,7 +2897,7 @@
     },
     {
       "path": "tests/release/preparation-reversal-ui.cjs",
-      "sha256": "41de11b22d1c5e068f03176ae8850ecec1b2f58bf4328561314fb0a107eca1df"
+      "sha256": "5ab9880ae01f595d0e5a6467e6cd9133ff5469a7103d2a1cb565a460510888f4"
     },
     {
       "path": "tests/release/preparation-history-ui.cjs",
@@ -3049,7 +3049,7 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "5cd6e87ed6a7db2a11423f02aef3b10600620b5ecd85a52018fffa149966610f"
+      "sha256": "2f039c657d4c73dfeada67ba3d92065017671cd74de38c406651c6223feff3c4"
     },
     {
       "path": "server/languages.cjs",
