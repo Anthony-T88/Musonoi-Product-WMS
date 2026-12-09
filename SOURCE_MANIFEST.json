@@ -1873,7 +1873,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "6f83aa4ccb847823d423353c90f4c2abbcbb961f203698ecdd38a946ab952414"
+      "sha256": "e6f63f92d978b81eae874cf3749800254a6bcd5ac532a578d5529a28ffa5a265"
     },
     {
       "path": "scripts/database-backup.cjs",
