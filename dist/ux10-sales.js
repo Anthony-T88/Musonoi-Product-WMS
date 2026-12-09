@@ -1,4 +1,6 @@
 'use strict';
+Object.assign(ManagementLabels.names,{SALES_BATCH_MONTH_REVIEW:'批次月份归属审批'});
+Object.assign(ManagementLabels.en,{'批次月份归属审批':'Batch Month Reassignment Review'});
 window.SalesReviewUI={
  t:(z,e)=>I18n.label(z,e),co:()=>ProductContext.code==='CO_HYDROXIDE',base(){return (this.co()?'/cobalt':'')+'/sales-workflow';},
  state(p){
@@ -60,6 +62,7 @@ window.SalesReviewUI={
   const search=plan.can_confirm_invoice?'<div class="business-toolbar"><button type="button" class="button secondary" id="sales-history-find">'+
    t('核对历史装箱单','Review Historical Packing Lists')+'</button><button type="button" class="button secondary" id="sales-history-auto">'+
    t('自动关联历史装箱单','Auto-Link Historical Packing Lists')+'</button></div>':'';
+  const seen=new Set(),workflow=plan.batch_month_transfers||{},pending=new Set((workflow.history||[]).filter(change=>change.state==='PENDING').map(change=>change.batch_id));
   const headings=[['备货批次','Preparation Batch'],['车辆','Truck'],['出库净重','Stock Issue Net Weight'],['装车发票号','Shipment Invoice No.'],['装车日期','Loading Date'],['开票状态','Invoice Status'],['操作','Actions']];
   const cells=rows.map((row,index)=>{
    const invoice=row.invoice_no||row.source_invoice_no||'',edit=plan.can_confirm_invoice&&!row.confirmed_at&&!invoice;
@@ -69,13 +72,65 @@ window.SalesReviewUI={
    const action=row.confirmed_at?esc(actor):
     plan.can_confirm_invoice?'<button type="button" class="button secondary compact" data-confirm-invoice="'+index+'">'+t('确认开票','Confirm Invoice')+'</button>':'—';
    const batch=esc(row.batch_no)+(row.historical_source_id?'<small>'+t('历史装箱单','Historical Packing List')+'</small>':'');
-   const values=[batch,esc(row.truck_no||'—'),row.unknown_packages?'—':Sales468.weight(row.net_mt),number,esc(row.loading_date||'—'),state,action];
+   const transfer=workflow.can_request&&!row.historical_source_id&&!pending.has(row.batch_id)&&!seen.has(row.batch_id)
+    ?'<button type="button" class="button secondary compact" data-sales-month-request="'+index+'">'+t('申请调整归属','Request Month Reassignment')+'</button>':'';
+   if(!row.historical_source_id)seen.add(row.batch_id);
+   const values=[batch,esc(row.truck_no||'—'),row.unknown_packages?'—':Sales468.weight(row.net_mt),number,esc(row.loading_date||'—'),state,action+transfer];
    return '<tr>'+values.map((value,i)=>'<td data-label="'+esc(t(...headings[i]))+'">'+value+'</td>').join('')+'</tr>';
   });
   const table=rows.length?ExportLicenses.table(headings,cells,'sales-invoice-table',true,{numeric:[2],actions:[6]}):
    '<p>'+t('暂无正式出库或已关联历史批次。','No posted or linked historical batches.')+'</p>';
   return '<section class="panel user-form" id="sales-invoice-batches" data-no-i18n><h2>'+title+'</h2>'+search+
-   '<p>'+t('销售确认开票后，该批次净重计入履约。','Net weight counts toward fulfilment after Sales confirms the invoice.')+'</p>'+table+'<p class="wms-feedback" id="sales-history-result" role="status"></p><p class="error" id="sales-invoice-error" role="alert"></p></section>';
+   '<p>'+t('销售确认开票后，该批次净重计入履约。','Net weight counts toward fulfilment after Sales confirms the invoice.')+'</p>'+table+this.batchMonthPanel(workflow.history||[])+'<p class="wms-feedback" id="sales-history-result" role="status"></p><p class="error" id="sales-invoice-error" role="alert"></p></section>';
+ },
+ batchMonthPanel(history){
+  if(!history.length)return '';
+  const t=this.t,headings=[['备货批次','Preparation Batch'],['原销售计划','Original Sales Plan'],['目标销售计划','Target Sales Plan'],['申请','Request'],['审批','Review']];
+  const planLink=(id,code,month)=>'<a href="/sales-plans/'+esc(id)+'">'+esc(code)+' · '+esc(month)+'</a>';
+  const rows=history.map((row,index)=>{
+   const badge=({PENDING:t('待销售经理审批','Pending Sales Manager Approval'),APPROVED:t('已通过','Approved'),REJECTED:t('已驳回','Rejected')})[row.state];
+   const buttons=row.can_review?'<div class="business-toolbar"><button type="button" class="button primary compact" data-sales-month-review="'+index+'" data-decision="APPROVED">'+t('批准','Approve')+'</button><button type="button" class="button danger-outline compact" data-sales-month-review="'+index+'" data-decision="REJECTED">'+t('驳回','Reject')+'</button></div>':'';
+   const review=esc(badge)+(row.reviewer?'<small>'+esc(row.reviewer)+' · '+esc(BusinessTime.display(row.reviewed_at))+'</small>':'')+(row.review_note?'<div>'+esc(row.review_note)+'</div>':'')+buttons;
+   const requested=esc(row.reason)+'<small>'+esc(row.requester)+' · '+esc(BusinessTime.display(row.requested_at))+'</small>';
+   return '<tr>'+[esc(row.batch_no),planLink(row.source_plan_id,row.source_code,row.source_month),planLink(row.target_plan_id,row.target_code,row.target_month),requested,review]
+    .map((value,i)=>'<td data-label="'+esc(t(...headings[i]))+'">'+value+'</td>').join('')+'</tr>';
+  });
+  return '<section id="sales-batch-month-transfers"><h3>'+t('批次月份归属调整','Batch Month Reassignment')+'</h3>'+
+   ExportLicenses.table(headings,rows,'sales-batch-month-table',true,{actions:[4]})+'</section>';
+ },
+ async requestBatchMonth(plan,row,button){
+  const t=this.t,path=this.base()+'/plans/'+plan.id+'/batch-month',error=$('sales-invoice-error');
+  button.disabled=true;error.textContent='';
+  try{
+   const {items}=await API.request(path+'/options?'+new URLSearchParams({batch_id:row.batch_id}));
+   if(!button.isConnected)return;
+   if(!items.length){error.textContent=t('同一客户和合同下没有可选的其他月份销售计划。','No sales plan in another month is available for this customer and contract.');return;}
+   dialog(t('申请调整批次月份归属','Request Batch Month Reassignment'),
+    '<form id="sales-batch-month-form" class="user-form" data-no-i18n data-wms-validation><p>'+esc(row.batch_no)+' · '+esc(plan.code)+' · '+esc(plan.shipment_month)+'</p>'+
+    '<label class="wms-field">'+t('目标月份及销售计划','Target Month and Sales Plan')+'<select name="target_plan_id" required><option value="">'+t('请选择','Select')+'</option>'+
+    items.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.shipment_month+' · '+item.code)+'</option>').join('')+'</select></label>'+
+    '<label class="wms-field">'+t('调整原因','Reason for Reassignment')+'<textarea name="reason" maxlength="1000" required></textarea></label>'+
+    '<p class="error wms-feedback" role="alert"></p><div class="business-toolbar wms-form-actions"><button class="button primary">'+t('提交销售经理审批','Submit for Sales Manager Approval')+'</button></div></form>');
+   const form=$('sales-batch-month-form');
+   form.onsubmit=e=>UI46Pages.submit(e,async()=>{
+    const {target_plan_id,reason}=Object.fromEntries(new FormData(form));
+    await API.request(path+'/request',{method:'POST',body:{batch_id:row.batch_id,target_plan_id,reason}});
+    $('dialog').close();await this.form(plan.id);window.dispatchEvent(new Event('inventory-changed'));
+   });
+  }catch(err){if(error.isConnected)error.textContent=this.error(err);}finally{if(button.isConnected)button.disabled=false;}
+ },
+ async reviewBatchMonth(plan,row,button){
+  const t=this.t,decision=button.dataset.decision,reject=decision==='REJECTED',error=$('sales-invoice-error');
+  let reason='';
+  const rows=[[t('备货批次','Preparation Batch'),row.batch_no],[t('原销售计划','Original Sales Plan'),row.source_month+' · '+row.source_code],
+   [t('目标销售计划','Target Sales Plan'),row.target_month+' · '+row.target_code]];
+  if(!await OperationConfirm.ask({title:button.textContent,rows,comment:true,commentRequired:reject,
+   commentLabel:t('审批说明','Review Note'),onComment:value=>{reason=value||'';}}))return;
+  button.disabled=true;error.textContent='';
+  try{
+   await API.request(this.base()+'/plans/'+plan.id+'/batch-month/review',{method:'POST',body:{request_id:row.id,decision,reason}});
+   await this.form(plan.id);window.dispatchEvent(new Event('inventory-changed'));
+  }catch(err){if(error.isConnected)error.textContent=this.error(err);}finally{if(button.isConnected)button.disabled=false;}
  },
  async historicalMatches(plan,button){
   const t=this.t,path=this.base()+'/plans/'+plan.id+'/historical-matches',error=$('sales-invoice-error');
@@ -108,6 +163,8 @@ window.SalesReviewUI={
   finally{button.disabled=false;}
  },
  bindInvoices(plan){
+  for(const button of document.querySelectorAll('[data-sales-month-request]'))button.onclick=()=>this.requestBatchMonth(plan,plan.posted_batches[Number(button.dataset.salesMonthRequest)],button);
+  for(const button of document.querySelectorAll('[data-sales-month-review]'))button.onclick=()=>this.reviewBatchMonth(plan,plan.batch_month_transfers.history[Number(button.dataset.salesMonthReview)],button);
   const t=this.t;
   const history=$('sales-history-find');
   if(history)history.onclick=()=>this.historicalMatches(plan,history);

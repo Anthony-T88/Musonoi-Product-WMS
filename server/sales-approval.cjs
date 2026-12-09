@@ -1,7 +1,7 @@
 'use strict';
 const B=require('./business-common.cjs'),C=require('./cobalt.cjs'),Close=require('./sales-close.cjs');
 const id='[0-9a-fA-F-]{36}',root='/api/v1/(?:cobalt/)?sales-workflow';
-const allowed=(p,m)=>m==='GET'&&new RegExp('^'+root+'/(?:options|plans|plans/'+id+'|preparations|operations/status)$').test(p)||m==='POST'&&new RegExp('^'+root+'/plans/'+id+'/(?:review|close|close-review)$').test(p);
+const allowed=(p,m)=>m==='GET'&&new RegExp('^'+root+'/(?:options|plans|plans/'+id+'|plans/'+id+'/batch-month/options|preparations|operations/status)$').test(p)||m==='POST'&&new RegExp('^'+root+'/plans/'+id+'/(?:review|close|close-review|batch-month/(?:request|review))$').test(p);
 const enabled=async c=>(await c.query("SELECT to_regclass('public.sales_plan_approvals') IS NOT NULL ok")).rows[0].ok;
 const scope=(co,a='p')=>`EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=${a}.project_id AND(s.customer_id IS NULL OR s.customer_id=${a}.customer_id)${co?` AND(s.warehouse_id IS NULL OR s.warehouse_id=${a}.warehouse_id)`:''})`;
 const tables=co=>({plans:co?'co_sales_plans':'sales_plans',customers:co?'co_customer_profiles':'copper_customers',contracts:co?'co_sales_contracts':'customer_contracts'});
@@ -24,7 +24,7 @@ async function register({app,pool,permitted,csrf}){
  if(!await enabled(pool))return;
  for(const co of [false,true]){
   const prefix='/api/v1/'+(co?'cobalt/':'')+'sales-workflow',t=tables(co);
-  app.get(prefix+'/operations/status',{preHandler:permitted('plan:read')},req=>C.readTransaction(pool,async c=>{const target=req.query.path||'',match=target.match(new RegExp('^'+prefix.replace('/api/v1','')+'/plans/('+id+')/(?:review|close|close-review)$'));if(!match)throw B.error(400,'SALES_REVIEW_INPUT');await access(c,req,match[1]);const row=(await c.query('SELECT response FROM idempotency_requests WHERE actor_id=$1 AND route=$2 AND key=$3',[req.user.id,(req.query.method||'POST')+' /api/v1'+target,req.query.key])).rows[0];return {committed:!!row,response:row?.response};}));
+  app.get(prefix+'/operations/status',{preHandler:permitted('plan:read')},req=>C.readTransaction(pool,async c=>{const target=req.query.path||'',match=target.match(new RegExp('^'+prefix.replace('/api/v1','')+'/plans/('+id+')/(?:review|close|close-review|batch-month/(?:request|review))$'));if(!match)throw B.error(400,'SALES_REVIEW_INPUT');await access(c,req,match[1]);const row=(await c.query('SELECT response FROM idempotency_requests WHERE actor_id=$1 AND route=$2 AND key=$3',[req.user.id,(req.query.method||'POST')+' /api/v1'+target,req.query.key])).rows[0];return {committed:!!row,response:row?.response};}));
   app.get(prefix+'/options',{preHandler:permitted('plan:read')},req=>C.readTransaction(pool,async c=>({
    projects:(await c.query('SELECT p.id,p.name FROM projects p WHERE EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=p.id) ORDER BY p.name',[req.user.id])).rows,
    warehouses:(await c.query('SELECT w.id,w.project_id,w.name FROM warehouses w WHERE w.active AND EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=w.project_id AND(s.warehouse_id IS NULL OR s.warehouse_id=w.id)) ORDER BY w.name',[req.user.id])).rows,
@@ -63,7 +63,7 @@ async function register({app,pool,permitted,csrf}){
     WHERE ${scope(co)} ORDER BY c.name,c.id`,[req.user.id])).rows;
    return {customer_options,items:(await Close.enrich(c,req,items)).map(row=>({...row,execution:byId.get(row.id)})),total:byId.size,page,page_size:50,summary,execution};
   }));
-  app.get(prefix+'/plans/:id',{preHandler:permitted('plan:read')},req=>C.readTransaction(pool,async c=>{const plan=await access(c,req,req.params.id);const invoices=require('./sales-invoices.cjs');const {summary:execution}=await invoices.execution(c,req,'SELECT p.id,p.customer_id,p.target_weight FROM '+t.plans+' p WHERE $1::uuid IS NOT NULL AND p.id=$2',[req.user.id,plan.id]);return {...await Close.detail(c,req,plan),execution,related:await invoices.related(c,req,plan),posted_batches:await invoices.shipments(c,req,plan.id),can_confirm_invoice:invoices.canConfirm(req),history:(await c.query("SELECT a.action,a.after_data,a.occurred_at,u.display_name actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE a.entity_id=$1 AND a.entity_type='sales_plan_review' AND a.after_data->>'product_code'=$2 ORDER BY a.id",[plan.id,req.productCode])).rows};}));
+  app.get(prefix+'/plans/:id',{preHandler:permitted('plan:read')},req=>C.readTransaction(pool,async c=>{const plan=await access(c,req,req.params.id);const invoices=require('./sales-invoices.cjs');const {summary:execution}=await invoices.execution(c,req,'SELECT p.id,p.customer_id,p.target_weight FROM '+t.plans+' p WHERE $1::uuid IS NOT NULL AND p.id=$2',[req.user.id,plan.id]);return {...await Close.detail(c,req,plan),execution,related:await invoices.related(c,req,plan),posted_batches:await invoices.shipments(c,req,plan.id),can_confirm_invoice:invoices.canConfirm(req),batch_month_transfers:await require('./sales-batch-months.cjs').detail(c,req,plan),history:(await c.query("SELECT a.action,a.after_data,a.occurred_at,u.display_name actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id WHERE a.entity_id=$1 AND a.entity_type='sales_plan_review' AND a.after_data->>'product_code'=$2 ORDER BY a.id",[plan.id,req.productCode])).rows};}));
   app.post(prefix+'/plans/:id/review',{preHandler:[permitted('plan:read'),csrf,async req=>{
    const plan=await access(pool,req,req.params.id);
    Close.requireReviewPermission(req,plan.approval_state);
@@ -75,6 +75,7 @@ async function register({app,pool,permitted,csrf}){
    await B.audit(c,req,'sales_plan_'+b.decision.toLowerCase(),'sales_plan_review',req.params.id,{state:before.approval_state},{...row,product_code:req.productCode});return {id:req.params.id,approval_state:row.state,approval_version:row.version};
   }));
   Close.register({app,pool,permitted,csrf,prefix,access});
+  require('./sales-batch-months.cjs').register({app,pool,permitted,csrf,prefix});
  }
  app.get('/api/v1/cobalt/sales-workflow/preparations',{preHandler:permitted('co:read')},req=>C.readTransaction(pool,async c=>{
   const q=req.query||{},page=Number(q.page||1),status=q.status||'',work=q.work_status||'';

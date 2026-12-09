@@ -110,6 +110,7 @@ window.Copper461={
   COUNT_APPROVE:['待盘点审批','Pending Inventory Count Approval'],
   ADJUST_APPROVE:['待库存调整审批','Pending Stock Adjustment Approval'],
   SALES_REVIEW:['待销售经理审批','Pending Sales Manager Approval'],
+  SALES_BATCH_MONTH_REVIEW:['待销售经理审批批次月份归属','Pending Sales Manager Review of Batch Month Reassignment'],
   COMMERCE_REVIEW:['待商务部经理审批','Pending Commercial Manager Approval'],
   SALES_CLOSE_REVIEW:['关闭申请待销售经理审批','Closure Pending Sales Manager Approval'],
   COMMERCE_CLOSE_REVIEW:['关闭申请待商务部经理审批','Closure Pending Commercial Manager Approval'],

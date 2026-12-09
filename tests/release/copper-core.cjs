@@ -1736,6 +1736,32 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  await api(transportPath+'/'+followup.id+'/review','logistics_manager',{version:followup.version,decision:'REJECTED',note:'Rejected evidence'});
  assert.deepEqual((await api(transportPath)).transport,transport);
  steps.push('posted copper transport correction requires both reviews, updates the linked plan and keeps the archived file');
+ const transferSource='/sales-workflow/plans/'+unloadSale.id,transferTarget='/sales-workflow/plans/'+plan.id;
+ const saleBefore=await api(transferSource),targetBefore=await api(transferTarget);
+ const postedBatch=saleBefore.posted_batches.find(row=>row.loading_id===rebuilt.id);
+ assert(postedBatch);
+ const path=transferSource+'/batch-month',transferInput={batch_id:postedBatch.batch_id,target_plan_id:plan.id,reason:'Synthetic prior month ownership'};
+ await api(path+'/request','logistics_field_operator',transferInput,403);
+ const monthTransfer=await api(path+'/request','sales_operator',transferInput);
+ assert((await api(transferSource)).posted_batches.some(row=>row.batch_id===postedBatch.batch_id));
+ await api(path+'/request','sales_operator',transferInput,409);
+ await api(path+'/review','sales_operator',{request_id:monthTransfer.id,decision:'APPROVED'},403);
+ await api(path+'/review','sales_manager',{request_id:monthTransfer.id,decision:'APPROVED'});
+ const saleAfter=await api(transferSource),targetAfter=await api(transferTarget);
+ const moved=targetAfter.posted_batches.find(row=>row.loading_id===rebuilt.id&&row.batch_id===postedBatch.batch_id);
+ assert.equal(moved.net_mt,postedBatch.net_mt);
+ assert(!saleAfter.posted_batches.some(row=>row.batch_id===postedBatch.batch_id));
+ const tonnes=require('../../dist/tonnes.js'),scaled=x=>tonnes.scaled(x,6);
+ assert.equal(scaled(saleBefore.execution.posted)-scaled(saleAfter.execution.posted),scaled(postedBatch.net_mt));
+ assert.equal(scaled(targetAfter.execution.posted)-scaled(targetBefore.execution.posted),scaled(postedBatch.net_mt));
+ assert.equal(scaled(targetAfter.control.outbound_net_weight)-scaled(targetBefore.control.outbound_net_weight),scaled(postedBatch.net_mt));
+ assert.equal((await request(unloadedBPPath+'/print?revision=2')).body,archiveBefore);
+ assert.equal((await c.query('SELECT plan_id FROM allocations WHERE id=$1',[postedBatch.batch_id])).rows[0].plan_id,unloadSale.id);
+ const invoiceInput={loading_id:moved.loading_id,batch_id:moved.batch_id,invoice_no:moved.source_invoice_no};
+ await api(transferTarget+'/confirm-invoice','sales_operator',invoiceInput);
+ const {rows:[confirmed]}=await c.query('SELECT * FROM sales_invoice_confirmations WHERE loading_id=$1 AND batch_id=$2',[moved.loading_id,moved.batch_id]);
+ assert.equal(confirmed.plan_id,unloadSale.id);
+ assert.equal((await api(transferTarget)).posted_batches.find(row=>row.loading_id===rebuilt.id).invoice_no,invoiceInput.invoice_no);
  }
  const {rows:[uiLocation]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
   VALUES($1,$2,'P1-04','P1-04','FORMAL') RETURNING id`,[f.project,f.warehouse]);

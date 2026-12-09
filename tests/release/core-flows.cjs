@@ -616,6 +616,50 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
     archivedFileUnchanged:true,bagMatchRace,finishedBags:1,grossKg:sheet.getCell('G30').value,netKg:sheet.getCell('F30').value,
     estimatedMetalMt:'0.23296',confirmedMetalMt:report.shippingSummary.arecoms_mt});
  });
+ await check('posted cobalt batch moves to the approved sales month with the original confirmed invoice',async()=>{
+  const source='/cobalt/sales-workflow/plans/'+sales.id,targetId=await P.salesPlan(planApi,f,co,'2099-01'),target='/cobalt/sales-workflow/plans/'+targetId;
+  const before=await api(source),row=before.posted_batches.find(r=>r.loading_id===matched.order.id);
+  assert(row?.confirmed_at);
+  const archiveUrl='/cobalt/packing/orders/'+matched.order.id,archive=await api(archiveUrl);
+  if(!app.server.listening)await app.listen({host:'127.0.0.1',port:f.appCfg.port});
+  const browser=await require('playwright').chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE||undefined});
+  const applicant=f.accounts.find(a=>a.role==='sales_operator');
+  let change;
+  try{
+   const page=await browser.newPage({viewport:{width:1280,height:900}});
+   await page.addInitScript(id=>localStorage.setItem('musonoi-product:'+id,'CO_HYDROXIDE'),applicant.id);
+   await page.addLocatorHandler(page.locator('#task-notice[open] [data-task-dismiss]'),button=>button.click());
+   await page.goto(f.appCfg.origin+'/sales-plans/'+sales.id);
+   await page.locator('#login-username').fill(applicant.username);
+   await page.locator('#login-password').fill(applicant.password);
+   await page.locator('#login-form button[type=submit]').click();
+   await page.locator('[data-sales-month-request]').first().click();
+   const form=page.locator('#sales-batch-month-form');
+   await form.locator('[name=target_plan_id]').selectOption(targetId);
+   await form.locator('[name=reason]').fill('Synthetic sales month reassignment');
+   const sent=page.waitForResponse(r=>r.url().endsWith('/batch-month/request')&&r.request().method()==='POST');
+   await form.locator('button').click();
+   const response=await sent;assert.equal(response.status(),200,await response.text());change=await response.json();
+   await page.locator('#sales-batch-month-transfers tbody tr').filter({hasText:'2099-01'}).waitFor();
+  }finally{await browser.close();await signIn(applicant);}
+  assert.equal(change.batch_id,prep.id);
+  const review={request_id:change.id,decision:'APPROVED'};
+  assert((await api('/cobalt/ui461/tasks','sales_manager')).pending.some(t=>t.id===change.id&&t.kind==='SALES_BATCH_MONTH_REVIEW'));
+  await api(source+'/batch-month/review','logistics_manager',review,403);
+  await api(target+'/batch-month/review','sales_manager',review);
+  const after=await api(source),to=await api(target),moved=to.posted_batches.find(r=>r.loading_id===row.loading_id);
+  assert(moved);assert(!after.posted_batches.some(r=>r.loading_id===row.loading_id));
+  assert.equal(moved.invoice_no,row.invoice_no);assert.equal(moved.confirmed_at,row.confirmed_at);assert.equal(moved.confirmed_by,row.confirmed_by);
+  assert.equal(Number(to.execution.posted),Number(row.net_mt));assert.equal(Number(to.execution.invoiced),Number(row.net_mt));
+  const oldReport=(await api('/cobalt/reports?sales_plan_id='+sales.id)).execution.find(p=>p.id===sales.id);
+  const newReport=(await api('/cobalt/reports?month=2099-01&sales_plan_id='+targetId)).execution.find(p=>p.id===targetId);
+  assert.equal(Number(oldReport.invoiced_net_kg),0);
+  assert.equal(Number(newReport.actual_net_kg),Number(row.net_mt)*1000);
+  assert.equal(Number(newReport.invoiced_net_kg),Number(row.net_mt)*1000);
+  assert.deepEqual(await api(archiveUrl),archive);
+  const stored=(await c.query('SELECT * FROM sales_invoice_confirmations WHERE product_code=$1 AND loading_id=$2',[co,row.loading_id])).rows;
+  assert.equal(stored.length,1);assert.equal(stored[0].plan_id,sales.id);
+ });
  await check('administrator completes sequential loading and outbound approvals and posts once without ARECOMS',async()=>{
   const role='logistics_field_operator',manager='logistics_manager';
   const intakePlan=await P.approved(planApi,co,sales.id,P.batch(co,Number.parseInt(salt.slice(0,6),16)+1001));

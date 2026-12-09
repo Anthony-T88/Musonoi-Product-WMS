@@ -112,10 +112,12 @@ async function confirm(c,req){
   const {product_code,plan_id,loading_id,batch_id,invoice_no,confirmed_by,confirmed_at}=row;
   return {product_code,plan_id,loading_id,batch_id,invoice_no,confirmed_by,confirmed_at};
  }
+ const invoicePlan=row.historical_source_id?planId:(await c.query('SELECT plan_id FROM sales_invoice_live_shipments WHERE product_code=$1 AND loading_id=$2 AND batch_id=$3',[req.productCode,loadingId,batchId])).rows[0]?.plan_id;
+ if(!invoicePlan)throw B.error(409,'SALES_INVOICE_POSTED_BATCH_REQUIRED');
  const {rows:[saved]}=await c.query(`INSERT INTO sales_invoice_confirmations(product_code,plan_id,loading_id,batch_id,invoice_no,confirmed_by)
-  VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[req.productCode,planId,loadingId,batchId,invoiceNo,req.user.id]);
+  VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[req.productCode,invoicePlan,loadingId,batchId,invoiceNo,req.user.id]);
  await B.audit(c,req,'sales_invoice_confirmed',co?'co_sales_plans':'sales_plans',planId,null,saved);
- return saved;
+ return {...saved,plan_id:planId};
 }
 
 function register({app,pool,permitted,csrf}){

@@ -1021,6 +1021,10 @@
     {
       "version": "255_v493_preparation_plan_month_changes.sql",
       "checksum": "ccd060c75598be7a4fe3798158981ec06e7415bb0e432383d777c4ae2a95260c"
+    },
+    {
+      "version": "256_v493_posted_sales_month_transfers.sql",
+      "checksum": "29baaf6da333ef8b40267582957602a94b6d72b757cbef92709771fbb142aede"
     }
   ]
 }

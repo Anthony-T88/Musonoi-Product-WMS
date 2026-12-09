@@ -50,6 +50,7 @@ async function tasks(c,req,context=null){const x=context||await M.context(c,req,
   if(!returned&&g?.state!=='EXITED')pending.push({...d,doc_type:'GATE',kind:'GATE_EXIT',document_no:g?.document_no||d.document_no,href:'/outbounds?view=departures'+(g?'&permit='+g.id:''),created_at:d.manager_at,initiator_name:null});
  }
  pending.push(...await require('./sales-close.cjs').pending(c,req),...await require('./preparation-plans.cjs').pending(c,req),...await require('./preparation-reversals.cjs').pending(c,req),...await require('./registration-requests.cjs').pending(c,req),...await require('./export-licenses.cjs').pending(c,req),...await require('./bundle-corrections.cjs').pending(c,req));
+ pending.push(...await require('./sales-batch-months.cjs').pending(c,req));
  pending.push(...await require('./outbound-date-corrections.cjs').pending(c,req));
  pending.push(...await require('./outbound-transport-corrections.cjs').pending(c,req));
  pending.push(...await require('./copper-return-rechecks.cjs').pending(c,req));
