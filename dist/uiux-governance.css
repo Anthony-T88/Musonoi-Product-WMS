@@ -1222,6 +1222,7 @@ html[data-release-ui="46"] #metrics .metric-quantity-weight span{display:inline-
 #page-content .preparation-progress{padding:0;overflow:hidden}
 .preparation-progress-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--uix-gap-sm);padding:var(--uix-gap-sm) var(--uix-gap)}
 .preparation-progress-head h2{margin:0}
+.preparation-progress-period{white-space:nowrap;color:var(--uix-success)}
 .preparation-progress-months{display:flex;gap:.25rem;flex-wrap:wrap}
 #page-content .preparation-progress .preparation-progress-months .button[aria-pressed=true]{background:var(--uix-success-soft);color:var(--uix-success);border-color:var(--uix-border);font-weight:700}
 .preparation-progress-scroll{overflow:auto}

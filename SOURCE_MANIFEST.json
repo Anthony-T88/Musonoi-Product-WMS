@@ -1,7 +1,7 @@
 {
   "version": "4.9.3",
   "auditRevision": "v488",
-  "revision": "4.9.3-ui14",
+  "revision": "4.9.3-ui15",
   "files": [
     {
       "path": ".dockerignore",
@@ -1273,7 +1273,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "f61ea6e92ec78e012b61900bfaa94dd114294881d89bb49171a533949ff99a42"
+      "sha256": "b7aec5098761ce6d91f09e9073323da6a3e7112c30323352845ea2c0d8be93b4"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1461,7 +1461,7 @@
     },
     {
       "path": "dist/preparation-plans.js",
-      "sha256": "cec15065ec6e4fe74f99a24f420ba4f7131c0ac6a04825428621044ab3eb468e"
+      "sha256": "06e94b268e3ae09fc8732ede459f134d415f468fd730019a3659e7f27968f796"
     },
     {
       "path": "dist/product-context.js",
@@ -1501,7 +1501,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "0b2b05cbd073160f34dd179f50d61900155ab11f13fb9b37bb3fed2142fb7819"
+      "sha256": "193bebfcad27a0a7517a3f5afb375c29a47f1a34e2f82c84bdbeabbfc76c8945"
     },
     {
       "path": "dist/reports463.js",
@@ -1549,7 +1549,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "5ee32e33474013f607deb07f79d1937214f7620a883a72c9daf9f5cf903e9c1f"
+      "sha256": "573ab4ef8e71ee25043b53505e500a81d7a71ff2a1b1e0d28b1983bd95c23149"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1649,7 +1649,7 @@
     },
     {
       "path": "dist/uiux-governance.css",
-      "sha256": "b43ff7333f1054808a30104f08365473deff3b2150bd0b75b7f88dd604144700"
+      "sha256": "082d94f8d20040b0ddb7eb494dd54cbb18f075a3e34bf36f600981b449c57f4e"
     },
     {
       "path": "dist/ux-r4.css",
@@ -1881,7 +1881,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "0d1af4036a480fcc9c62708139562c020cfff350d0d1ff8e9c402fc635a48136"
+      "sha256": "8965e294e1efdd15fc353ce6a36e52b37b9c05026787dcf0d173b8dc90fd1dd0"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2345,7 +2345,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "f75f41a50b24eea52c6a48e6e381218092c3f5708eff4f4375a7273e52945791"
+      "sha256": "f43453388c91f4eeff38530044911924bdd21e1ccf7af7197f75f0a316c2f5f3"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2897,7 +2897,7 @@
     },
     {
       "path": "tests/release/preparation-reversal-ui.cjs",
-      "sha256": "5ab9880ae01f595d0e5a6467e6cd9133ff5469a7103d2a1cb565a460510888f4"
+      "sha256": "3c12b53569cb4e33709f889cb20945ed25e474ddb6b4444ba8031e5766b086e4"
     },
     {
       "path": "tests/release/preparation-history-ui.cjs",

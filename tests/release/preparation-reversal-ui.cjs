@@ -192,8 +192,12 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
       assert.match(await pendingQuota.innerText(),/暂估|Estimate/);
       assert.doesNotMatch(await progress.locator('thead').innerText(),/取样|Sampling/);
       const selected=await progress.getAttribute('data-month'),months=progress.locator('[data-progress-month]');
-      const labels=await months.allTextContents();
+      const labels=await months.allTextContents(),period=progress.locator('h2 time');
+      assert.equal(await period.getAttribute('datetime'),selected);
+      assert.equal(await period.innerText(),labels.at(-1));
       await months.first().click();
+      assert.equal(await period.getAttribute('datetime'),await months.first().getAttribute('data-progress-month'));
+      assert.equal(await period.innerText(),labels[0]);
       assert.notEqual(await progress.getAttribute('data-month'),selected);
       await progress.locator('.preparation-progress-message').filter({hasText:/暂无计划|No sales plans/}).waitFor();
       assert.deepEqual(await months.allTextContents(),labels);
@@ -201,6 +205,8 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
       assert.equal(await months.first().getAttribute('aria-pressed'),'true');
       await months.last().click();
       await progress.locator('tbody th').first().waitFor();
+      assert.equal(await period.getAttribute('datetime'),selected);
+      assert.equal(await period.innerText(),labels.at(-1));
       await page.goto(origin+'/preparation/work-plans/'+old.id);
       await page.locator('[data-plan-action=request-month]').click();
       const form=page.locator('#preparation-month-form');
