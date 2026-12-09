@@ -3009,8 +3009,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "3d8da0bf968be477c842c30a60481cdbecf753a507ca0f298f7e234bdc490540",
-      "bytes": 5291
+      "sha256": "bd5e83aff1a1eb5cd9a08b6a842474c29b6c9e09be81eb12d216fd1a402edb3c",
+      "bytes": 5246
     },
     {
       "path": "scripts/db.cjs",
@@ -3769,7 +3769,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "5b2f30af5e24c48ad49fabdda8fe3f4d1e39689771e6057ff42533a3651ad57b",
+      "sha256": "4a45495f6aa9a707fefeccc1fac5e99dd163b67f3f8b4099c2b1819f4d567932",
       "bytes": 97697
     },
     {

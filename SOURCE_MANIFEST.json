@@ -1765,7 +1765,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "3d8da0bf968be477c842c30a60481cdbecf753a507ca0f298f7e234bdc490540"
+      "sha256": "bd5e83aff1a1eb5cd9a08b6a842474c29b6c9e09be81eb12d216fd1a402edb3c"
     },
     {
       "path": "scripts/db.cjs",
