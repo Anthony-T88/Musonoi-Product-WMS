@@ -695,7 +695,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "scoped customer filtering, approval badge and live preparation status",
+      "state": "scoped customer filtering, approval badge and customer monthly preparation progress",
       "template": "/preparation/work-plans"
     },
     {

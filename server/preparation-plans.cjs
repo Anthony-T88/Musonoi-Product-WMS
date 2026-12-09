@@ -13,7 +13,7 @@ function assertRead(user,product){
 const read=async req=>assertRead(req.user,req.productCode);
 function assertCreate(user){if(!canCreate({user}))throw B.error(403,'当前账号无权创建备货计划');}
 const cobaltBase='/api/v1/cobalt/preparation-plans';
-const allowed=(path,method)=>method==='GET'&&['/operations/status','/occupied'].some(s=>path===cobaltBase+s)||
+const allowed=(path,method)=>method==='GET'&&['/operations/status','/occupied','/progress'].some(s=>path===cobaltBase+s)||
  method==='POST'&&['/batch','/batch/preview','/batch/submit','/batch/approve'].some(s=>path===cobaltBase+s)||
  /^\/api\/v1\/cobalt\/preparation-plans(?:\/[0-9a-f-]{36}(?:\/(?:submit|approve|reject|cancel|month-change\/(?:request|approve|reject)))?)?$/i.test(path)&&['GET','POST','PATCH'].includes(method);
 
@@ -107,6 +107,51 @@ async function detail(c,req,id){
  const block=await monthChangeBlock(c,req,plan),pendingMonthChange=monthChanges.some(change=>change.state==='PENDING');
  return {...plan,actions:{...actions(req,plan),request_month:canCreate(req)&&!block&&!pendingMonthChange,
   approve_month:canReview(req)&&!block&&pendingMonthChange,reject_month:canReview(req)&&pendingMonthChange},events,monthChanges,monthChangeBlock:block};
+}
+async function monthlyProgress(c,req){
+ const month=req.query?.month;
+ if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw B.error(400,'备货月份无效');
+ const co=cobalt(req),plans=co?'co_sales_plans':'sales_plans',monthField=co?'shipment_month':'preparation_month';
+ const work=co?`
+  SELECT w.co_sales_plan_id plan_id,coalesce(sum(bw.actual_net_kg),0)/1000 assigned,
+   count(*) FILTER(WHERE bw.actual_net_kg IS NULL) unknown FROM preparation_plans w
+  JOIN co_preparations p ON p.id=w.co_preparation_id AND p.status<>'WITHDRAWN'
+  LEFT JOIN co_bags b ON b.preparation_id=p.id LEFT JOIN co_bag_work bw ON bw.bag_id=b.id
+  WHERE w.co_sales_plan_id IN (SELECT id FROM sales) AND w.state IN('PENDING','APPROVED')
+    AND NOT EXISTS(SELECT 1 FROM co_loading_orders o WHERE o.preparation_id=p.id AND o.status='OUTBOUND')
+  GROUP BY w.co_sales_plan_id`:`SELECT NULL::uuid plan_id,0::numeric assigned,0::bigint unknown WHERE false`;
+ const weights=co?`SELECT s.id,s.customer_id,s.status,s.target_weight planned,s.target_weight maximum,
+  coalesce(sh.posted,0) posted,coalesce(w.assigned,0) assigned,coalesce(w.unknown,0)>0 OR coalesce(sh.unknown,0)>0 unknown
+  FROM sales s LEFT JOIN cobalt_work w ON w.plan_id=s.id LEFT JOIN LATERAL (
+    SELECT sum(net_mt) posted,sum(unknown_packages) unknown FROM sales_invoice_shipments
+    WHERE product_code=$2 AND plan_id=s.id AND historical_source_id IS NULL
+  ) sh ON true`:`SELECT s.id,s.customer_id,s.status,s.target_weight planned,(p.value->>'maximum_weight')::numeric maximum,
+  (p.value->>'outbound_net_weight')::numeric posted,(p.value->>'assigned_net_weight')::numeric assigned,
+  (p.value->>'unknown_bundles')::integer>0 unknown FROM sales s CROSS JOIN LATERAL (SELECT v265_plan_progress(s.id) value) p`;
+ const done=co?"receipt.status='RECEIVED' AND work.status='COMPLETED'":"allocation.workflow_state IN('PREPARED','PARTIAL','FULFILLED')";
+ const {rows}=await c.query(`WITH sales AS MATERIALIZED (
+  SELECT s.id,s.customer_id,s.status,s.target_weight FROM ${plans} s
+  WHERE s.${monthField}=$3 AND EXISTS(SELECT 1 FROM user_scopes u WHERE u.user_id=$1 AND u.project_id=s.project_id
+    AND (u.customer_id IS NULL OR u.customer_id=s.customer_id)${co?' AND (u.warehouse_id IS NULL OR u.warehouse_id=s.warehouse_id)':''})
+    AND NOT EXISTS(SELECT 1 FROM sales_plan_approvals a WHERE a.plan_id=s.id AND a.product_code=$2 AND a.state<>'APPROVED')
+ ), cobalt_work AS (${work}), weights AS MATERIALIZED (${weights}),
+ unstarted AS (SELECT DISTINCT p.sales_plan_id FROM preparation_plans p WHERE ${visibility}
+  AND p.sales_plan_id IN(SELECT id FROM sales) AND p.state IN('PENDING','APPROVED')
+  AND p.allocation_id IS NULL AND p.co_preparation_id IS NULL),
+ quota AS (SELECT w.customer_id,sum(w.planned) planned,sum(w.maximum) maximum,sum(w.posted) posted,sum(w.assigned) assigned,
+  count(*) FILTER(WHERE w.status='OPEN' AND (w.unknown OR u.sales_plan_id IS NOT NULL OR w.maximum IS NULL))::int awaiting,
+  sum(greatest(w.maximum-w.posted-w.assigned,0)) FILTER(WHERE w.status='OPEN' AND NOT w.unknown AND u.sales_plan_id IS NULL AND w.maximum IS NOT NULL) available,
+  sum(greatest(w.posted+w.assigned-w.maximum,0)) overage
+  FROM weights w LEFT JOIN unstarted u ON u.sales_plan_id=w.id GROUP BY w.customer_id),
+ counts AS (SELECT p.customer_id,count(*)::int valid,count(*) FILTER(WHERE ${done})::int complete
+  FROM preparation_plans p LEFT JOIN allocations allocation ON allocation.id=p.allocation_id
+  LEFT JOIN co_preparations receipt ON receipt.id=p.co_preparation_id
+  LEFT JOIN co_work_batches work ON work.preparation_id=receipt.id
+  WHERE ${visibility} AND p.shipment_month=$3 AND p.state IN('PENDING','APPROVED') GROUP BY p.customer_id)
+ SELECT t.customer_id,c.name customer_name,coalesce(valid,0) valid,coalesce(complete,0) complete,
+   planned::text,maximum::text,posted::text,assigned::text,coalesce(awaiting,0) awaiting,available::text,overage::text
+ FROM (SELECT * FROM quota FULL JOIN counts USING(customer_id)) t JOIN customers c ON c.id=t.customer_id ORDER BY c.name,c.id`,[...params(req),month]);
+ return {month,items:rows};
 }
 async function list(c,req){
  const query=req.query||{},state=query.state||'',search=query.search?B.text(query.search,'查找计划',160):'',page=Number(query.page||1);
@@ -291,6 +336,9 @@ function register({app,pool,auth,csrf}){
   const create=async req=>assertCreate(req.user);
   app.get(prefix,{preHandler:[auth,read]},req=>C.readTransaction(pool,c=>list(c,req)));
   app.get(prefix+'/occupied',{preHandler:[auth,create]},req=>C.readTransaction(pool,c=>occupied(c,req)));
+  app.get(prefix+'/progress',{preHandler:[auth,read,async req=>{
+   if(!req.user.permissions.includes('plan:read'))throw B.error(403,'当前账号无权查看销售计划进度');
+  }]},req=>C.readTransaction(pool,c=>monthlyProgress(c,req)));
   app.post(prefix+'/batch/preview',{preHandler:[auth,create,csrf]},req=>C.readTransaction(pool,async c=>({items:await evaluateBatch(c,req)})));
   app.get(prefix+'/operations/status',{preHandler:[auth,read]},req=>C.readTransaction(pool,async c=>{
    const {method,path,key}=req.query,base=prefix.slice('/api/v1'.length);
