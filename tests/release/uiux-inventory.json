@@ -712,7 +712,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "approved with approval history",
+      "state": "approved with approval history, cancellation before work starts, and preparation month change requests",
       "template": "/preparation/work-plans/:id"
     },
     {
@@ -720,7 +720,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "approved with approval history",
+      "state": "approved with approval history, cancellation before work starts, and preparation month change requests",
       "template": "/preparation/work-plans/:id"
     },
     {

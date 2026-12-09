@@ -13,7 +13,7 @@ window.UnifiedNavigation={
    if(!key||key==='overview')continue;
    if(path==='/workbench/accounts')key='account-registrations';
    if(key==='outbounds'&&new URLSearchParams(query).get('view')==='departures')key='vehicle-departures';
-   if(task.kind==='PREPARATION_PLAN_REVIEW'&&task.status==='PENDING')key='preparation/work-plans';
+   if(['PREPARATION_PLAN_REVIEW','PREPARATION_PLAN_MONTH_REVIEW'].includes(task.kind)&&task.status==='PENDING')key='preparation/work-plans';
    else if(/^\/preparation\/work-plans(?:\/|$)/.test(path))continue;
    else if(key==='preparation'&&!ProductContext.isCopper())key='receipts';
    this.taskCounts.set(key,(this.taskCounts.get(key)||0)+1);

@@ -102,6 +102,7 @@ window.Copper461={
   OUTBOUND_DATE_LOGISTICS_REVIEW:['待物流经理审批出库日期更正','Stock Issue Date Correction Awaiting Logistics Manager Approval'],
   OUTBOUND_DATE_PRODUCTION_REVIEW:['待生产管理部经理审批出库日期更正','Stock Issue Date Correction Awaiting Production Manager Approval'],
   PREPARATION_PLAN_REVIEW:['待备货计划审核','Pending Preparation Plan Review'],
+  PREPARATION_PLAN_MONTH_REVIEW:['待审批备货月份变更','Pending Preparation Month Change Review'],
   LOAD_REVIEW:['待装车审核','Pending Loading Review'],
   LOGISTICS_REVIEW:['待物流出库审核','Pending Logistics Stock Issue Review'],
   FORMAL_OUTBOUND:['待生产终审出库','Pending Final Production Approval'],

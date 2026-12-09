@@ -50,6 +50,24 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
    fixtures[product]={sale,plan,payload};
    await t.test(product+' cancels only work; same approved plan is directly executable with original batch',async()=>{
     const first=await api(operator,product,base(product),{...payload,preparation_plan_id:plan.id,preparation_plan_version:plan.version});
+    const path=planBase(product)+'/'+plan.id,creator='export_supervisor';
+    const claimed=await api(manager,product,path),month=claimed.shipment_month==='2099-01'?'2099-02':'2099-01';
+    const input={version:claimed.version,month,reason:'Synthetic preparation schedule change'};
+    assert.equal((await api(creator,product,path)).actions.request_month,true);
+    await api(operator,product,path+'/month-change/request',input,403);
+    const submitted=await api(creator,product,path+'/month-change/request',input);
+    assert.equal(submitted.shipment_month,claimed.shipment_month);
+    const {id:request_id}=submitted.monthChanges.find(change=>change.state==='PENDING');
+    await api(creator,product,path+'/month-change/request',input,409);
+    await api(creator,product,path+'/month-change/approve',{request_id},403);
+    const changed=await api(manager,product,path+'/month-change/approve',{request_id});
+    assert.equal(changed.shipment_month,month);
+    assert.equal(changed.sales_shipment_month,claimed.sales_shipment_month);
+    assert.equal(changed.allocation_id||changed.co_preparation_id,first.id);
+    const filtered=await api(creator,product,planBase(product)+'?shipment_month='+month);
+    assert(filtered.items.some(row=>row.id===plan.id));
+    assert.equal(claimed.actions.cancel,false);
+    await api(manager,product,path+'/cancel',{version:changed.version,reason:'Already started'},409);
     let cancelled;
     if(co){
      const started=await api(operator,product,base(product)+'/'+first.id+'/submit',{version:first.version});
@@ -135,6 +153,74 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
 
   await app.listen({host:'127.0.0.1',port});
   browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{})});
+  await t.test('reviewers can cancel unstarted copper and cobalt plans and recreate the same lot number',async()=>{
+   const creator='export_supervisor',account=f.accounts.find(a=>a.role===manager);
+   for(const [product,{sale}] of Object.entries(fixtures)){
+    const batchNo=P.batch(product,928),old=await P.approved(api,product,sale,batchNo);
+    const collection=planBase(product),path=collection+'/'+old.id,operation=path+'/cancel';
+    const input={version:old.version,reason:'Incorrect shipment assignment'};
+    const values={sales_plan_id:sale,shipment_month:P.localMonth(),batch_no:batchNo};
+    assert.equal((await api(creator,product,path)).actions.cancel,false);
+    await api(creator,product,operation,input,403);
+    await api(manager,product,operation,{version:old.version},400);
+    assert.equal((await api(creator,product,collection+'/batch/preview',{items:[values]})).items[0].status,409);
+    if(product===copper){
+     const applicant=f.accounts.find(a=>a.role===creator);
+     const requestContext=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+     try{
+      assert.equal((await requestContext.request.post(origin+'/api/v1/auth/login',{headers:{origin},data:{username:applicant.username,password:applicant.password}})).status(),200);
+      const page=await requestContext.newPage();
+      await page.addLocatorHandler(page.locator('#task-notice[open] [data-task-dismiss]'),button=>button.click());
+      await page.goto(origin+'/preparation/work-plans/'+old.id);
+      await page.locator('[data-plan-action=request-month]').click();
+      const form=page.locator('#preparation-month-form');
+      await form.locator('[name=month]').fill('2099-04');
+      await form.locator('[name=reason]').fill('Move the preparation reporting month');
+      const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/month-change/request'));
+      await form.locator('button').click();
+      assert.equal((await posted).status(),200);
+      await page.locator('#preparation-month-changes tbody').getByText('2099-04',{exact:false}).waitFor();
+     }finally{await requestContext.close();sessions.delete(creator);}
+     const pending=await api(manager,product,path),change=pending.monthChanges.find(row=>row.state==='PENDING');
+     assert.equal(pending.shipment_month,old.shipment_month);
+     await api(manager,product,path+'/month-change/reject',{request_id:change.id,reason:'Keep the original schedule'});
+     const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});
+     try{
+      assert.equal((await context.request.post(origin+'/api/v1/auth/login',{headers:{origin},data:{username:account.username,password:account.password}})).status(),200);
+      const page=await context.newPage();
+      await page.addLocatorHandler(page.locator('#task-notice[open] [data-task-dismiss]'),button=>button.click());
+      await page.goto(origin+'/preparation/work-plans/'+old.id);
+      const button=page.locator('[data-plan-action=cancel]');
+      await button.click();
+      const confirmation=page.locator('#operation-confirm');
+      await confirmation.locator('textarea').fill(input.reason);
+      const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(operation));
+      await confirmation.locator('#operation-confirm-accept').click();
+      assert.equal((await posted).status(),200);
+      await page.locator('.wms-identity .status-pill').filter({hasText:/已取消|Cancelled/}).waitFor();
+      assert.equal(await button.count(),0);
+      await page.locator('.preparation-plan-approval-slot tbody tr').filter({hasText:input.reason}).waitFor();
+     }finally{await context.close();sessions.delete(manager);}
+    }else{
+     const key=crypto.randomUUID(),first=await request(manager,product,operation,input,key);
+     assert.equal(first.statusCode,200,first.body);
+     assert.deepEqual((await request(manager,product,operation,input,key)).json(),first.json());
+     const status=collection+'/operations/status?'+new URLSearchParams({path:operation,key,method:'POST'});
+     assert.equal((await api(manager,product,status)).committed,true);
+    }
+    const cancelled=await api(manager,product,path);
+    assert.equal(cancelled.state,'CANCELLED');
+    assert(cancelled.events.some(e=>e.action==='CANCEL'&&e.reason===input.reason));
+    assert(cancelled.events.some(e=>e.action==='APPROVE'));
+    await api(manager,product,operation,input,409);
+    assert.deepEqual((await api(creator,product,collection+'/occupied?search='+batchNo)).items,[]);
+    assert.deepEqual((await api(creator,product,collection+'/batch/preview',{items:[values]})).items,[{index:0,error:null}]);
+    const {items:[replacement]}=await api(creator,product,collection+'/batch',{items:[values]});
+    assert.notEqual(replacement.id,old.id);
+    assert.equal(replacement.batch_no,batchNo);
+    await api(creator,product,collection,values,409);
+   }
+  });
   await t.test('a previously approved copper lot can reselect after authorized correction and rejection',async()=>{
    const planned=await api('admin',copper,'/masters/locations',{project_id:f.project,warehouse_id:f.warehouse,code:'P1-02',active:true});
    await c.query("UPDATE stock_map_cells SET x=100,y=0,width=100,height=100 WHERE code='P1-02'");

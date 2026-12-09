@@ -1,5 +1,7 @@
 # V4.9.3
 
+`255_v493_preparation_plan_month_changes.sql` 增加备货计划月份变更申请和审批记录，沿用现有备货计划月份字段及审批权限。
+
 `254_v493_outbound_transport_corrections.sql` 增加铜钴正式出库运输资料更正记录及生效值查询，保留到厂、出库和清关单据原始快照。
 
 `253_v493_reversed_copper_batch_reuse.sql` 将已核验并获批的阴极铜整批撤销纳入批次号释放条件，并更新活动备货批次唯一索引。保留原单和审批记录。

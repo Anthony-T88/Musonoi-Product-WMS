@@ -22,7 +22,7 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lubumbashi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),salt=crypto.randomBytes(4).toString('hex'),customer=f.customers.CO_HYDROXIDE;
  const trend=async preparation=>Number((await api('/cobalt/overview?'+new URLSearchParams({from:today,to:today,preparation_id:preparation}))).chart_trend.rows[0].stock_prepared_net_mt);
  const P=require('./preparation-fixture.cjs'),co='CO_HYDROXIDE',planApi=(role,product,url,body)=>api(url,role,body);
- let sales,prep,plan,matched,review,preview,licensePath,bagMatchRace;
+ let sales,prep,plan,matched,review,preview,licensePath,bagMatchRace,intakePlan;
  const intakeActor='admin';
  await check('two independent sales approvals and a dispatch arrival feed the loading plan',async()=>{
   sales=await api('/cobalt/sales/plans','sales_operator',{project_id:f.project,customer_id:customer.id,contract_id:customer.contract,target_weight:'100',shipment_month:today.slice(0,7),planned_vehicle_count:2,status:'OPEN',remark:'Synthetic rc2 flow'});
@@ -36,7 +36,7 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   f.rc2arrival=await api('/cobalt/sales/arrivals/'+vehicle.id,'logistics_field_operator',{dispatch_version:vehicle.version,arrived_at:new Date(Date.now()-1000).toISOString(),trailer_one:'RC2-TRAILER-'+salt,trailer_two:'N/A',driver_name:'Synthetic Driver '+salt,passport_no:'Synthetic Passport '+salt,transporter:'Synthetic Transport',container_no:'',exception_remark:'Synthetic arrival'});
  });
  await check('native preparation preserves exact ARECOMS precision through same-account approved receipt',async()=>{
-  const intakePlan=await P.approved(planApi,co,sales.id,P.batch(co,Number.parseInt(salt.slice(0,6),16)+1000));
+  intakePlan=await P.approved(planApi,co,sales.id,P.batch(co,Number.parseInt(salt.slice(0,6),16)+1000));
   prep=await api('/cobalt/preparations',intakeActor,{preparation_plan_id:intakePlan.id,project_id:f.project,warehouse_id:f.warehouse,total_bags:1});const base='/cobalt/preparations/'+prep.id;
   assert.equal(await trend(prep.id),0);
   await api(base+'/submit',intakeActor,{version:prep.version});let w=await api(base+'/work',intakeActor);
@@ -123,11 +123,20 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   const missingLicense=await api('/cobalt/loading/plans',role,planFields,409);
   assert.match(missingLicense.error,/出口许可证/);
   const manualFields={...planFields,license_id:permit.id,invoice_no:'RC2-MANUAL-'+salt};
+  const monthPath='/cobalt/preparation-plans/'+intakePlan.id,monthPlan=await api(monthPath,'export_supervisor');
+  const input={version:monthPlan.version,month:'2099-06',reason:'Adjust cobalt preparation schedule'};
+  const pending=await api(monthPath+'/month-change/request','export_supervisor',input);
+  const monthRequest=pending.monthChanges.find(change=>change.state==='PENDING').id;
   const manual=await api('/cobalt/loading/plans',role,manualFields);
+  assert.equal((await api(monthPath,'logistics_manager')).monthChangeBlock,'OUTBOUND_ACTIVE');
+  await api(monthPath+'/month-change/approve','logistics_manager',{request_id:monthRequest},409);
   assert.equal(await invoiceTaken(manual.invoice_no.toLowerCase()),true);
   await cancel(manual,'production_operator',403);
   await cancel(manual,role,409,manual.version+1);
   const cancelled=await cancel(manual);
+  const changedMonth=await api(monthPath+'/month-change/approve','logistics_manager',{request_id:monthRequest});
+  assert.equal(changedMonth.shipment_month,input.month);
+  assert.equal(changedMonth.sales_shipment_month,sales.shipment_month);
   assert.equal(cancelled.status,'CANCELLED');
   assert.equal(cancelled.cancel_reason,'Synthetic invoice reuse');
   const arrival=(await api('/cobalt/sales/arrivals?sales_plan_id='+sales.id)).items.find(row=>row.arrival_id===a.id);

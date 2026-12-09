@@ -15,7 +15,7 @@ function assertCreate(user){if(!canCreate({user}))throw B.error(403,'当前账�
 const cobaltBase='/api/v1/cobalt/preparation-plans';
 const allowed=(path,method)=>method==='GET'&&['/operations/status','/occupied'].some(s=>path===cobaltBase+s)||
  method==='POST'&&['/batch','/batch/preview','/batch/submit','/batch/approve'].some(s=>path===cobaltBase+s)||
- /^\/api\/v1\/cobalt\/preparation-plans(?:\/[0-9a-f-]{36}(?:\/(?:submit|approve|reject))?)?$/i.test(path)&&['GET','POST','PATCH'].includes(method);
+ /^\/api\/v1\/cobalt\/preparation-plans(?:\/[0-9a-f-]{36}(?:\/(?:submit|approve|reject|cancel|month-change\/(?:request|approve|reject)))?)?$/i.test(path)&&['GET','POST','PATCH'].includes(method);
 
 const visibility="p.product_code=$2 AND EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=p.project_id AND (s.customer_id IS NULL OR s.customer_id=p.customer_id) AND (p.warehouse_id IS NULL OR s.warehouse_id IS NULL OR s.warehouse_id=p.warehouse_id))";
 const planSales='FROM preparation_plans p LEFT JOIN sales_plans cu ON cu.id=p.cu_sales_plan_id LEFT JOIN co_sales_plans co ON co.id=p.co_sales_plan_id';
@@ -53,18 +53,60 @@ function fields(body,keys){
 }
 function actions(req,plan){
  const editable=canCreate(req)&&req.user.id===plan.created_by&&['DRAFT','REJECTED'].includes(plan.state);
+ const awaitingWork=plan.state==='APPROVED'&&!plan.allocation_id&&!plan.co_preparation_id;
  return {edit:editable,submit:editable,review:canReview(req)&&plan.state==='PENDING',
-  start:canStart(req)&&plan.state==='APPROVED'&&!plan.allocation_id&&!plan.co_preparation_id};
+  cancel:canReview(req)&&awaitingWork,start:canStart(req)&&awaitingWork};
 }
-async function event(c,req,plan,action,reason=''){
+async function event(c,req,plan,action,reason='',before=null){
  await c.query('INSERT INTO preparation_plan_events(plan_id,action,actor_id,reason,allocation_id,co_preparation_id) VALUES($1,$2,$3,$4,$5,$6)',[plan.id,action,req.user.id,reason,plan.allocation_id,plan.co_preparation_id]);
- await B.audit(c,req,'preparation_plan_'+action.toLowerCase(),'preparation_plans',plan.id,null,
+ await B.audit(c,req,'preparation_plan_'+action.toLowerCase(),'preparation_plans',plan.id,before,
   {product_code:plan.product_code,project_id:plan.project_id,customer_id:plan.customer_id,state:plan.state,version:plan.version,reason});
+}
+async function monthChangeBlock(c,req,plan){
+ if(plan.state!=='APPROVED')return 'PLAN_NOT_APPROVED';
+ if(['CANCELLED','WITHDRAWN','REVERSED','PARTIAL','FULFILLED'].includes(plan.work_state))return 'WORK_UNAVAILABLE';
+ const co=cobalt(req),workId=co?plan.co_preparation_id:plan.allocation_id;
+ if(!workId)return null;
+ const sql=co?"SELECT 1 FROM co_loading_plans WHERE preparation_id=$1 AND status<>'CANCELLED' UNION ALL SELECT 1 FROM co_loading_orders WHERE preparation_id=$1 AND status<>'CANCELLED' LIMIT 1":
+  "SELECT 1 FROM loading_plan_lots pl JOIN loading_plan_documents d ON d.id=pl.document_id WHERE pl.allocation_id=$1 AND d.cancelled_at IS NULL UNION ALL SELECT 1 FROM loading_orders l WHERE l.status NOT IN ('CANCELLED','REVERSED') AND coalesce(l.workflow_state,'') NOT IN ('REJECTED','CANCELLED') AND (l.allocation_id=$1 OR EXISTS(SELECT 1 FROM loading_order_lots ll WHERE ll.loading_id=l.id AND ll.allocation_id=$1)) LIMIT 1";
+ return (await c.query(sql,[workId])).rowCount?'OUTBOUND_ACTIVE':null;
+}
+async function changeMonth(c,req,id,operation){
+ const body=req.body,request=operation==='request',approve=operation==='approve';
+ fields(body,request?['version','month','reason']:['request_id','reason']);
+ // Copper uses the inventory transaction lock. Cobalt loading plans also lock their preparation row.
+ const initial=cobalt(req)?await access(c,req,id):null;
+ if(initial?.co_preparation_id)await c.query('SELECT id FROM co_preparations WHERE id=$1 FOR UPDATE',[initial.co_preparation_id]);
+ const plan=await access(c,req,id,true);
+ if(initial&&initial.co_preparation_id!==plan.co_preparation_id)throw B.error(409,'备货计划状态或版本已变化');
+ if((request||approve)&&await monthChangeBlock(c,req,plan))throw B.error(409,'当前批次状态不允许变更备货月份');
+ if(request){
+  if(plan.version!==B.version(body.version))throw B.error(409,'备货计划状态或版本已变化');
+  const month=body.month,reason=B.text(body.reason,'变更原因',1000);
+  if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month===plan.shipment_month)throw B.error(400,'请选择与原月份不同的有效备货月份');
+  const {rows:[change]}=await c.query("INSERT INTO preparation_plan_month_changes(plan_id,old_month,new_month,reason,requested_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(plan_id) WHERE state='PENDING' DO NOTHING RETURNING *",[id,plan.shipment_month,month,reason,req.user.id]);
+  if(!change)throw B.error(409,'已有待审批的备货月份变更申请');
+  await B.audit(c,req,'preparation_plan_month_change_requested','preparation_plans',id,{shipment_month:change.old_month},
+   {product_code:plan.product_code,shipment_month:change.new_month,reason:change.reason});
+ }else{
+  const {rows:[change]}=await c.query("SELECT * FROM preparation_plan_month_changes WHERE id=$1 AND plan_id=$2 AND state='PENDING' FOR UPDATE",[B.uuid(body.request_id),id]);
+  if(!change||approve&&change.old_month!==plan.shipment_month)throw B.error(409,'备货月份变更申请或原月份已变化');
+  const reason=!approve||body.reason?B.text(body.reason,'审批意见',1000):'';
+  if(approve)await c.query('UPDATE preparation_plans SET shipment_month=$2,version=version+1 WHERE id=$1',[id,change.new_month]);
+  await c.query('UPDATE preparation_plan_month_changes SET state=$2,reviewed_by=$3,reviewed_at=clock_timestamp(),review_note=$4 WHERE id=$1',
+   [change.id,approve?'APPROVED':'REJECTED',req.user.id,reason]);
+  await B.audit(c,req,'preparation_plan_month_change_'+(approve?'approved':'rejected'),'preparation_plans',id,
+   {shipment_month:change.old_month},{product_code:plan.product_code,shipment_month:approve?change.new_month:change.old_month,reason});
+ }
+ return detail(c,req,id);
 }
 async function detail(c,req,id){
  const plan=await access(c,req,id);
  const {rows:events}=await c.query('SELECT e.action,e.reason,e.occurred_at,e.allocation_id,e.co_preparation_id,r.id reversal_id,u.display_name actor FROM preparation_plan_events e JOIN users u ON u.id=e.actor_id LEFT JOIN preparation_reversals r ON r.original_plan_id=e.plan_id AND r.state=\'APPROVED\' AND e.action=\'FINAL_REVERSE\' WHERE e.plan_id=$1 ORDER BY e.occurred_at DESC,e.id',[id]);
- return {...plan,actions:actions(req,plan),events};
+ const {rows:monthChanges}=await c.query('SELECT m.id,m.old_month,m.new_month,m.state,m.reason,m.requested_at,m.reviewed_at,m.review_note, requester.display_name requester,reviewer.display_name reviewer FROM preparation_plan_month_changes m JOIN users requester ON requester.id=m.requested_by LEFT JOIN users reviewer ON reviewer.id=m.reviewed_by WHERE m.plan_id=$1 ORDER BY m.requested_at DESC,m.id',[id]);
+ const block=await monthChangeBlock(c,req,plan),pendingMonthChange=monthChanges.some(change=>change.state==='PENDING');
+ return {...plan,actions:{...actions(req,plan),request_month:canCreate(req)&&!block&&!pendingMonthChange,
+  approve_month:canReview(req)&&!block&&pendingMonthChange,reject_month:canReview(req)&&pendingMonthChange},events,monthChanges,monthChangeBlock:block};
 }
 async function list(c,req){
  const query=req.query||{},state=query.state||'',search=query.search?B.text(query.search,'查找计划',160):'',page=Number(query.page||1);
@@ -199,14 +241,14 @@ async function save(c,req,id=null,body=req.body,{preview=false,bulk=false}={}){
 async function transition(c,req,id,operation,body=req.body){
  fields(body,['version','reason']);
  const old=await access(c,req,id,true),action=actions(req,old);
- const submit=operation==='submit';
+ const submit=operation==='submit',cancel=operation==='cancel';
  if(submit&&!canCreate(req)||!submit&&!canReview(req))throw B.error(403,'当前账号无权办理该备货计划');
- if(old.version!==B.version(body.version)||!(submit?action.submit:action.review))throw B.error(409,'备货计划状态、办理人或版本已变化');
- const reason=operation==='reject'||body.reason?B.text(body.reason,'审批意见',1000):'';
- if(operation!=='reject')await sales(c,req,old.sales_plan_id,true);
- const state=({submit:'PENDING',approve:'APPROVED',reject:'REJECTED'})[operation];
+ if(old.version!==B.version(body.version)||!(submit?action.submit:cancel?action.cancel:action.review))throw B.error(409,'备货计划状态、办理人或版本已变化');
+ const reason=operation==='reject'||cancel||body.reason?B.text(body.reason,cancel?'取消原因':'审批意见',1000):'';
+ if(submit||operation==='approve')await sales(c,req,old.sales_plan_id,true);
+ const state=({submit:'PENDING',approve:'APPROVED',reject:'REJECTED',cancel:'CANCELLED'})[operation];
  const {rows:[plan]}=await c.query('UPDATE preparation_plans SET state=$2,version=version+1 WHERE id=$1 RETURNING *',[id,state]);
- await event(c,req,plan,operation.toUpperCase(),reason);
+ await event(c,req,plan,operation.toUpperCase(),reason,cancel?{state:old.state}:null);
  return detail(c,req,id);
 }
 async function transitionBatch(c,req,operation){
@@ -253,7 +295,7 @@ function register({app,pool,auth,csrf}){
   app.get(prefix+'/operations/status',{preHandler:[auth,read]},req=>C.readTransaction(pool,async c=>{
    const {method,path,key}=req.query,base=prefix.slice('/api/v1'.length);
    const target=typeof path==='string'&&path.startsWith(base)?path.slice(base.length):null;
-   const match=target!==null&&/^\/([0-9a-f-]{36})(?:\/(submit|approve|reject))?$/i.exec(target);
+   const match=target!==null&&/^\/([0-9a-f-]{36})(?:\/(submit|approve|reject|cancel|month-change\/(?:request|approve|reject)))?$/i.exec(target);
    const batch=['/batch','/batch/submit','/batch/approve'].includes(target);
    const valid=method==='POST'&&(target===''||batch||match?.[2])||method==='PATCH'&&match&&!match[2];
    if(!valid||typeof key!=='string'||!/^[-a-zA-Z0-9_]{8,128}$/.test(key))throw B.error(400,'操作查询参数无效');
@@ -272,7 +314,8 @@ function register({app,pool,auth,csrf}){
   mutate('POST',prefix+'/batch',canCreate,saveBatch);
   for(const operation of ['submit','approve'])mutate('POST',prefix+'/batch/'+operation,operation==='submit'?canCreate:canReview,(c,req)=>transitionBatch(c,req,operation));
   mutate('PATCH',prefix+'/:id',canCreate,(c,req)=>save(c,req,req.params.id));
-  for(const operation of ['submit','approve','reject'])mutate('POST',prefix+'/:id/'+operation,operation==='submit'?canCreate:canReview,(c,req)=>transition(c,req,req.params.id,operation));
+  for(const operation of ['submit','approve','reject','cancel'])mutate('POST',prefix+'/:id/'+operation,operation==='submit'?canCreate:canReview,(c,req)=>transition(c,req,req.params.id,operation));
+  for(const operation of ['request','approve','reject'])mutate('POST',prefix+'/:id/month-change/'+operation,operation==='request'?canCreate:canReview,(c,req)=>changeMonth(c,req,req.params.id,operation));
  }
 }
 
@@ -283,7 +326,14 @@ async function pending(c,req){
   " 'PREPARATION_PLAN_REVIEW' kind,'/preparation/work-plans/'||p.id::text href FROM preparation_plans p JOIN customers customer ON customer.id=p.customer_id"+
   " JOIN users u ON u.id=p.created_by LEFT JOIN LATERAL(SELECT occurred_at FROM preparation_plan_events e WHERE e.plan_id=p.id AND e.action='SUBMIT' ORDER BY occurred_at DESC LIMIT 1) latest ON true"+
   " WHERE "+visibility+" AND p.state='PENDING' ORDER BY latest.occurred_at,p.id";
- return (await c.query(sql,params(req))).rows;
+ const original=(await c.query(sql,params(req))).rows;
+ const {rows:changes}=await c.query("SELECT m.id,p.project_id,p.warehouse_id,p.customer_id,customer.name customer_name,"+
+  "p.batch_no document_no,m.state status,m.requested_by created_by,u.display_name initiator_name,m.requested_at created_at,"+
+  "'PREPARATION_PLAN_MONTH' doc_type,'preparation_plans' entity_type,'PREPARATION_PLAN_MONTH_REVIEW' kind,"+
+  "'/preparation/work-plans/'||p.id::text||'#preparation-month-changes' href "+
+  'FROM preparation_plan_month_changes m JOIN preparation_plans p ON p.id=m.plan_id JOIN customers customer ON customer.id=p.customer_id '+
+  'JOIN users u ON u.id=m.requested_by WHERE '+visibility+" AND m.state='PENDING' ORDER BY m.requested_at,m.id",params(req));
+ return [...original,...changes];
 }
 
 module.exports={allowed,register,claim,bind,pending,pendingWorkCount,assertRead,assertCreate};

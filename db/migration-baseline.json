@@ -1017,6 +1017,10 @@
     {
       "version": "254_v493_outbound_transport_corrections.sql",
       "checksum": "75174884e2f300832a3cccb93baf3eb99afbb5c12ea00dcda6a9564ed8948392"
+    },
+    {
+      "version": "255_v493_preparation_plan_month_changes.sql",
+      "checksum": "ccd060c75598be7a4fe3798158981ec06e7415bb0e432383d777c4ae2a95260c"
     }
   ]
 }

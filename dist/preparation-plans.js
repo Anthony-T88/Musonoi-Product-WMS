@@ -29,6 +29,7 @@ window.PreparationPlans={
    const badge=UI.status(state,'preparation',label);
    return CurrentUser.permissions.includes(co?'co:read':'allocation:read')?'<a href="'+this.orderRoute(p)+'" title="'+t('查看备货单','View Preparation Order')+'">'+badge+'</a>':badge;
   }
+  if(p.state==='CANCELLED')return UI.status(p.state,'approval',this.state(p.state));
   return UI.status('WAITING_ORDER','preparation',t('待创建备货单','Awaiting Preparation Order'));
  },
  pendingCountCard(count){
@@ -254,7 +255,7 @@ window.PreparationPlans={
   render();await Promise.all([loadSales(),loadOccupied()]);
  },
  fields(p,includeBatch=true){
-  const t=this.t,rows=[['销售计划','Sales Plan',p.sales_plan_no],['发运月','Shipment Month',p.shipment_month],['客户','Customer',p.customer_name]];
+  const t=this.t,rows=[['销售计划','Sales Plan',p.sales_plan_no],['备货月份','Preparation Month',p.shipment_month],['客户','Customer',p.customer_name]];
   if(p.reversal_batch_no)rows.push(['原备货批次','Original Preparation Batch',p.reversal_batch_no]);
   if(includeBatch)rows.unshift(['备货批次号','Preparation Lot Number',p.batch_no]);
   return UI46Pages.factList(rows.map(([z,e,value])=>[t(z,e),esc(value||'—')]));
@@ -317,21 +318,57 @@ window.PreparationPlans={
    (e.action==='FINAL_REVERSE'?t('查看整批撤销记录','View Whole-Batch Reversal'):t('查看已取消的备货单','View Cancelled Preparation Order'))+
    '</a> · '+esc(BusinessTime.display(e.occurred_at))+'</li>').join('')+'</ul></section>':'';
   const actions=work+(p.actions.edit?button('edit','修改','Edit')+button('submit','提交审批','Submit for Approval','primary'):'')+
-   (p.actions.review?button('approve','审批通过','Approve','primary')+button('reject','退回','Return','danger-outline'):'');
+   (p.actions.review?button('approve','审批通过','Approve','primary')+button('reject','退回','Return','danger-outline'):'')+
+   (p.actions.cancel?button('cancel','取消备货计划','Cancel Preparation Plan','danger-outline'):'');
+  const monthAction=p.actions.request_month?button('request-month','申请变更备货月份','Request Preparation Month Change'):'';
+  const pendingMonth=p.monthChanges.find(change=>change.state==='PENDING');
+  const monthReview=(p.actions.approve_month?button('approve-month','批准月份变更','Approve Month Change','primary'):'')+
+   (p.actions.reject_month?button('reject-month','退回月份变更','Return Month Change','danger-outline'):'');
+  const monthBlocked=p.monthChangeBlock==='OUTBOUND_ACTIVE'||p.monthChangeBlock==='WORK_UNAVAILABLE'&&p.state==='APPROVED';
+  const monthHistory=p.monthChanges.map(change=>'<tr><td>'+esc(change.old_month)+' → '+esc(change.new_month)+'</td><td>'+esc(change.reason)+'</td><td>'+esc(change.requester)+' · '+esc(BusinessTime.display(change.requested_at))+'</td><td>'+esc(change.state==='PENDING'?t('待审批','Awaiting Approval'):this.state(change.state))+'</td><td>'+(change.reviewer?esc(change.reviewer)+' · '+esc(BusinessTime.display(change.reviewed_at))+'<br>'+esc(change.review_note||'—'):'—')+'</td></tr>').join('');
+  const monthSection=monthHistory||monthBlocked?'<section id="preparation-month-changes" class="wms-section"><h2>'+t('备货月份变更','Preparation Month Changes')+'</h2>'+
+   (monthBlocked?'<p>'+t('当前批次已进入装车出库流程或作业已终止，无法变更备货月份。','The lot is in loading or stock issue, or the preparation work has ended. The preparation month is locked.')+'</p>':'')+
+   (monthHistory?'<div class="business-table"><table><thead><tr><th>'+t('原月份 → 新月份','Old Month → New Month')+'</th><th>'+t('变更原因','Reason for Change')+'</th><th>'+t('申请人及时间','Requested By and At')+'</th><th>'+t('状态','Status')+'</th><th>'+t('审核记录','Review Record')+'</th></tr></thead><tbody>'+monthHistory+'</tbody></table></div>':'')+
+   (monthReview?'<div class="business-toolbar wms-form-actions">'+monthReview+'</div>':'')+'</section>':'';
   const back='<a class="button secondary" data-wms-back href="'+this.route+'">'+t('返回备货计划','Back to Plans')+'</a>';
   Router.page(t('备货计划详情','Preparation Plan Details'),'<div class="wms-page" data-page-composed data-no-i18n>'+
-   UI46Pages.identity(p.batch_no,UI.status(p.state,'approval',this.state(p.state)),back+actions,this.fields(p,false))+
-   workHistory+'<div class="preparation-plan-approval-slot"></div><p id="preparation-plan-error" class="error" role="alert"></p></div>');
+   UI46Pages.identity(p.batch_no,UI.status(p.state,'approval',this.state(p.state)),back+actions+monthAction,this.fields(p,false))+
+   workHistory+monthSection+'<div class="preparation-plan-approval-slot"></div><p id="preparation-plan-error" class="error" role="alert"></p></div>');
   for(const button of document.querySelectorAll('[data-plan-action]'))button.onclick=async()=>{
    const action=button.dataset.planAction;
    if(action==='edit')return this.form(p);
+   if(action==='request-month')return this.monthForm(p);
+   const monthDecision=['approve-month','reject-month'].includes(action);
    let reason='';
-   if(!await OperationConfirm.ask({title:button.textContent,rows:[[t('备货批次','Preparation Batch'),p.batch_no]],comment:action==='reject',commentRequired:action==='reject',commentLabel:t('退回意见','Return Note'),onComment:value=>{reason=value||'';}}))return;
+   const cancelling=action==='cancel',requiresReason=cancelling||action==='reject'||action==='reject-month';
+   if(!await OperationConfirm.ask({title:button.textContent,rows:[[t('备货批次','Preparation Batch'),p.batch_no],...(monthDecision?[[t('原月份 → 新月份','Old Month → New Month'),pendingMonth.old_month+' → '+pendingMonth.new_month]]:[])],
+    note:cancelling?t('取消后可使用原批次号新建计划，原计划及审批记录保留。','You can use this lot number on a new plan. This plan and its approval history are kept.'):undefined,
+    comment:requiresReason,commentRequired:requiresReason,commentLabel:cancelling?t('取消原因','Cancellation Reason'):t('退回意见','Return Note'),
+    onComment:value=>{reason=value||'';}}))return;
    button.disabled=true;
-   try{await API.request(this.api()+'/'+id+'/'+action,{method:'POST',body:{version:p.version,reason}});await this.detail(id);window.dispatchEvent(new Event('inventory-changed'));}
+   try{
+    const target=monthDecision?'month-change/'+action.replace('-month',''):action;
+    const body=monthDecision?{request_id:pendingMonth.id,reason}:{version:p.version,reason};
+    await API.request(this.api()+'/'+id+'/'+target,{method:'POST',body});await this.detail(id);window.dispatchEvent(new Event('inventory-changed'));
+   }
    catch(err){$('preparation-plan-error').textContent=err.message;button.disabled=false;}
   };
   ProductContext.dirty=false;
+ },
+ monthForm(plan){
+  const t=this.t;
+  dialog(t('申请变更备货月份','Request Preparation Month Change'),
+   '<form id="preparation-month-form" class="user-form" data-no-i18n data-wms-validation>'+
+   '<p>'+t('当前备货月份','Current Preparation Month')+' · '+esc(plan.shipment_month)+'</p>'+
+   '<label class="wms-field">'+t('新备货月份','New Preparation Month')+'<input name="month" type="month" required></label>'+
+   '<label class="wms-field">'+t('变更原因','Reason for Change')+'<textarea name="reason" required maxlength="1000"></textarea></label>'+
+   '<p class="error wms-feedback" role="alert"></p><div class="business-toolbar wms-form-actions"><button class="button primary">'+t('提交审批','Submit for Approval')+'</button></div></form>');
+  const form=$('preparation-month-form');
+  form.onsubmit=e=>UI46Pages.submit(e,async()=>{
+   const {month,reason}=Object.fromEntries(new FormData(form));
+   await API.request(this.api()+'/'+plan.id+'/month-change/request',{method:'POST',body:{version:plan.version,month,reason}});
+   $('dialog').close();await this.detail(plan.id);window.dispatchEvent(new Event('inventory-changed'));
+  });
  },
  form(prior,source=null){
   const t=this.t,base=(ProductContext.isCopper()?'':'/cobalt')+'/sales-workflow/plans';
@@ -384,5 +421,5 @@ RoutePermissions.register('preparation-plans',path=>/^\/preparation\/work-plans(
 Router.add(/^\/preparation\/work-plans$/,()=>PreparationPlans.list());
 Router.add(/^\/preparation\/work-plans\/new$/,()=>PreparationPlans.batch());
 Router.add(/^\/preparation\/work-plans\/([0-9a-f-]{36})$/,id=>PreparationPlans.detail(id));
-Object.assign(ManagementLabels.names,{PREPARATION_PLAN_REVIEW:'备货计划审批'});
-Object.assign(ManagementLabels.en,{'备货计划审批':'Preparation Plan Review'});
+Object.assign(ManagementLabels.names,{PREPARATION_PLAN_REVIEW:'备货计划审批',PREPARATION_PLAN_MONTH_REVIEW:'备货月份变更审批'});
+Object.assign(ManagementLabels.en,{'备货计划审批':'Preparation Plan Review','备货月份变更审批':'Preparation Month Change Review'});
