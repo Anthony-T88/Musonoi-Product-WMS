@@ -165,4 +165,4 @@ async function pending(c,req){
  return items;
 }
 
-module.exports={allowed,register,declare,businessDate,effectiveDate,pending};
+module.exports={allowed,register,declare,businessDate,effectiveDate,pending,access,stages,requestPermission,canReview};

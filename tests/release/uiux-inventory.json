@@ -538,7 +538,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "vehicle search, month transfer, original workbook restoration, duplicate sheet check and removal evidence",
+      "state": "full-width dispatch import and records, vehicle search, month transfer and removal evidence",
       "template": "/sales-plans/:id/dispatch"
     },
     {
@@ -562,7 +562,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "vehicle search, month transfer, original workbook restoration, duplicate sheet check and removal evidence",
+      "state": "full-width dispatch import and records, vehicle search, month transfer and removal evidence",
       "template": "/sales-plans/:id/dispatch"
     },
     {
@@ -695,7 +695,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "scoped approval badge, status-only waiting orders and live preparation status",
+      "state": "scoped customer filtering, approval badge and live preparation status",
       "template": "/preparation/work-plans"
     },
     {
@@ -891,7 +891,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "linked shipment month, current loading progress and A4 plan archive",
+      "state": "linked shipment month, current loading progress, approved transport corrections and A4 plan archive",
       "template": "/loading-plans/orders/:id"
     },
     {
@@ -915,7 +915,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "loading plan details with cancellation, history and A4 archive",
+      "state": "loading plan details with approved transport corrections, cancellation, history and A4 archive",
       "template": "/loading-plans/orders/:id"
     },
     {
@@ -940,7 +940,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "logistics review and final stock issue approval, reversed filter and correction links",
+      "state": "separate pending matching count, retained posted count, logistics review and final stock issue approval",
       "template": "/outbounds"
     },
     {
@@ -1054,7 +1054,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "delegated copper logistics review, posted stock issue, controlled physical return and A4 vehicle archive",
+      "state": "delegated copper logistics review, posted stock issue with vehicle and driver correction, controlled physical return and A4 vehicle archive",
       "template": "/outbounds/loads/:id"
     },
     {
@@ -1078,7 +1078,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "posted stock issue, administrator date correction and archived paged approvals",
+      "state": "posted stock issue, date and transport corrections, and archived paged approvals",
       "template": "/outbounds/:id"
     },
     {

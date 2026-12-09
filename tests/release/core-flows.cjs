@@ -571,6 +571,28 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    const reissued=await request(base+'/file');assert.equal(reissued.statusCode,200);
    const reissuedBook=new(require('exceljs').Workbook)();await reissuedBook.xlsx.load(reissued.rawPayload);
    assert.equal(reissuedBook.worksheets[0].getCell('E7').value.toISOString().slice(0,10),earlier);
+   const transportPath='/cobalt/execution/orders/'+matched.order.id+'/outbound-transport-corrections';
+   const originalTransport=await api(transportPath,'logistics_field_operator');
+   const replacement={vehicle_no:'CO-AUDIT-CORRECTED',trailer_one:'CO-TRAILER-1',trailer_two:'CO-TRAILER-2',
+    container_no:'CO-CONTAINER',driver_name:'Synthetic Cobalt Driver',passport_no:'CO-AUDIT-PASSPORT'};
+   const transportRequest=await api(transportPath,'logistics_field_operator',{token:originalTransport.token,transport:replacement,reason:'Verified cobalt transport evidence'});
+   const transportReview=transportPath+'/'+transportRequest.id+'/review',yes={version:transportRequest.version,decision:'APPROVED'};
+   const logisticsTransport=await api(transportReview,'logistics_manager',yes);
+   const linkedPlan='/cobalt/loading/plans/'+originalTransport.plan_id;
+   assert.equal((await api(linkedPlan)).plan.vehicle_no,originalTransport.transport.vehicle_no);
+   await api(transportReview,'production_manager',{...yes,version:logisticsTransport.version});
+   const correctedPlan=await api(linkedPlan);
+   assert.deepEqual(correctedPlan.plan.corrected_transport,replacement);
+   assert.equal(correctedPlan.plan.vehicle_no,replacement.vehicle_no);
+   const correctedSource=await api(base);
+   assert.equal(correctedSource.source.transport.truck_no,replacement.vehicle_no);
+   assert.equal(correctedSource.source.transport.passport_no,replacement.passport_no);
+   assert.equal(correctedSource.document_transport_stale,true);
+   assert.equal((await request(base+'/file')).statusCode,409);
+   const waitingTransport=await api(packing+'?'+new URLSearchParams({...filter,document_status:'MISSING'}));
+   assert.equal(waitingTransport.items.find(row=>row.order_id===matched.order.id)?.document_transport_stale,true);
+   assert.equal((await api(base+'/generate','admin',{expected_revision:2,source_signature:correctedSource.source_signature,reason:'Corrected vehicle and driver details'})).revision,3);
+   assert.deepEqual((await request(base+'/revisions/1/file')).rawPayload,downloaded.rawPayload);
    if(browserApproval)E.save('v491-cobalt-issue-evidence.json',{status:'PASS',syntheticOnly:true,browserApproval:true,
     lot:prep.preparation_batch_no,loading:matched.order.code,outbound:details.source.outbound_no,
     packingList:generated.document_no,packingVersion1Sha256:generated.file_sha256,originalDate:today,correctedDate:earlier,

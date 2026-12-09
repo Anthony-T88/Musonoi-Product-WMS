@@ -13,7 +13,13 @@ async function weight(c,req,id){const x=await require('./cobalt-execution.cjs').
 async function register({app,pool,permitted,csrf}){if(!await enabled(pool))return;
  for(const co of [false,true]){const prefix='/api/v1/'+(co?'cobalt/':'')+'outbound-workspace';
   app.get(prefix+'/operations/status',{preHandler:async req=>{const permission=req.query.path===prefix.replace('/api/v1','')+'/templates'?'packing-template:write':req.query.path===prefix.replace('/api/v1','')+'/weight-settings'?'system:manage':null;if(!permission)throw B.error(400,'查询路径无效');return permitted(permission)(req);}},req=>C.readTransaction(pool,async c=>{const row=(await c.query('SELECT response FROM idempotency_requests WHERE actor_id=$1 AND route=$2 AND key=$3',[req.user.id,(req.query.method||'POST')+' /api/v1'+req.query.path,req.query.key])).rows[0];return {committed:!!row,response:row?.response};}));
- app.get(prefix,{preHandler:permitted('load:read')},req=>C.readTransaction(pool,c=>co?require('./cobalt-overview.cjs').operations(c,req,false,true):require('./export-shipping.cjs').list(c,req,false,false,true)));
+ app.get(prefix,{preHandler:permitted('load:read')},req=>C.readTransaction(pool,async c=>{
+  const overview=require('./cobalt-overview.cjs'),management=require('./management.cjs');
+  const data=co?await overview.operations(c,req,false,true):await require('./export-shipping.cjs').list(c,req,false,false,true);
+  const matches=co?await overview.pendingLoadingMatches(c,req):
+   await management.pendingLoadingMatches(c,await management.context(c,req,{}));
+  return {...data,pending_loading_match_count:matches.length};
+ }));
  }
  app.get('/api/v1/outbound-workspace/orders/:id/corrections',{preHandler:permitted('load:read')},req=>C.readTransaction(pool,async c=>{
   const l=await require('./loading.cjs').access(c,req,req.params.id);

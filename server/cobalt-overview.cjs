@@ -11,7 +11,11 @@ async function operations(c,req,departure=false,includeHistory=false,{packingWor
  const day='wms_cobalt_outbound_date(l.id)',dateStale=packingWorkspace?
   "(doc.revision IS NOT NULL AND rev.snapshot->>'shipping_date' IS DISTINCT FROM "+day+"::text)":'false';
  if(q.document_status&&!['GENERATED','MISSING'].includes(q.document_status))throw B.error(400,'CO_OVERVIEW_FILTER');
- const docFilter=q.document_status?(q.document_status==='GENERATED'?' AND doc.order_id IS NOT NULL AND NOT '+dateStale:' AND (doc.order_id IS NULL OR '+dateStale+')'):'';
+ const transportStale=packingWorkspace?`(rev.snapshot IS NOT NULL AND EXISTS(SELECT 1
+  FROM jsonb_each_text(wms_outbound_transport(l.id,true)) f WHERE
+  coalesce(rev.snapshot->'transport'->>CASE f.key WHEN 'vehicle_no' THEN 'truck_no' ELSE f.key END,'')<>f.value))`:'false';
+ const documentStale='('+dateStale+' OR '+transportStale+')';
+ const docFilter=q.document_status?(q.document_status==='GENERATED'?' AND doc.order_id IS NOT NULL AND NOT '+documentStale:' AND (doc.order_id IS NULL OR '+documentStale+')'):'';
  const metalEnabled=await require('./cobalt-metal.cjs').enabled(c),valid=departure?['LOADED','DEPARTED','OUTBOUND_PENDING','LOGISTICS_APPROVED','OUTBOUND_CORRECTION','OUTBOUND']:states,values=[req.user.id,valid,state,search];
  const filters=(q.customer_id?' AND p.customer_id=$'+values.push(B.uuid(q.customer_id)):'')+
   (q.created_date?" AND (l.created_at AT TIME ZONE 'Africa/Lubumbashi')::date=$"+values.push(B.date(q.created_date)):'');
@@ -20,7 +24,7 @@ async function operations(c,req,departure=false,includeHistory=false,{packingWor
  const planFields=packingWorkspace?`lp.code loading_plan_code,
   coalesce((e.confirmed_at AT TIME ZONE 'Africa/Lubumbashi')::date,lp.planned_load_date)::text loading_date,
   coalesce(nullif(ob.snapshot->'order'->'transport_snapshot'->>'transporter',''),nullif(lp.transporter,''),l.transport_snapshot->>'transporter') transporter,
-  coalesce(nullif(ob.snapshot->'plan'->>'destination',''),lp.destination) destination,${day}::text outbound_date,${dateStale} document_date_stale,`:'';
+  coalesce(nullif(ob.snapshot->'plan'->>'destination',''),lp.destination) destination,${day}::text outbound_date,${dateStale} document_date_stale,${transportStale} document_transport_stale,`:'';
  const select=`SELECT ${planFields} l.id order_id,l.created_at,l.plan_id,l.code,l.bag_count,l.actual_gross_kg,l.actual_net_kg,l.arecoms_input,l.transport_snapshot,lp.packing_list_no,contract.contract_no,doc.revision packing_revision,doc.document_no,doc.updated_at document_generated_at,p.code sales_plan_code,coalesce(ob.snapshot->'customer'->>'name',customer.name) customer_name,b.preparation_batch_no,${lifecycle} state,dep.departed_at,dep.revision departure_revision,dep.actor_id departure_actor_id,(SELECT display_name FROM users WHERE id=dep.actor_id) departure_actor_name,ob.code outbound_code,ob.posted_at,${metalEnabled?'metal.shipment_status':'NULL::text shipment_status'}`;
  const scopeFrom=from.replace("($3='' OR "+lifecycle+"=$3)",'($3::text IS NOT NULL)');
  const counts=(await c.query('SELECT '+lifecycle+' state,count(*)::int count,count(dep.id)::int departed '+scopeFrom+' GROUP BY '+lifecycle,values)).rows;
@@ -41,7 +45,7 @@ async function operations(c,req,departure=false,includeHistory=false,{packingWor
     'bag_count',h.quantity,'actual_net_kg',h.net_kg,'transport_snapshot',jsonb_build_object('truck_no',h.vehicle_no)) FROM (${history}) h`;
   }
  }
- const pending=packingWorkspace?"data->>'packing_revision' IS NULL OR data->>'document_date_stale'='true'":"data->>'state' NOT IN('OUTBOUND','CANCELLED')";
+ const pending=packingWorkspace?"data->>'packing_revision' IS NULL OR data->>'document_date_stale'='true' OR data->>'document_transport_stale'='true'":"data->>'state' NOT IN('OUTBOUND','CANCELLED')";
  const {rows}=await c.query(`SELECT data FROM (SELECT live.order_id id,live.created_at,to_jsonb(live) data FROM (${select} ${from}) live${archive}) records
   ORDER BY ${B.documentOrder({historical:"data->>'historical_import'='true'",pending})} LIMIT ${size} OFFSET ${(page-1)*size}`,values);
  const customer_options=packingWorkspace?(await c.query(`SELECT DISTINCT customer.id,customer.name
@@ -55,13 +59,21 @@ async function operations(c,req,departure=false,includeHistory=false,{packingWor
   ORDER BY name,id`,[req.user.id,'CO_HYDROXIDE'])).rows:undefined;
  return {items:rows.map(row=>row.data),page,total,page_size:size,state_counts,scope_total:visibleTotal,summary,customer_options};
 }
+async function pendingLoadingMatches(c,req){
+ if(!['loading-plan:read','loading-plan:match'].every(permission=>req.user.permissions.includes(permission)))return [];
+ const {rows}=await c.query(`SELECT lp.id,lp.code FROM co_loading_plans lp JOIN co_sales_plans p ON p.id=lp.sales_plan_id
+  WHERE lp.product_code='CO_HYDROXIDE' AND lp.status='DRAFT' AND NOT EXISTS(
+   SELECT 1 FROM export_license_allocations x WHERE x.co_plan_id=lp.id AND x.state='RELEASED')
+  AND p.status='OPEN' AND ${scope()} ORDER BY lp.id`,[req.user.id]);
+ return rows;
+}
 async function todos(c,req){
  const items=[],actor=req.user.id,can=p=>req.user.permissions.includes(p),add=(kind,id,document_no,status,href)=>items.push({kind,id,document_no,status,href});
  if(can('co:read')){
   const preps=(await c.query(`SELECT p.*,w.status work_status,w.submitted_by work_submitted_by,w.amendment_status,w.amendment_requested_by,EXISTS(SELECT 1 FROM co_loading_orders l WHERE l.preparation_id=p.id AND l.status IN('WAITING','OUTBOUND')) occupied FROM co_preparations p LEFT JOIN co_work_batches w ON w.preparation_id=p.id WHERE p.product_code='CO_HYDROXIDE' AND ${scope('NULL')} ORDER BY p.created_at,p.id`,[actor])).rows;
   for(const p of preps){const href='/receipts/'+p.id,work='/preparation/'+p.id+'/work';if(['DRAFT','REJECTED'].includes(p.status)&&can('co:submit')&&p.created_by===actor)add('CO_RECEIPT_EDIT',p.id,p.document_no,p.status,href);if(p.intake_flow_version===1&&p.status==='SITE_PENDING'&&can('co:site-review'))add('CO_RECEIPT_SITE',p.id,p.document_no,p.status,href);if(p.status==='PRODUCTION_PENDING'&&can('co:production-review'))add('CO_RECEIPT_PRODUCTION',p.id,p.document_no,p.status,href);if(!(p.status==='RECEIVED'||p.intake_flow_version===2&&['PREPARING','SITE_PENDING','PRODUCTION_PENDING'].includes(p.status))||p.occupied)continue;if(p.work_status==='PREPARING'&&can('co:work-edit'))add('CO_WORK',p.id,p.preparation_batch_no,p.work_status,work);if(p.work_status==='PENDING_COMPLETION_REVIEW'&&can('co:completion-review'))add('CO_COMPLETION_REVIEW',p.id,p.preparation_batch_no,p.work_status,work);if(p.amendment_status==='PENDING'&&can('co:amend-review'))add('CO_AMEND_REVIEW',p.id,p.preparation_batch_no,'AMENDMENT_PENDING',work);}
  }
- if(can('loading-plan:read')&&can('loading-plan:match'))for(const p of(await c.query(`SELECT lp.id,lp.code FROM co_loading_plans lp JOIN co_sales_plans p ON p.id=lp.sales_plan_id WHERE lp.product_code='CO_HYDROXIDE' AND lp.status='DRAFT' AND NOT EXISTS(SELECT 1 FROM export_license_allocations x WHERE x.co_plan_id=lp.id AND x.state='RELEASED') AND p.status='OPEN' AND ${scope()} ORDER BY lp.id`,[actor])).rows)add('CO_MATCH',p.id,p.code,'DRAFT','/loading-plans/orders/'+p.id);
+ for(const p of await pendingLoadingMatches(c,req))add('CO_MATCH',p.id,p.code,'DRAFT','/loading-plans/orders/'+p.id);
  if(can('load:read')){
   const orders=(await c.query(`SELECT l.*,lp.created_by plan_creator,e.state,e.started_by,e.confirmed_by,e.submitted_by,e.logistics_by,dep.actor_id departure_actor_id,EXISTS(SELECT 1 FROM co_load_exceptions x WHERE x.order_id=l.id AND x.state='OPEN') open_exception,EXISTS(SELECT 1 FROM co_loading_reviews r WHERE r.order_id=l.id AND r.status='PENDING') pending_change FROM co_loading_orders l JOIN co_loading_plans lp ON lp.id=l.plan_id JOIN co_sales_plans p ON p.id=l.sales_plan_id LEFT JOIN co_load_executions e ON e.order_id=l.id LEFT JOIN co_departures dep ON dep.id=e.departure_id WHERE l.product_code='CO_HYDROXIDE' AND l.status='WAITING' AND ${scope()} ORDER BY l.id`,[actor])).rows;
   for(const o of orders){const href='/outbounds/'+o.id,s=o.state||'WAITING';if(s==='WAITING'&&!o.pending_change&&can('load:write'))add('CO_LOAD_START',o.id,o.code,s,href);if(s==='LOADING'&&!o.open_exception&&can('load:write'))add('CO_LOAD_CONFIRM',o.id,o.code,s,href);if(s==='REVIEW_PENDING'&&!o.open_exception&&can('load:review'))add('CO_LOAD_REVIEW',o.id,o.code,s,href);if(s==='LOADED'&&can('load:execute'))add('CO_DEPART',o.id,o.code,s,href+'?from=departures');if(['DEPARTED','OUTBOUND_CORRECTION'].includes(s)&&can('load:write'))add('CO_OUTBOUND_SUBMIT',o.id,o.code,s,href);if(s==='OUTBOUND_PENDING'&&can('outbound:logistics-review'))add('CO_LOGISTICS_REVIEW',o.id,o.code,s,href);if(s==='LOGISTICS_APPROVED'&&can('outbound:production-approve'))add('CO_FORMAL_OUTBOUND',o.id,o.code,s,href);}
@@ -79,4 +91,4 @@ async function register({app,pool,permitted,auth}){
  const customer_options=(await c.query(`SELECT p.id,p.name FROM co_customer_profiles p WHERE EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=p.project_id AND(s.customer_id IS NULL OR s.customer_id=p.id)) ORDER BY p.name,p.id`,[req.user.id])).rows;
  const historical_imports=await require('./historical-backfill.cjs').overview(c,req,chart,d.filters);return {analysis,customer_options,historical_imports,window:d.window,generated_at:d.generated_at,inventory:d.inventorySummary,shipping:d.shippingSummary,customers:d.customers,trend:d.trend,chart_trend:await Charts.stock(c,req,Charts.addHistory(chart,historical_imports),d.filters,d.generated_at,{co:true}),metal:await require('./cobalt-metal.cjs').enabled(c)?await require('./cobalt-metal.cjs').summary(c,req,d.filters,d.window):null,documents:d.documentSummary,plans:{count:d.execution.length,planned_vehicles:d.execution.reduce((n,p)=>n+p.planned_vehicles,0),dispatched_vehicles:d.execution.reduce((n,p)=>n+p.dispatched_vehicles,0)},todos:tasks.items,alerts:await require('./cobalt461.cjs').alerts(c,req,taskData),historical_inventory_supported:false};}));
 }
-module.exports={allowed,register,operations,todos};
+module.exports={allowed,register,operations,todos,pendingLoadingMatches};

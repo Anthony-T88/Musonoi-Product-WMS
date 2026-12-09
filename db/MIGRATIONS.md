@@ -1,5 +1,7 @@
 # V4.9.3
 
+`254_v493_outbound_transport_corrections.sql` 增加铜钴正式出库运输资料更正记录及生效值查询，保留到厂、出库和清关单据原始快照。
+
 `253_v493_reversed_copper_batch_reuse.sql` 将已核验并获批的阴极铜整批撤销纳入批次号释放条件，并更新活动备货批次唯一索引。保留原单和审批记录。
 
 `252_v493_cancelled_license_reservations.sql` 释放已取消且无有效正式出库或出厂依据的遗留预占，保留金额、单据与历史。退回待重新匹配的有效装车计划继续预占。

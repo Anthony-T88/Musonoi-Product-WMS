@@ -1199,5 +1199,21 @@ html[data-release-ui="46"] #customs-bp-form .bp-review-footer dl.wms-facts{grid-
  #preparation-plan-filter{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;align-items:end}
 }
 :is(.op-stats,.v34-kpi-grid) .v34-kpi[data-pending-preparation-plans]{border:0;box-shadow:none}
+.op-stats [data-pending-loading-matches]{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9px;text-align:center;padding:0 var(--uix-gap-sm);min-inline-size:0;border:0;box-shadow:none}
+.op-stats [data-pending-loading-matches] span{font-size:var(--uix-caption);font-weight:600;color:var(--uix-text);line-height:1.4}
+.op-stats [data-pending-loading-matches] strong{font-size:var(--uix-title);font-weight:650;line-height:1.2;color:var(--uix-warning);font-variant-numeric:tabular-nums}
+html[data-release-ui="46"] body .op-stats.op-stats-loading-match:not(.is-standalone){grid-template-columns:minmax(8.5rem,10rem) repeat(4,minmax(0,1fr))}
+html[data-release-ui="46"] body .op-stats.op-stats-loading-match.is-standalone{grid-template-columns:minmax(8.5rem,10rem)}
+@media(max-width:760px){
+ html[data-release-ui="46"] body .op-stats.op-stats-loading-match:not(.is-standalone){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+#page-content:has(.r9-plan-query) :is(th:has([data-v34-sort="status"]),td[data-v34-state-cell]){min-inline-size:9.5rem}
+#page-content:has(.r9-plan-query) td[data-v34-state-cell] :is(.v34-state,.co-state,.lp-badge){
+ white-space:nowrap;overflow-wrap:normal;word-break:normal;hyphens:none;max-inline-size:none
+}
+@media(max-width:760px){
+ #page-content:has(.r9-plan-query) :is(th:has([data-v34-sort="status"]),td[data-v34-state-cell]){min-inline-size:6.25rem}
+ #page-content:has(.r9-plan-query) td[data-v34-state-cell] :is(.v34-state,.co-state,.lp-badge){white-space:normal}
+}
 html[data-release-ui="46"] #metrics .metric-quantity-weight{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:0 var(--uix-gap-xs);font-size:var(--uix-section)}
 html[data-release-ui="46"] #metrics .metric-quantity-weight span{display:inline-flex;align-items:baseline}

@@ -83,7 +83,7 @@ window.CustomsWorkspace={
    truck:co?row.transport_snapshot?.truck_no:row.shipping_vehicle_no||row.vehicle_no,
    number:PlanDisplay.documentNo(row.document_no||row.packing_list_no,row.historical_import),weight:weight==null?'—':co?CobaltLoadingUI.mt(weight):Tonnes.format(weight),
    revision,generated:co?row.document_generated_at:row.generated_at,loadingDate:row.loading_date,
-   shippingDate:row.outbound_date,stale:row.document_date_stale||row.document_vehicle_stale,
+   shippingDate:row.outbound_date,stale:row.document_date_stale||row.document_vehicle_stale||row.document_transport_stale,
    planId:co?row.plan_id:row.loading_plan_id,planCode:row.loading_plan_code,
    transporter:row.transporter,destination:row.destination,posted:co||row.posted
   };
@@ -220,7 +220,7 @@ window.CustomsWorkspace={
     await CobaltPackingUI.route();
     const preview=new URLSearchParams(location.search).get('preview'),data=CobaltPackingUI.data;
     if($('co-packing-preview-section')&&(preview==='archive'||preview==='current'))
-     await CobaltPackingUI.preview(preview==='archive'&&!data?.document_date_stale?data?.document?.revision:null);
+     await CobaltPackingUI.preview(preview==='archive'&&!data?.document_date_stale&&!data?.document_transport_stale?data?.document?.revision:null);
    }
   }else throw Object.assign(Error(t('找不到页面','Page not found')),{statusCode:404});
   this.decorate(tab);

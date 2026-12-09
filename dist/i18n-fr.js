@@ -2,6 +2,23 @@
 
 // French presentation strings keyed by their English WMS labels.
 Object.assign(window.TRANSLATIONS.fr ||= {},Object.fromEntries(`
+Allocatable License Quota=Quota de licence disponible à l’affectation
+Loading Plans Awaiting Match=Plans de chargement à associer
+Vehicle and Driver Corrections=Corrections des données du véhicule et du chauffeur
+Vehicle and Driver Correction=Correction des données du véhicule et du chauffeur
+Request Vehicle and Driver Correction=Demander une correction des données du véhicule et du chauffeur
+Approve Vehicle and Driver Correction=Approuver la correction des données du véhicule et du chauffeur
+Reject Vehicle and Driver Correction=Rejeter la correction des données du véhicule et du chauffeur
+Vehicle and Driver Correction Awaiting Logistics Review=Correction du véhicule et du chauffeur en attente du contrôle logistique
+Vehicle and Driver Correction Awaiting Production Approval=Correction du véhicule et du chauffeur en attente de la validation de la production
+The Logistics Manager reviews first, followed by final approval by the Production Manager.=Le responsable logistique examine la demande, puis le responsable de la production prend la décision finale.
+Change at least one transport field.=Modifiez au moins un champ de transport.
+Check the transport details.=Vérifiez les données de transport.
+The transport details changed. Regenerate the document.=Les données de transport ont changé. Rééditez le document.
+A transport correction is already pending.=Une correction des données de transport est déjà en attente.
+Transport details or approval status changed. Refresh and check again.=Les données de transport ou le statut de validation ont changé. Actualisez la page et vérifiez.
+The details or stock issue status changed. Reject this request and verify the data.=Les données ou le statut de la sortie de stock ont changé. Rejetez la demande et vérifiez les données.
+Only active posted stock issues are eligible. Complete any outstanding stock issue correction first.=Seules les sorties de stock validées et actives sont admissibles. Traitez d’abord toute correction de sortie en cours.
 Musonoi Product WMS=WMS Produits de Musonoi
 Musonoi Product Warehouse Management System=Système de gestion des stocks de produits de Musonoi
 Musonoi Copper Cathode Inventory Management System=Système de gestion des stocks de cathodes de cuivre de Musonoi

@@ -123,7 +123,7 @@ function pages(ids){
  for(const [product,prefix] of [[CU,'cu'],[CO,'co']]){
   add(prefix+'-sales-detail','/sales-plans/:id',[product],{example:prefix+'Plan',screenshot:true,state:'monthly customer and product plan number, stock issue and invoice confirmation with actual loading dates'});
   add(prefix+'-sales-edit','/sales-plans/:id/edit',[product],{example:prefix+'Plan'});
-  add(prefix+'-dispatch','/sales-plans/:id/dispatch',[product],{example:prefix+'Plan',screenshot:true,roles:['logistics_manager','sales_operator','sales_manager'],state:'vehicle search, month transfer, original workbook restoration, duplicate sheet check and removal evidence'});
+  add(prefix+'-dispatch','/sales-plans/:id/dispatch',[product],{example:prefix+'Plan',screenshot:true,roles:['logistics_manager','sales_operator','sales_manager'],state:'full-width dispatch import and records, vehicle search, month transfer and removal evidence'});
  }
  add('cu-sales-shipping','/sales-plans/:id/shipping',[CU],{example:'cuPlan'});
  add('legacy-sales-new','/preparation/plans/new',[CU]);
@@ -140,7 +140,7 @@ function pages(ids){
  add('co-prep-alias','/receipts/:id/work',[CO],{example:'coPrepEditable'});
  add('preparation','/preparation',BOTH,{screenshot:true,roles:['logistics_field_operator','site_supervisor'],state:'scoped plan counts and stock issue progress, including copper preparation restored after loading release'});
  add('preparation-new','/preparation/new',BOTH,{state:'select approved preparation plan'});
- add('preparation-plans','/preparation/work-plans',BOTH,{screenshot:true,roles:['export_supervisor','logistics_manager','logistics_field_operator'],state:'scoped approval badge, status-only waiting orders and live preparation status'});
+ add('preparation-plans','/preparation/work-plans',BOTH,{screenshot:true,roles:['export_supervisor','logistics_manager','logistics_field_operator'],state:'scoped customer filtering, approval badge and live preparation status'});
  add('preparation-batch','/preparation/work-plans/new',BOTH,{screenshot:true,roles:['export_supervisor','production_operator'],state:'batch draft entry'});
  add('cu-work-plan-detail','/preparation/work-plans/:id',[CU],{example:'cuApprovedWork',screenshot:true,state:'approved with approval history'});
  add('co-work-plan-detail','/preparation/work-plans/:id',[CO],{example:'coApprovedWork',screenshot:true,state:'approved with approval history'});
@@ -167,13 +167,13 @@ function pages(ids){
  add('cu-plan-group-edit','/loading-plans/:id/edit',[CU],{example:'cuPlanGroup'});
  add('cu-plan-group-cancel','/loading-plans/:id/cancel',[CU],{example:'cuPlanGroup'});
  add('cu-plan-order-new','/loading-plans/:id/orders/new',[CU],{example:'cuPlanGroup'});
- add('cu-loading-plan','/loading-plans/orders/:id',[CU],{example:'cuPlanDoc',screenshot:true,state:'linked shipment month, current loading progress and A4 plan archive'});
+ add('cu-loading-plan','/loading-plans/orders/:id',[CU],{example:'cuPlanDoc',screenshot:true,state:'linked shipment month, current loading progress, approved transport corrections and A4 plan archive'});
  add('cu-loading-plan-edit','/loading-plans/orders/:id/edit',[CU],{example:'cuPlanDocEditable'});
  add('cu-loading-plan-cancel','/loading-plans/orders/:id/cancel',[CU],{example:'cuPlanDoc'});
- add('co-loading-plan','/loading-plans/orders/:id',[CO],{example:'coPlanDoc',state:'loading plan details with cancellation, history and A4 archive',screenshot:true});
+ add('co-loading-plan','/loading-plans/orders/:id',[CO],{example:'coPlanDoc',state:'loading plan details with approved transport corrections, cancellation, history and A4 archive',screenshot:true});
  add('co-loading-edit','/loading-plans/:id/edit',[CO],{example:'coDraftPlan',state:'draft'});
  add('co-loading-execution','/loading-plans/execution/:id',[CO],{example:'coLoad'});
- add('outbounds','/outbounds',BOTH,{screenshot:true,roles:['logistics_manager','production_manager'],state:'logistics review and final stock issue approval, reversed filter and correction links'});
+ add('outbounds','/outbounds',BOTH,{screenshot:true,roles:['logistics_manager','production_manager'],state:'separate pending matching count, retained posted count, logistics review and final stock issue approval'});
  add('outbound-vehicles','/outbounds',BOTH,{query:'?view=departures',screenshot:true,roles:['sales_operator','sales_manager'],state:'BP number above each lot, BP search and single-row desktop filters, dated tractor permit and archived Excel'});
  add('customs-entry','/customs',BOTH,{state:'default to commercial invoice and packing list'});
  add('customs','/customs/bp',BOTH,{screenshot:true,roles:['production_operator'],state:'pending lots, default BP template with issuer details and scoped template controls'});
@@ -186,10 +186,10 @@ function pages(ids){
  add('weight-settings','/outbounds/weight-settings',BOTH);
  add('cu-loads','/outbounds/loads',[CU]);
  add('cu-load-new','/outbounds/loads/new',[CU]);
- add('cu-load-detail','/outbounds/loads/:id',[CU],{example:'cuLoad',screenshot:true,state:'delegated copper logistics review, posted stock issue, controlled physical return and A4 vehicle archive'});
+ add('cu-load-detail','/outbounds/loads/:id',[CU],{example:'cuLoad',screenshot:true,state:'delegated copper logistics review, posted stock issue with vehicle and driver correction, controlled physical return and A4 vehicle archive'});
  add('cu-load-matching','/outbounds/loads/:id/matching',[CU],{example:'cuLoadPending',state:'pending'});
  add('cu-outbound-detail','/outbounds/:id',[CU],{example:'cuOutbound',state:'stock issue detail and A4 archive'});
- add('co-outbound-detail','/outbounds/:id',[CO],{example:'coLoad',screenshot:true,state:'posted stock issue, administrator date correction and archived paged approvals'});
+ add('co-outbound-detail','/outbounds/:id',[CO],{example:'coLoad',screenshot:true,state:'posted stock issue, date and transport corrections, and archived paged approvals'});
  add('cu-corrections','/outbounds/corrections',[CU]);
  add('cu-correction-detail','/outbounds/corrections/:id',[CU],{example:'cuCorrection',state:'authorized load cancellation and retained correction history'});
  add('cu-prepared-return','/outbounds/corrections/:id',[CU],{example:'cuPreparedReturn',state:'recorded approval and verified return to the original prepared slot'});

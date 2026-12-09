@@ -618,6 +618,29 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     }
    }finally{await context.close();}
   });
+  await t.test('preparation plan customer options and overview allocatable license quota use the API values',async()=>{
+   const {context,page}=await open('admin','zh-CN',1440);
+   try{
+    const customer=f.customers[cu].id;
+    await page.goto(origin+'/preparation/work-plans');
+    const select=page.locator('#preparation-plan-filter [name=customer_id]');
+    await select.locator('option[value="'+customer+'"]').waitFor({state:'attached'});
+    await select.selectOption(customer);
+    const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/preparation-plans'&&
+     new URL(r.url()).searchParams.get('customer_id')===customer);
+    await page.locator('#preparation-plan-filter button[type=submit],#preparation-plan-filter button:not([type])').first().click();
+    const filtered=await (await response).json();
+    assert(filtered.items.length&&filtered.items.every(row=>row.customer_id===customer));
+    assert.equal(await select.inputValue(),customer);
+    await page.route(url=>url.pathname==='/api/v1/export-permits',route=>route.fulfill({json:{
+     indicators:{active:1,expiring:0},units:[{unit:'MT',remaining:'7000',available:'6400'}]
+    }}));
+    await page.goto(origin+'/overview');
+    const card=page.locator('.oa-permit-kpis .oa-kpi').filter({hasText:'许可证可分配额度'});
+    await card.waitFor();
+    assert.match(await card.locator('strong').innerText(),/^6,?400\.0000\s+吨$/);
+   }finally{await context.close();}
+  });
   await t.test('downloaded copper map separates leftover bundles from prepared lot counts and weights',async()=>{
    const {context,page}=await open('admin','zh-CN',1440);
    try{
@@ -793,7 +816,8 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     });
     const logistics=row('QA-LOGISTICS-PENDING',null),production=row('QA-FINAL-PENDING',reviewerId);
     await page.route(url=>url.pathname==='/api/v1/outbound-workspace',route=>route.fulfill({json:{
-     items:[logistics,production],total:2,page:1,page_size:50,state_counts:{DEPARTED_PENDING:2},scope_total:2
+     items:[logistics,production],total:2,page:1,page_size:50,state_counts:{DEPARTED_PENDING:2,OUTBOUND:1133},scope_total:1135,
+     pending_loading_match_count:1
     }}));
     for(const load of [logistics,production]){
      await page.route('**/api/v1/loads/'+load.id,route=>route.fulfill({json:load}));
@@ -801,6 +825,11 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
      await page.route('**/api/v1/outbound-workspace/orders/'+load.id+'/corrections',route=>route.fulfill({json:{items:[]}}));
     }
     await page.goto(origin+'/outbounds');
+    const stats=page.locator('.op-stats-loading-match');
+    await stats.getByText('待匹配装车计划数',{exact:true}).waitFor();
+    assert.deepEqual(await stats.locator('strong').allTextContents(),['1','1135','0','2','1133']);
+    assert.equal(await stats.locator('[data-pending-loading-matches]').evaluate(n=>getComputedStyle(n).borderRightWidth),'0px');
+    assert.equal(await stats.evaluate(n=>new Set([...n.children].map(el=>Math.round(el.getBoundingClientRect().top))).size),1);
     const preview=page.locator('#op-preview');
     for(const [load,label,step] of [[logistics,'待物流经理审核','物流'],[production,'待出库终审','终审']]){
      const listed=page.locator('#op-table [data-op-row="'+load.id+'"]');
@@ -824,6 +853,32 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     await page.goto(origin+'/outbounds/loads/'+production.id);
     await page.locator('#business-title').waitFor();
     assert.equal(await page.locator('[data-v26-action="logistics-approve"],[data-v26-action="manager-approve"]').count(),0);
+   }finally{await context.close();}
+  });
+  await t.test('loading plan statuses keep whole words and dispatch uses the available width',async()=>{
+   const {context,page}=await open('admin','en',1440);
+   try{
+    const id=crypto.randomUUID();
+    await page.route(url=>url.pathname==='/api/v1/v34/lists/loading',route=>route.fulfill({json:{
+     items:[{id,entry_type:'DOCUMENT',state:'PENDING_OUTBOUND',status:'待正式出库',invoice_no:'UI-PLAN-1',
+      packing_list_no:'UI-PLAN-1-PL',vehicle_no:'UI-TRUCK',created_at:'2026-12-09T12:00:00Z'}],
+     total:1,page:1,page_size:25,scope_total:1,state_counts:{PENDING_OUTBOUND:1},customer_options:[]
+    }}));
+    await page.goto(origin+'/loading-plans/query');
+    const status=page.locator('td[data-v34-state-cell] .v34-state').first();
+    await status.waitFor();
+    assert.equal(await status.evaluate(n=>getComputedStyle(n).whiteSpace),'nowrap');
+    await page.setViewportSize({width:390,height:844});
+    assert.deepEqual(await status.evaluate(n=>[getComputedStyle(n).wordBreak,getComputedStyle(n).overflowWrap]),['normal','normal']);
+    await page.setViewportSize({width:1440,height:900});
+    const sales=(await c.query('SELECT id FROM sales_plans ORDER BY created_at,id LIMIT 1')).rows[0];
+    assert(sales);
+    await page.goto(origin+'/sales-plans/'+sales.id+'/dispatch');
+    const main=page.locator('.p46-dispatch .p46-main,.p46-composition .p46-grid.p46-full>.p46-main').first();
+    await main.getByRole('heading',{name:'Dispatch Records'}).waitFor();
+    assert.equal(await page.locator('#page-content .p46-aside:visible').count(),0);
+    assert.equal(await main.evaluate(n=>Math.round(n.getBoundingClientRect().width)),
+     await main.evaluate(n=>Math.round(n.parentElement.getBoundingClientRect().width)));
    }finally{await context.close();}
   });
   await t.test('stock issue browser sends the selected date and displays each correction approval stage',async()=>{
@@ -893,6 +948,56 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     assert.deepEqual(requests,[
      {version:1,note:'',actual_departure:true,outbound_date:declared},
      {expected_date:declared,outbound_date:corrected,reason},
+     {version:1,decision:'APPROVED',note:''},{version:2,decision:'APPROVED',note:''}
+    ]);
+   }finally{await context.close();}
+  });
+  await t.test('posted stock issue transport form and both approval confirmations work in English',async()=>{
+   const {context,page}=await open('admin','en',390);
+   try{
+    const id=crypto.randomUUID(),recordId=crypto.randomUUID(),path='/api/v1/v26/loads/'+id;
+    const base=path+'/outbound-transport-corrections',before={vehicle_no:'ORIGINAL-TRUCK',trailer_one:'TRAILER',
+     trailer_two:'',container_no:'OLD',driver_name:'Original Driver',passport_no:'OLD-ID'};
+    const sent=[];let proposed=null,stage=0;
+    const states=['PENDING_LOGISTICS','PENDING_PRODUCTION','APPROVED'];
+    await page.route('**/api/v1/loads/'+id,route=>route.fulfill({json:{id,code:'TRANSPORT-UI-TEST',
+     customer_name:'Synthetic Customer',vehicle_no:stage===2&&proposed?proposed.vehicle_no:before.vehicle_no,items:[],version:1,
+     status:'DEPARTED',workflow_state:'OUTBOUND'}}));
+    for(const url of ['/api/v1/v26/reviews/loads/'+id,'/api/v1/outbound-workspace/orders/'+id+'/corrections',path+'/outbound-date-corrections'])
+     await page.route('**'+url,route=>route.fulfill({json:{items:[]}}));
+    await page.route('**'+base,route=>{
+     if(route.request().method()==='POST'){
+      const payload=route.request().postDataJSON();
+      sent.push(payload);proposed=payload.transport;
+      return route.fulfill({json:{id:recordId,state:states[stage],version:1}});
+     }
+     return route.fulfill({json:{transport:stage===2?proposed:before,token:'browser-token',can_request:!proposed,
+      items:proposed?[{id:recordId,version:stage+1,state:states[stage],can_review:stage<2,can_approve:true,
+       requester_name:'Synthetic Operator',requested_at:'2026-01-01T12:00:00Z',reason:'Verify new details',
+       original_transport:before,corrected_transport:proposed}]:[]}});
+    });
+    await page.route('**'+base+'/'+recordId+'/review',route=>{
+     sent.push(route.request().postDataJSON());stage++;
+     return route.fulfill({json:{id:recordId,state:states[stage],version:stage+1}});
+    });
+    await page.goto(origin+'/outbounds/loads/'+id);
+    const panel=page.locator('#outbound-transport-correction-panel');
+    await panel.getByRole('button',{name:'Request Vehicle and Driver Correction'}).click();
+    const form=page.locator('#outbound-transport-correction-form');
+    await form.getByLabel('Truck Plate').fill('CORRECTED-TRUCK');
+    await form.getByLabel('Passport No.').fill('NEW-ID');
+    await form.getByLabel('Correction Reason').fill('Verify new details');
+    assert(await form.evaluate(node=>node.scrollWidth<=node.clientWidth+2));
+    await form.getByRole('button',{name:'Submit Correction Request'}).click();
+    for(const stage of ['Awaiting Logistics Manager Approval','Awaiting Production Manager Approval']){
+     await panel.getByText(stage,{exact:false}).waitFor();
+     await panel.getByRole('button',{name:'Approve',exact:true}).click();
+     await page.locator('#operation-confirm').getByText('ORIGINAL-TRUCK → CORRECTED-TRUCK',{exact:true}).waitFor();
+     await page.locator('#operation-confirm-accept').click();
+    }
+    await panel.getByText('Effective',{exact:false}).waitFor();
+    assert.deepEqual(sent,[
+     {token:'browser-token',transport:{...before,vehicle_no:'CORRECTED-TRUCK',passport_no:'NEW-ID'},reason:'Verify new details'},
      {version:1,decision:'APPROVED',note:''},{version:2,decision:'APPROVED',note:''}
     ]);
    }finally{await context.close();}

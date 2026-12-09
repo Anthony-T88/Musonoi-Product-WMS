@@ -67,8 +67,9 @@ async function detail(c,req,id){
  const authorized_correction=originalCorrection?{id:originalCorrection.id,code:originalCorrection.code,
   vehicle_no:originalCorrection.vehicle_no,applied_revision:originalCorrection.applied_revision}:null;
  const loading_plan=await LP.matched(c,l.id);
+ const corrected_transport=await require('./outbound-transport-corrections.cjs').effective(c,l.id,false);
  transport.fields={forwarder:l.carrier||'',...transport.fields,...(loading_plan?LP.transport(loading_plan):{}),
-  vehicle_no:l.shipping_vehicle_no,buyer_information:contact(l)};
+  ...corrected_transport,vehicle_no:l.shipping_vehicle_no,buyer_information:contact(l)};
  const customer_contact={name:l.customer_name,address:l.customer_address,email:l.customer_email,phone:l.customer_phone},customer_contact_signature=PL.digest(Buffer.from(JSON.stringify(customer_contact)));
  const document=(await c.query(`SELECT d.*,r.file_name,r.file_sha256,r.template_sha256,r.snapshot->>'customer_contact_signature' customer_contact_signature,r.snapshot->>'source_signature' source_signature,r.snapshot->>'generation_basis' generation_basis,coalesce(r.snapshot->>'document_date',r.snapshot->>'outbound_date',left(r.snapshot->>'outbound_at',10)) shipping_date,coalesce((r.snapshot->'included_sheets') ? 'INV',false) includes_invoice,r.snapshot->'commercial_invoice'->>'unit_price_usd' unit_price_usd,
   ${archivedVehicleChanged('$2')} vehicle_stale
@@ -83,7 +84,7 @@ async function detail(c,req,id){
  const document_date=l.outbound_date,document_date_stale=!!document&&document.shipping_date!==document_date;
  const document_vehicle_stale=!!document?.vehicle_stale;
  const blocker=generationBlocker({loading_plan,transport,authorized_correction,posted:l.posted,document_date,items,weights});
- const source_signature=PL.digest(Buffer.from(JSON.stringify({loading_id:l.id,customer:l.customer_name,document_date,...(authorized_correction?{authorized_correction}:{}),actual_departed_at:l.actual_departed_at,logistics_review_at:l.logistics_review_at,plan:loading_plan?{id:loading_plan.id,version:loading_plan.version,fields:LP.transport(loading_plan)}:null,items})));
+ const source_signature=PL.digest(Buffer.from(JSON.stringify({loading_id:l.id,customer:l.customer_name,document_date,...(authorized_correction?{authorized_correction}:{}),actual_departed_at:l.actual_departed_at,logistics_review_at:l.logistics_review_at,plan:loading_plan?{id:loading_plan.id,version:loading_plan.version,fields:LP.transport(loading_plan)}:null,...(Object.keys(corrected_transport).length?{corrected_transport}:{}),items})));
  const document_stale=!!document&&(document_date_stale||document_vehicle_stale||document.transport_version!==transport.version||!!authorized_correction&&!document.source_signature||!!document.source_signature&&document.source_signature!==source_signature||(document.customer_contact_signature?document.customer_contact_signature!==customer_contact_signature:!!contact(l)));
  return {authorized_correction,customer_contact,customer_contact_signature,posted:l.posted,packing_eligible:l.packing_eligible,document_date,document_date_stale,document_vehicle_stale,source_signature,document_stale,generation_blocker:blocker,generation_basis:l.posted?'POSTED':'LOGISTICS_APPROVED',loading_plan,packing_list_no:loading_plan?.packing_list_no||null,loading_id:l.id,loading_code:l.code,outbound_no:loading_plan?.packing_list_no||document?.document_no||l.outbound_no,outbound_at:l.outbound_at?.toISOString(),outbound_date:l.outbound_date,vehicle_no:l.vehicle_no,customer_name:l.customer_name,customer_code:l.customer_code,
  items,bundle_count:items.length,total_net_weight:missing.some(x=>x.endsWith('净重'))?null:format(totals.net),total_gross_weight:missing.some(x=>x.endsWith('毛重'))?null:format(totals.gross),
@@ -102,7 +103,9 @@ async function list(c,req,formal,includeApproved=false,includeHistory=false,{pac
  const day='wms_copper_outbound_date(l.id)',dateStale=packingWorkspace?
   "(d.revision IS NOT NULL AND coalesce(r.snapshot->>'document_date',r.snapshot->>'outbound_date',left(r.snapshot->>'outbound_at',10)) IS DISTINCT FROM "+day+"::text)":'false';
  const vehicleStale=packingWorkspace?archivedVehicleChanged('vehicle.vehicle_no'):'false';
- const stale=`(${dateStale} OR ${vehicleStale})`;
+ const transportStale=packingWorkspace?`(r.snapshot IS NOT NULL AND EXISTS(SELECT 1
+  FROM jsonb_each_text(wms_outbound_transport(l.id,false)) f WHERE coalesce(r.snapshot->'transport'->>f.key,'')<>f.value))`:'false';
+ const stale=`(${dateStale} OR ${vehicleStale} OR ${transportStale})`;
  const bind=v=>{values.push(v);return '$'+values.length;};
  for(const key of ['search','document_status','contract_no','customer','outbound_no','vehicle_no','status','plan_id','start','end','customer_id','created_date'])if(q[key]!==undefined&&(typeof q[key]!=='string'||q[key].length>160))throw C.error(400,'筛选参数无效');
  if(q.search){const p=bind('%'+q.search.trim()+'%');parts.push(`(l.code ILIKE ${p} OR vehicle.vehicle_no ILIKE ${p} OR cu.name ILIKE ${p} OR d.document_no ILIKE ${p} OR EXISTS(SELECT 1 FROM loading_plan_matches m JOIN loading_plan_documents x ON x.id=m.document_id WHERE m.loading_id=l.id AND (x.packing_list_no ILIKE ${p} OR x.invoice_no ILIKE ${p} OR x.shipment_batch_no ILIKE ${p})) OR EXISTS(SELECT 1 FROM loading_items z JOIN reservations rr ON rr.id=z.reservation_id JOIN allocations aa ON aa.id=rr.allocation_id JOIN sales_plans pp ON pp.id=aa.plan_id LEFT JOIN customer_contracts kk ON kk.id=pp.contract_id WHERE z.loading_id=l.id AND(aa.lot_no ILIKE ${p} OR kk.contract_no ILIKE ${p})))`);}

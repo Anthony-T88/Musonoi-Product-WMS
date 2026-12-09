@@ -17,6 +17,11 @@ Object.assign(actions,{
  customs_bp_agency_archived:['归档清关代理','Archive Customs Agency']
 });
 Object.assign(actions,{
+ outbound_transport_correction_requested:['提交车辆与司机资料更正','Request Vehicle and Driver Correction'],
+ outbound_transport_correction_logistics_approved:['通过车辆与司机资料更正物流审核','Approve Vehicle and Driver Correction at Logistics Review'],
+ outbound_transport_correction_logistics_rejected:['物流审核驳回车辆与司机资料更正','Reject Vehicle and Driver Correction at Logistics Review'],
+ outbound_transport_correction_production_approved:['通过车辆与司机资料更正终审','Give Final Approval to Vehicle and Driver Correction'],
+ outbound_transport_correction_production_rejected:['终审驳回车辆与司机资料更正','Reject Vehicle and Driver Correction at Final Review'],
  outbound_date_declared:['出库日期申报','Stock Issue Date Declaration'],
  outbound_date_correction_requested:['提交出库日期更正申请','Submit Stock Issue Date Correction'],
  outbound_date_correction_logistics_approved:['物流经理通过出库日期更正','Logistics Manager Approved Stock Issue Date Correction'],

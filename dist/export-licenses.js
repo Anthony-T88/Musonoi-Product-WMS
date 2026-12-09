@@ -472,10 +472,10 @@ window.ExportLicenses={
    const section=document.createElement('section');
    section.className='oa-kpis oa-permit-kpis';
    section.setAttribute('aria-label',this.title());
-   const amount=units.map(row=>Tonnes.format(row.remaining)+' '+row.unit).join(' / ')||'0.0000';
+   const amount=units.map(row=>Tonnes.format(row.available)+' '+(row.unit==='MT'?t('吨','MT'):row.unit)).join(' / ')||'0.0000 '+t('吨','MT');
    const cards=[
     ['ACTIVE',t('有效出口许可证','Active Export Licenses'),indicators.active],
-    ['ACTIVE',t('许可证剩余额度','Remaining License Quota'),amount],
+    ['ACTIVE',t('许可证可分配额度','Allocatable License Quota'),amount],
     ['EXPIRING',t('即将到期许可证','Expiring Licenses'),indicators.expiring]
    ];
    for(const [state,label,value] of cards){

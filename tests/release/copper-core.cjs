@@ -1666,6 +1666,42 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   WHERE bundle_id=$1 AND event_type='OUTBOUND'`,[returnBundle.id])).rows[0].n,1);
  steps.push('verified pre-posting cancellation transfers the current number to the reloaded original plan and preserves the old Excel');
  steps.push('linked dispatch month and posted loading state agree across detail, arrival filters, plan query and Excel');
+ {
+ const transportPath='/v26/loads/'+rebuilt.id+'/outbound-transport-corrections';
+ const transportBefore=await api(transportPath,'logistics_field_operator');
+ assert.equal(transportBefore.plan_id,originalPlan.id);
+ assert.equal(transportBefore.transport.vehicle_no,unloadTruck);
+ const transport={vehicle_no:'AUDIT-CORRECTED-PLATE',trailer_one:'AUDIT-TRAILER-1',trailer_two:'AUDIT-TRAILER-2',
+  container_no:'AUDIT-CONTAINER',driver_name:'Synthetic Corrected Driver',passport_no:'AUDIT-PASSPORT'};
+ const correction={token:transportBefore.token,transport,reason:'Synthetic transport evidence checked'};
+ await api(transportPath,'limited_viewer',correction,403);
+ await api(transportPath,'logistics_field_operator',{...correction,token:'stale'},409);
+ const requested=await api(transportPath,'logistics_field_operator',correction);
+ await api(transportPath,'logistics_field_operator',correction,409);
+ const transportReview=transportPath+'/'+requested.id+'/review';
+ const reviewTransport={version:requested.version,decision:'APPROVED'};
+ await api(transportReview,'production_manager',reviewTransport,403);
+ assert((await api('/v34/ui461/tasks','logistics_manager')).pending.some(t=>t.id===requested.id&&t.kind==='OUTBOUND_TRANSPORT_LOGISTICS_REVIEW'));
+ const transportReviewed=await api(transportReview,'logistics_manager',reviewTransport);
+ const planInfo='/loading-plans/unified/documents/'+originalPlan.id;
+ assert.equal((await api(planInfo)).vehicle_no,unloadTruck);
+ const effectiveTransport=await api(transportReview,'production_manager',{...reviewTransport,version:transportReviewed.version});
+ assert.equal(effectiveTransport.state,'APPROVED');
+ const correctedPlan=await api(planInfo);
+ assert.equal(correctedPlan.vehicle_no,transport.vehicle_no);
+ assert.deepEqual(correctedPlan.corrected_transport,transport);
+ assert.deepEqual((await api('/loads/'+rebuilt.id)).corrected_transport,transport);
+ const shipping=await api('/shipping/'+rebuilt.id);
+ assert.equal(shipping.document_stale,true);
+ for(const [key,value] of Object.entries(transport))assert.equal(shipping.transport.fields[key],value);
+ assert.equal((await api(issuePath+'/preview?revision=1')).snapshot.transport.vehicle_no,unloadTruck);
+ assert.equal((await c.query('SELECT vehicle_no FROM loading_orders WHERE id=$1',[rebuilt.id])).rows[0].vehicle_no,unloadTruck);
+ const fresh=await api(transportPath,'logistics_field_operator');
+ const followup=await api(transportPath,'logistics_field_operator',{token:fresh.token,transport:{driver_name:'Rejected edit'},reason:'Synthetic rejection'});
+ await api(transportPath+'/'+followup.id+'/review','logistics_manager',{version:followup.version,decision:'REJECTED',note:'Rejected evidence'});
+ assert.deepEqual((await api(transportPath)).transport,transport);
+ steps.push('posted copper transport correction requires both reviews, updates the linked plan and keeps the archived file');
+ }
  const {rows:[uiLocation]}=await c.query(`INSERT INTO locations(project_id,warehouse_id,code,map_cell_code,map_usage)
   VALUES($1,$2,'P1-04','P1-04','FORMAL') RETURNING id`,[f.project,f.warehouse]);
  E.save(separateFixture?'v491-copper-snapshots-results.json':'rc2-copper-results.json',{status:'PASS',steps,syntheticOnly:true,database:f.database,plan:plan.id,plannedLocation:uiLocation.id,remainingBundle:other.id,uiWorkPlan:uiWorkPlan.id,uiBatch:uiWorkPlan.batch_no,bpCase,

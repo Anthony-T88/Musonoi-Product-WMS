@@ -1013,6 +1013,10 @@
     {
       "version": "253_v493_reversed_copper_batch_reuse.sql",
       "checksum": "8c5627b1cf9d9d7b0b88e4146bb92506f84a8a418c41865088688c682f449035"
+    },
+    {
+      "version": "254_v493_outbound_transport_corrections.sql",
+      "checksum": "75174884e2f300832a3cccb93baf3eb99afbb5c12ea00dcda6a9564ed8948392"
     }
   ]
 }

@@ -14,7 +14,8 @@ async function access(c,req,id){
    net_weight:match.loading_weight||item.net_weight,contract_no:match.contract_no||null};
  });
  const weight_summary=await require('./inventory-control.cjs').loadSummary(c,id);
- return {...d,shipping_vehicle_no:weight_summary?.vehicle_no||d.vehicle_no,
+ return {...d,corrected_transport:await require('./outbound-transport-corrections.cjs').effective(c,id,false),
+  shipping_vehicle_no:weight_summary?.vehicle_no||d.vehicle_no,
   creator_name:name(d.created_by),operator_name:name(d.completed_by),submitter_name:name(d.submitted_by),
   outbound_date:await require('./outbound-date-corrections.cjs').effectiveDate(c,id,false),
   weight_summary,
