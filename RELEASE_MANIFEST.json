@@ -3119,8 +3119,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "5d76d98010fe067722998fe3757972c5c4f3a4d4b0d71a3e0da56fe18f526dd4",
-      "bytes": 28737
+      "sha256": "4e525587849ddefeae13458cdc28405a481e14710626b4a64b05a221f9b9238e",
+      "bytes": 28269
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -3924,7 +3924,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "1b1c1d94bf9856ff47437f914df482986bce0dc4cd29161c3bb9473df1831cd4",
+      "sha256": "5ea2de5401a2b48ec9b4248dab561fae48cbb33348b86ec101cdf940d03f65e9",
       "bytes": 114557
     },
     {
