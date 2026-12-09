@@ -1685,8 +1685,33 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const transportReviewed=await api(transportReview,'logistics_manager',reviewTransport);
  const planInfo='/loading-plans/unified/documents/'+originalPlan.id;
  assert.equal((await api(planInfo)).vehicle_no,unloadTruck);
+ const oldBP=await api(unloadedBPPath);
+ assert.equal(oldBP.revision,2);
+ const archiveBefore=(await request(unloadedBPPath+'/print?revision=2')).body;
  const effectiveTransport=await api(transportReview,'production_manager',{...reviewTransport,version:transportReviewed.version});
  assert.equal(effectiveTransport.state,'APPROVED');
+ const transportBP=await api(unloadedBPPath);
+ assert.equal(transportBP.revision,3);
+ assert.equal(transportBP.number,oldBP.number);
+ assert.equal(transportBP.source_pending,false);
+ assert.deepEqual(transportBP.rows.find(row=>row.id===revisionOrders[0]),unaffectedBPRow);
+ assert.equal(transportBP.rows.find(row=>row.id===rebuilt.id).trailer_one,transport.trailer_one);
+ assert.equal((await request(unloadedBPPath+'/print?revision=2')).body,archiveBefore);
+ const currentBP=(await request(unloadedBPPath+'/print')).body;
+ assert(currentBP.includes(transport.trailer_one));
+ const bpExcel=await request(unloadedBPPath+'/excel');
+ assert.equal(bpExcel.statusCode,200,bpExcel.body.slice(0,200));
+ const transportBook=new(require('exceljs').Workbook)();
+ await transportBook.xlsx.load(bpExcel.rawPayload);
+ assert(JSON.stringify(transportBook.worksheets[0].getSheetValues()).includes(transport.trailer_one));
+ await api(unloadedBPPath+'/sync','admin',{revision:3},409);
+ // Simulate an existing BP saved by the previous release after the approval.
+ await c.query(`INSERT INTO customs_bp_revisions(document_id,revision,snapshot,created_by)
+  SELECT document_id,4,snapshot,created_by FROM customs_bp_revisions WHERE document_id=$1 AND revision=2`,[unloadedBP.id]);
+ assert.equal((await api(unloadedBPPath)).source_pending,true);
+ assert.equal((await request(unloadedBPPath+'/excel')).statusCode,409);
+ assert.equal((await api(unloadedBPPath+'/sync','admin',{revision:4})).revision,5);
+ assert.equal((await api(unloadedBPPath)).rows.find(row=>row.id===rebuilt.id).trailer_one,transport.trailer_one);
  const correctedPlan=await api(planInfo);
  assert.equal(correctedPlan.vehicle_no,transport.vehicle_no);
  assert.deepEqual(correctedPlan.corrected_transport,transport);

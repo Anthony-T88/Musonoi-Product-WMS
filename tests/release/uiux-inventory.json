@@ -976,7 +976,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "issued BP numbers, batch revision, number correction, archived output, and copper stock issue synchronization",
+      "state": "issued BP numbers, archived output, stock issue and approved transport synchronization",
       "template": "/customs/bp"
     },
     {

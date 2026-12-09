@@ -8,7 +8,7 @@ const CO='CO_HYDROXIDE';
 const cuUrl='/api/v1/customs/bp',coUrl='/api/v1/cobalt/customs/bp';
 const allowed=(path,method)=>method==='GET'&&(/^\/api\/v1\/cobalt\/customs\/packing-list(?:\/[0-9a-f-]{36}\/revisions)?$/i.test(path)||
  /^\/api\/v1\/cobalt\/customs\/bp(?:\/operations\/status|\/agencies|\/template|\/[0-9a-f-]{36}(?:\/(?:print|batches|excel))?)?$/i.test(path))||
- method==='POST'&&/^\/api\/v1\/cobalt\/customs\/bp(?:\/(?:agencies|template|preview|print\/preview|[0-9a-f-]{36}\/print\/preview))?$/i.test(path)||
+ method==='POST'&&/^\/api\/v1\/cobalt\/customs\/bp(?:\/(?:agencies|template|preview|print\/preview|[0-9a-f-]{36}\/(?:print\/preview|sync)))?$/i.test(path)||
  method==='PATCH'&&/^\/api\/v1\/cobalt\/customs\/bp\/(?:agencies\/)?[0-9a-f-]{36}$/i.test(path)||
  method==='DELETE'&&/^\/api\/v1\/cobalt\/customs\/bp\/agencies\/[0-9a-f-]{36}$/i.test(path);
 const clearanceScope=context=>`NOT EXISTS(SELECT 1 FROM jsonb_array_elements(${context}) f WHERE NOT EXISTS(
@@ -18,6 +18,9 @@ const clearanceScope=context=>`NOT EXISTS(SELECT 1 FROM jsonb_array_elements(${c
 const contractScope=alias=>`EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=${alias}.project_id
  AND (s.customer_id IS NULL OR s.customer_id=${alias}.customer_id) AND (s.warehouse_id IS NULL OR s.warehouse_id=${alias}.warehouse_id))`;
 const coBatch="COALESCE(NULLIF(l.plan_snapshot->>'preparation_batch_no',''),p.preparation_batch_no)";
+const approvedTransport=co=>`wms_outbound_transport(l.id,${co})`;
+const coTransport=(field,original=field)=>`coalesce(${approvedTransport(true)}->>'${field}',l.transport_snapshot->>'${original}')`;
+const cuTransport=field=>`coalesce(${approvedTransport(false)}->>'${field}',nullif(a.${field},''),t.fields->>'${field}')`;
 const coFrom=`FROM co_loading_orders l JOIN co_loading_plans d ON d.id=l.plan_id
  JOIN co_sales_plans sp ON sp.id=l.sales_plan_id JOIN co_customer_profiles c ON c.id=sp.customer_id
  JOIN co_preparations p ON p.id=l.preparation_id JOIN co_load_executions e ON e.order_id=l.id
@@ -27,8 +30,8 @@ const coSql=`SELECT l.id,l.code,l.version,d.version plan_version,e.version execu
  sp.customer_id,c.name customer,${coBatch} batch,ARRAY[upper(btrim(${coBatch}))] batch_nos,
  coalesce((e.confirmed_at AT TIME ZONE 'Africa/Lubumbashi')::date,d.planned_load_date)::text loading_date,e.logistics_at approved_at,e.state,
  COALESCE(NULLIF(d.transporter,''),l.transport_snapshot->>'transporter') transporter,
- l.transport_snapshot->>'truck_no' truck,l.transport_snapshot->>'trailer_one' trailer_one,l.transport_snapshot->>'trailer_two' trailer_two,
- l.transport_snapshot->>'container_no' container,l.transport_snapshot->>'driver_name' driver,l.transport_snapshot->>'passport_no' passport,
+ ${coTransport('vehicle_no','truck_no')} truck,${coTransport('trailer_one')} trailer_one,${coTransport('trailer_two')} trailer_two,
+ ${coTransport('container_no')} container,${coTransport('driver_name')} driver,${coTransport('passport_no')} passport,
  d.export_license_no license,l.bag_count quantity,
  coalesce((SELECT k.document_no FROM co_packing_documents k WHERE k.order_id=l.id),d.packing_list_no) packing_list_no,
  round(l.actual_net_kg/1000,6)::text net_mt,round(l.actual_gross_kg/1000,6)::text gross_mt,
@@ -59,16 +62,13 @@ const cuSql=(scoped=true)=>`SELECT l.id,l.code,l.version,d.version plan_version,
  l.logistics_review_at approved_at,l.workflow_state state,
  coalesce(nullif(d.transporter,''),nullif(t.fields->>'forwarder',''),l.carrier) transporter,
  ${cuTruck} truck,
- coalesce(nullif(a.trailer_one,''),t.fields->>'trailer_one') trailer_one,
- coalesce(nullif(a.trailer_two,''),t.fields->>'trailer_two') trailer_two,
- coalesce(nullif(a.container_no,''),t.fields->>'container_no') container,
- coalesce(nullif(a.driver_name,''),t.fields->>'driver_name') driver,
- coalesce(nullif(a.passport_no,''),t.fields->>'passport_no') passport,
+ ${cuTransport('trailer_one')} trailer_one,${cuTransport('trailer_two')} trailer_two,
+ ${cuTransport('container_no')} container,${cuTransport('driver_name')} driver,${cuTransport('passport_no')} passport,
  coalesce((SELECT k.document_no FROM packing_list_documents k WHERE k.loading_id=l.id),d.packing_list_no) packing_list_no,
  coalesce(nullif(d.export_license_no,''),t.fields->>'eb_license') license,
  x.quantity,x.net_mt,x.gross_mt,to_jsonb(x.warehouses) warehouses ${cuFrom(true,scoped)}`;
 const coList=`SELECT l.id,l.code,sp.project_id,sp.customer_id,c.name customer,${coBatch} batch,ARRAY[upper(btrim(${coBatch}))] batch_nos,
- l.transport_snapshot->>'truck_no' truck,e.logistics_at approved_at,round(l.actual_net_kg/1000,6)::text net_mt ${coFrom}`;
+ ${coTransport('vehicle_no','truck_no')} truck,e.logistics_at approved_at,round(l.actual_net_kg/1000,6)::text net_mt ${coFrom}`;
 const cuList=`SELECT l.id,l.code,l.project_id,l.customer_id,c.name customer,x.batch,x.batch_nos,${cuTruck} truck,l.logistics_review_at approved_at,x.net_mt ${cuFrom(false)}`;
 const claimed=(alias,product,except='NULL')=>`(EXISTS(SELECT 1 FROM customs_bp_batch_claims c WHERE c.product_code=${product}
  AND c.project_id=${alias}.project_id AND c.batch_no=ANY(${alias}.batch_nos) AND c.document_id IS DISTINCT FROM ${except}::uuid)
@@ -87,6 +87,19 @@ const join=(rows,key)=>[...new Set(rows.map(row=>row[key]).filter(Boolean))].sor
 const date=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lubumbashi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const retiredCopperSource=alias=>`(${alias}.status IN('CANCELLED','REVERSED') OR ${require('./copper-returns.cjs').applied(alias+'.id')})`;
 const pendingCopperSources=ids=>`EXISTS(SELECT 1 FROM loading_orders retired WHERE retired.id=ANY(${ids}) AND ${retiredCopperSource('retired')})`;
+// Only fields changed by an approved request may supersede a BP snapshot.
+const transportEdits=(snapshot,co)=>`SELECT row_no,field,value FROM (
+ SELECT DISTINCT ON (rows.row_no,keys.field) rows.row_no,rows.row,keys.bp_field field,
+  q.corrected_transport->>keys.field value
+ FROM jsonb_array_elements(${snapshot}->'rows') WITH ORDINALITY AS rows(row,row_no)
+ JOIN outbound_transport_corrections q
+  ON q.${co?'cobalt_order_id':'copper_order_id'}=nullif(rows.row->>'order_id','')::uuid AND q.state='APPROVED'
+ CROSS JOIN (VALUES('vehicle_no','truck'),('trailer_one','trailer_one'),('trailer_two','trailer_two'),
+  ('container_no','container'),('driver_name','driver'),('passport_no','passport')) keys(field,bp_field)
+ WHERE q.corrected_transport->>keys.field IS DISTINCT FROM q.original_transport->>keys.field
+ ORDER BY rows.row_no,keys.field,q.production_at DESC,q.id DESC
+) edits WHERE coalesce(edits.row->>field,'') IS DISTINCT FROM value`;
+const pendingTransport=(snapshot,co)=>`EXISTS(${transportEdits(snapshot,co)})`;
 
 function text(value,max){
  if(typeof value!=='string'||value.length>max||/[\x00-\x1f]/.test(value))throw B.error(400,'BP_INVALID_FIELD');
@@ -166,7 +179,8 @@ async function list(c,req){
   coalesce((SELECT jsonb_agg(f ORDER BY approved_at DESC,batch_key,customer_id)
    FROM (SELECT * FROM grouped ORDER BY approved_at DESC,batch_key,customer_id LIMIT $8 OFFSET $9) f),'[]') items,
   coalesce((SELECT jsonb_agg(f ORDER BY created_at DESC,id) FROM (
-   SELECT id,document_no,created_at,vehicle_count,revision,${co?'false':pendingCopperSources('source_ids')} source_pending,snapshot->'header'->>'customer' customer,
+   SELECT id,document_no,created_at,vehicle_count,revision,
+    (${co?'false':pendingCopperSources('source_ids')} OR ${pendingTransport('snapshot',co)}) source_pending,snapshot->'header'->>'customer' customer,
     snapshot->'total'->>'net_mt' net_mt,snapshot->'total'->>'gross_mt' gross_mt FROM bp_page) f),'[]') documents,
   coalesce((SELECT jsonb_agg(customers ORDER BY name,id) FROM customers),'[]') customer_options`,
  [req.user.id,req.productCode,customer,batch,documentNo,generatedDate,legacy,size,(page-1)*size,documentSize,(documentPage-1)*documentSize,
@@ -377,8 +391,43 @@ async function revised(c,req,doc,lock=false){
 }
 
 async function sourcePending(c,req,doc){
- if(req.productCode===CO)return false;
- return (await c.query(`SELECT ${pendingCopperSources('$1::uuid[]')} pending`,[doc.source_ids])).rows[0].pending;
+ const co=req.productCode===CO;
+ return (await c.query(`SELECT (${co?'false':pendingCopperSources('$1::uuid[]')}
+  OR ${pendingTransport('$2::jsonb',co)}) pending WHERE $1::uuid[] IS NOT NULL`,[doc.source_ids,doc.snapshot])).rows[0].pending;
+}
+
+async function updateTransportRows(c,req,snapshot){
+ const {rows:edits}=await c.query(transportEdits('$1::jsonb',req.productCode===CO),[snapshot]);
+ if(!edits.length)return null;
+ const patches=new Map();
+ for(const edit of edits){
+  const index=Number(edit.row_no)-1;
+  if(!patches.has(index))patches.set(index,{});
+  patches.get(index)[edit.field]=edit.value;
+ }
+ const apply=(row,index)=>patches.has(index)?{...row,...patches.get(index)}:row;
+ return {...snapshot,rows:snapshot.rows.map(apply),
+  ...(snapshot.original?.rows?{original:{...snapshot.original,rows:snapshot.original.rows.map(apply)}}:{})};
+}
+
+async function synchronizeTransport(c,req,doc){
+ const snapshot=await updateTransportRows(c,req,doc.snapshot);
+ if(!snapshot)return null;
+ const revision=doc.revision+1,reason='出库运输资料更正获批后同步 BP';
+ await c.query('INSERT INTO customs_bp_revisions(document_id,revision,snapshot,created_by,batch_change_reason) VALUES($1,$2,$3,$4,$5)',
+  [doc.id,revision,snapshot,req.user.id,reason]);
+ const evidence=version=>({document_no:doc.document_no,project_id:doc.project_id,product_code:req.productCode,revision:version});
+ await B.audit(c,req,'customs_bp_transport_synchronized','customs_bp_documents',doc.id,evidence(doc.revision),{...evidence(revision),reason});
+ return {id:doc.id,document_no:doc.document_no,revision};
+}
+
+async function syncAfterTransportApproval(c,req,loadId){
+ const {rows}=await c.query(`SELECT id FROM customs_bp_documents WHERE product_code=$1
+  AND coalesce(current_source_ids,source_ids) @> ARRAY[$2::uuid] ORDER BY id`,[req.productCode,loadId]);
+ for(const {id} of rows){
+  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['customs-bp-edit/'+id]);
+  await synchronizeTransport(c,req,await archived(c,req,null,id,true));
+ }
 }
 
 // A correction can replace an archived row only with the same lot and bundle identities.
@@ -409,6 +458,8 @@ async function synchronizeArchive(c,req,id,{internal=false,expected}={}){
  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['customs-bp-edit/'+id]);
  const doc=await archived(c,req,null,id,internal);
  if(expected!==undefined&&expected!==doc.revision)throw B.error(409,'BP_REVISION_CHANGED');
+ if(req.productCode===CO||(await c.query(`SELECT NOT ${pendingCopperSources('$1::uuid[]')} active`,[doc.source_ids])).rows[0].active)
+  return synchronizeTransport(c,req,doc);
  const replacements=await replacementOrders(c,doc.source_ids);
  if(!replacements)return null;
  const ids=doc.source_ids.map(source=>replacements.get(source)||source);
@@ -435,8 +486,9 @@ async function synchronizeArchive(c,req,id,{internal=false,expected}={}){
   throw error;
  }
  const heading=sourceHeader({customer:sources[0].customer,license:join(sources,'license'),loading_date:join(rows,'loading_date')},false);
- const snapshot={...prior,source_context:doc.source_context,rows,total,header:{...prior.header,...heading},
+ const updated={...prior,source_context:doc.source_context,rows,total,header:{...prior.header,...heading},
   original:{...prior.original,header:{...prior.original?.header,...heading},rows:rows.map(rowFieldsFrom)}};
+ const snapshot=await updateTransportRows(c,req,updated)||updated;
  const revision=doc.revision+1,reason='重新正式出库后同步 BP 明细及重量';
  await claimBatches(c,req.productCode,id,sources,true);
  await c.query('UPDATE customs_bp_documents SET current_source_ids=$2 WHERE id=$1',[id,ids]);
@@ -503,7 +555,7 @@ async function status(c,req,url){
  const relative=typeof path==='string'&&path.startsWith(base)?path.slice(base.length):null;
  const template=method==='POST'&&relative==='/template';
  const agency=method==='POST'&&relative==='/agencies'||['PATCH','DELETE'].includes(method)&&/^\/agencies\/[0-9a-f-]{36}$/i.test(relative);
- const document=method==='POST'&&relative===''||method==='PATCH'&&/^\/[0-9a-f-]{36}$/i.test(relative);
+ const document=method==='POST'&&(relative===''||/^\/[0-9a-f-]{36}\/sync$/i.test(relative))||method==='PATCH'&&/^\/[0-9a-f-]{36}$/i.test(relative);
  if(!agency&&!document&&!template||typeof key!=='string'||!/^[-a-zA-Z0-9_]{8,128}$/.test(key))throw B.error(400,'BP_INVALID_FIELD');
  const query=agency?`JOIN customs_bp_agencies a ON a.id=(r.response->>'id')::uuid
   WHERE EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=a.project_id)`:
@@ -583,7 +635,7 @@ function register({app,pool,permitted,csrf}){
    return {number:snapshot.number,content:E.content(snapshot)};
   }));
   app.patch(url+'/:id',{preHandler:[permission,csrf]},req=>B.mutate(pool,req,c=>editArchive(c,req)));
-  if(!co)app.post(url+'/:id/sync',{preHandler:[permission,csrf]},req=>B.mutate(pool,req,async c=>{
+  app.post(url+'/:id/sync',{preHandler:[permission,csrf]},req=>B.mutate(pool,req,async c=>{
    keys(req.body,{revision:0});
    const result=await synchronizeArchive(c,req,B.uuid(req.params.id),{expected:B.version(req.body.revision)});
    if(!result)throw B.error(409,'BP_SOURCE_PENDING');
@@ -608,4 +660,4 @@ function numberForLoading(order,product,condition='true'){
    ) revision ON true CROSS JOIN LATERAL (SELECT coalesce(nullif(revision.number,''),d.document_no) number) bp
    WHERE ${condition} AND d.product_code=${product} AND coalesce(d.current_source_ids,d.source_ids) @> ARRAY[${order}])`;
 }
-module.exports={register,allowed,totals,syncAfterCopperIssue,numberForLoading};
+module.exports={register,allowed,totals,syncAfterCopperIssue,syncAfterTransportApproval,numberForLoading};

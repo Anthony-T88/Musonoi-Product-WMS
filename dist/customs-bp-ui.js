@@ -11,7 +11,7 @@ window.CustomsBP={
    BP_CUSTOMER_MISMATCH:['同一张BP表只能选择同一客户的批次。','Choose lots for a single customer per BP sheet.'],
    BP_NOT_FOUND:['BP表不存在或超出查看范围。','This BP sheet is unavailable in your scope.'],
    BP_SOURCE_CHANGED:['选中单据的审批或数据已变化，请重新选择并生成预览。','A selected document or approval changed. Select the lots again.'],
-   BP_SOURCE_PENDING:['请等待同批同捆重新出库终审。捆包或批次有变化时，请在BP表内修改批次。','Wait for final stock issue for the same lots and bundles. If the selection changed, use Change Lots on the BP sheet.'],
+   BP_SOURCE_PENDING:['如有已获批的运输更正，请在 BP 列表同步出库数据。退回的同批同捆需重新出库终审。捆包或批次有变化时，请修改批次。','Sync approved transport corrections from the BP list. Returned lots with the same bundles require final stock issue again. If the selection changed, use Change Lots.'],
    BP_REQUIRED_DETAILS:['装车单缺少车头号、件数或重量，请补齐来源单据后重试。','Complete the truck plate, package count or weights on the loading order and try again.'],
    BP_DECLARATION_REQUIRED:['请选择运输方式、出境口岸、清关代理和签署日期。','Select the transport mode, exit border, customs agency and signature date.'],
    BP_TEMPLATE_FIELDS_REQUIRED:['请填写所有模板固定资料。','Complete all fixed template fields.'],

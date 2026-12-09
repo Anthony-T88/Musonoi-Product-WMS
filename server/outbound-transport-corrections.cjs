@@ -103,6 +103,8 @@ function register({app,pool,permitted,csrf,cobaltExecutionEnabled}){
    return result(row,x.scope);
   }));
   app.post(base+'/:correction/review',{preHandler:[read,csrf]},req=>mutate(req,async c=>{
+   // BP mutations take the inventory lock before locking a document or loading order.
+   if(cobalt(req))await c.query('SELECT pg_advisory_xact_lock(24000)');
    const id=B.uuid(req.params.id),x=await snapshot(c,req,id,true),correction=B.uuid(req.params.correction);
    const body=fields(req.body,['version','decision','note']);
    if(!['APPROVED','REJECTED'].includes(body.decision))throw invalid(400,'INPUT');
@@ -118,6 +120,7 @@ function register({app,pool,permitted,csrf,cobaltExecutionEnabled}){
     ${stage}_by=$3,${stage}_at=clock_timestamp(),${stage}_note=$4 WHERE id=$1 RETURNING *`,
     [correction,state,req.user.id,note(body.note,rejected)]);
    await audit(c,req,stage+(rejected?'_rejected':'_approved'),row,prior,x.scope);
+   if(state==='APPROVED')await require('./customs-bp.cjs').syncAfterTransportApproval(c,req,id);
    return result(row,x.scope);
   }));
  }

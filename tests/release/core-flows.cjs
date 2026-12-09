@@ -580,7 +580,15 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    const logisticsTransport=await api(transportReview,'logistics_manager',yes);
    const linkedPlan='/cobalt/loading/plans/'+originalTransport.plan_id;
    assert.equal((await api(linkedPlan)).plan.vehicle_no,originalTransport.transport.vehicle_no);
+   const {rows:[{id:bpId}]}=await c.query(`SELECT id FROM customs_bp_documents
+    WHERE product_code='CO_HYDROXIDE' AND coalesce(current_source_ids,source_ids) @> ARRAY[$1::uuid]`,[matched.order.id]);
+   const bpArchive='/cobalt/customs/bp/'+bpId,priorBP=await api(bpArchive);
    await api(transportReview,'production_manager',{...yes,version:logisticsTransport.version});
+   const refreshedBP=await api(bpArchive);
+   assert.equal(refreshedBP.revision,priorBP.revision+1);
+   assert.equal(refreshedBP.number,priorBP.number);
+   assert.equal(refreshedBP.rows.find(row=>row.id===matched.order.id).trailer_one,replacement.trailer_one);
+   assert.equal(refreshedBP.source_pending,false);
    const correctedPlan=await api(linkedPlan);
    assert.deepEqual(correctedPlan.plan.corrected_transport,replacement);
    assert.equal(correctedPlan.plan.vehicle_no,replacement.vehicle_no);
