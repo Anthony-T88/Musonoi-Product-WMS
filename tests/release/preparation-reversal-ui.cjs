@@ -203,6 +203,30 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
       assert.deepEqual(await months.allTextContents(),labels);
       assert.equal(await progress.locator('thead th').count(),7);
       assert.equal(await months.first().getAttribute('aria-pressed'),'true');
+      const emptyMonth=await period.getAttribute('datetime');
+      let refreshes=0;
+      const countRefresh=request=>{if(/\/api\/v1\/preparation-plans(?:\/progress)?$/.test(new URL(request.url()).pathname))refreshes++;};
+      page.on('request',countRefresh);
+      await page.locator('#preparation-plan-filter input[name=batch_no]').fill('unsaved filter');
+      for(const [language,heading] of [['en','Monthly Preparation Progress by Customer'],['fr','Avancement mensuel de la préparation par client'],['zh-CN','客户月度备货进度']]){
+       await page.evaluate(language=>I18n.change(language),language);
+       await progress.getByRole('heading',{name:new RegExp(heading)}).waitFor();
+       assert.equal(await period.getAttribute('datetime'),emptyMonth);
+       assert.equal(await months.first().getAttribute('aria-pressed'),'true');
+       assert.equal(await progress.locator('[aria-busy=true]').count(),0);
+       if(language==='fr'){
+        const label=await page.evaluate(()=>{
+         const fragment='提交装车审核',had=I18n.protected.has(fragment);
+         I18n.protected.add(fragment);
+         try{return I18n.translate('保存并提交装车审核',true);}
+         finally{if(!had)I18n.protected.delete(fragment);}
+        });
+        assert.equal(label,'Enregistrer et soumettre le chargement à validation');
+       }
+       assert.equal(await page.locator('#preparation-plan-filter input[name=batch_no]').inputValue(),'unsaved filter');
+      }
+      page.off('request',countRefresh);
+      assert.equal(refreshes,0);
       await months.last().click();
       await progress.locator('tbody th').first().waitFor();
       assert.equal(await period.getAttribute('datetime'),selected);

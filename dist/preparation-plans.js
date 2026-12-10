@@ -261,9 +261,9 @@ window.PreparationPlans={
   return UI46Pages.factList(rows.map(([z,e,value])=>[t(z,e),esc(value||'—')]));
  },
  progressPanel(){
-  const t=this.t,headings=[['客户','Customer'],['销售计划量（吨）','Sales Plan (MT)'],['有效备货计划（批）','Active Preparation Plans (Lots)'],
-   ['备货完成（批）','Preparation Complete (Lots)'],['正式出库（吨）','Stock Issue (MT)'],
-   ['未出库有效备货（吨）','Effective Unissued Preparation (MT)'],['可再备（吨）','Remaining Preparation (MT)']];
+  const t=this.t,headings=[['客户','Customer'],['销售计划量（吨）','Planned Sales Volume (MT)'],['有效备货计划（批）','Active Preparation Lots'],
+   ['备货完成（批）','Completed Preparation Lots'],['正式出库（吨）','Stock Issue (MT)'],
+   ['未出库有效备货（吨）','Prepared Stock Not Yet Issued (MT)'],['可再备（吨）','Remaining Preparation Capacity (MT)']];
   return '<section id="preparation-progress" class="panel preparation-progress" aria-labelledby="preparation-progress-title">'+
    '<div class="preparation-progress-head"><h2 id="preparation-progress-title">'+t('客户月度备货进度','Monthly Preparation Progress by Customer')+' <span class="preparation-progress-period" aria-live="polite"><span aria-hidden="true">·</span> <time></time></span></h2>'+
    '<div class="preparation-progress-months" role="group" aria-label="'+t('统计月份','Reporting Month')+'"></div></div>'+
@@ -277,6 +277,7 @@ window.PreparationPlans={
  },
  progressMonths(panel,last){
   const t=this.t,months=panel.querySelector('.preparation-progress-months');
+  this.listView.progress.last=last;
   const [year,number]=last.split('-').map(Number);
   const shift=offset=>new Date(Date.UTC(year,number-1+offset,1)),key=date=>date.toISOString().slice(0,7);
   const button=(label,click,description)=>{
@@ -289,39 +290,70 @@ window.PreparationPlans={
     el.dataset.progressMonth=month;return el;}),
    button('›',()=>page(3,1),t('更晚月份','Next Months')));
  },
- async loadProgress(panel,month){
+ renderProgress(panel,state){
+  const {month,data,error,loading}=state;
+  panel.dataset.month=month;
   const t=this.t,body=panel.querySelector('.preparation-progress-body'),rows=body.querySelector('tbody'),totalRow=body.querySelector('tfoot');
   const message=(value,role='status')=>{rows.innerHTML='<tr><td colspan="7" class="preparation-progress-message" role="'+role+'">'+esc(value)+'</td></tr>';};
-  const request=String(Number(panel.dataset.request||0)+1);
-  panel.dataset.request=request;panel.dataset.month=month;
   const period=panel.querySelector('.preparation-progress-period time');
   period.dateTime=month;period.textContent=this.progressMonthLabel(month);
-  const current=()=>panel.isConnected&&panel.dataset.request===request;
   for(const button of panel.querySelectorAll('[data-progress-month]'))button.setAttribute('aria-pressed',String(button.dataset.progressMonth===month));
-  body.setAttribute('aria-busy','true');totalRow.hidden=true;
-  message(t('正在读取备货进度…','Loading preparation progress…'));
+  totalRow.hidden=true;
+  if(loading){body.setAttribute('aria-busy','true');message(t('正在读取备货进度…','Loading preparation progress…'));return;}
+  body.removeAttribute('aria-busy');
+  if(error){message(I18n.translate(error.message,true),'alert');return;}
+  if(!data.items.length){message(t('该月暂无计划或备货记录。','No sales plans or preparation records for this month.'));return;}
+  const amount=value=>value==null?'—':Tonnes.format(value,true);
+  const metric=(key)=>Tonnes.sum(data.items.map(row=>row[key]));
+  const total={customer_name:t('合计','Total'),valid:data.items.reduce((n,row)=>n+row.valid,0),complete:data.items.reduce((n,row)=>n+row.complete,0),
+   awaiting:data.items.reduce((n,row)=>n+row.awaiting,0),planned:metric('planned'),maximum:metric('maximum'),posted:metric('posted'),assigned:metric('assigned'),available:metric('available'),overage:metric('overage')};
+  const row=r=>{
+   const amountText=esc(amount(r.available));
+   const pending=r.awaiting?'<small class="preparation-progress-pending">'+(r.available==null?t('待核算','Awaiting calculation'):t('暂估 · 待核算','Estimate · Awaiting calculation'))+'</small>':'';
+   const positiveOver=Number(r.overage)>0,over=positiveOver?'<strong class="preparation-progress-over">'+t('超 ','Over ') + esc(amount(r.overage))+'</strong>':'';
+   const quota=over+(r.available!=null?'<'+(positiveOver?'small':'strong')+'>'+(!positiveOver?'':t('其他计划可再备','Remaining in other plans')+' ')+amountText+'</'+(positiveOver?'small':'strong')+'>':'')+pending;
+   return '<tr><th scope="row">'+esc(r.customer_name)+'</th><td>'+esc(amount(r.planned))+(r.maximum==null?'':'<small>'+t('允许上限','Limit')+' '+esc(amount(r.maximum))+'</small>')+'</td><td>'+esc(r.valid)+'</td><td>'+esc(r.complete)+'</td><td>'+esc(amount(r.posted))+'</td><td>'+esc(amount(r.assigned))+'</td><td>'+(quota||'—')+'</td></tr>';
+  };
+  rows.innerHTML=data.items.map(row).join('');
+  totalRow.innerHTML=row(total);totalRow.hidden=false;
+ },
+ async loadProgress(panel,month){
+  const view=this.listView,state=view.progress;
+  const request=Symbol();
+  Object.assign(state,{month,request,loading:true,error:null});
+  this.renderProgress(panel,state);
   try{
    const data=await API.request(this.api()+'/progress?'+new URLSearchParams({month}));
-   if(!current())return;
-   if(!data.items.length){message(t('该月暂无计划或备货记录。','No sales plans or preparation records for this month.'));return;}
-   const amount=value=>value==null?'—':Tonnes.format(value,true);
-   const metric=(key)=>Tonnes.sum(data.items.map(row=>row[key]));
-   const total={customer_name:t('合计','Total'),valid:data.items.reduce((n,row)=>n+row.valid,0),complete:data.items.reduce((n,row)=>n+row.complete,0),
-    awaiting:data.items.reduce((n,row)=>n+row.awaiting,0),planned:metric('planned'),maximum:metric('maximum'),posted:metric('posted'),assigned:metric('assigned'),available:metric('available'),overage:metric('overage')};
-   const row=r=>{
-    const amountText=esc(amount(r.available));
-    const pending=r.awaiting?'<small class="preparation-progress-pending">'+(r.available==null?t('待核算','Awaiting calculation'):t('暂估 · 待核算','Estimate · Awaiting calculation'))+'</small>':'';
-    const positiveOver=Number(r.overage)>0,over=positiveOver?'<strong class="preparation-progress-over">'+t('超 ','Over ') + esc(amount(r.overage))+'</strong>':'';
-    const quota=over+(r.available!=null?'<'+(positiveOver?'small':'strong')+'>'+(!positiveOver?'':t('其他计划可再备','Remaining in other plans')+' ')+amountText+'</'+(positiveOver?'small':'strong')+'>':'')+pending;
-    return '<tr><th scope="row">'+esc(r.customer_name)+'</th><td>'+esc(amount(r.planned))+(r.maximum==null?'':'<small>'+t('允许上限','Limit')+' '+esc(amount(r.maximum))+'</small>')+'</td><td>'+esc(r.valid)+'</td><td>'+esc(r.complete)+'</td><td>'+esc(amount(r.posted))+'</td><td>'+esc(amount(r.assigned))+'</td><td>'+(quota||'—')+'</td></tr>';
-   };
-   rows.innerHTML=data.items.map(row).join('');
-   totalRow.innerHTML=row(total);totalRow.hidden=false;
-  }catch(error){if(current())message(error.message,'alert');}
-  finally{if(current())body.removeAttribute('aria-busy');}
+   if(state.request===request)state.data=data;
+  }catch(error){if(state.request===request)state.error=error;}
+  finally{
+   if(state.request===request){
+    state.loading=false;
+    const current=$('preparation-progress');
+    if(this.listView===view&&current&&this.listKey()===view.key)this.renderProgress(current,state);
+   }
+  }
+ },
+ listKey(){return CurrentUser.id+'|'+ProductContext.code+'|'+location.pathname+location.search;},
+ refreshListLanguage(){
+  const view=this.listView;
+  if(!view||view.key!==this.listKey()||!$('preparation-plan-filter'))return;
+  const filter=[...$('preparation-plan-filter').elements].filter(input=>input.name).map(input=>[input.name,input.value]);
+  const selected=new Set([...document.querySelectorAll('[data-preparation-select]:checked')].map(input=>input.value));
+  const active=document.activeElement;
+  const focused=active?.dataset.progressMonth||active?.name;
+  this.drawList(view,{filter,selected,focused});
  },
  async list(){
-  const t=this.t,q=new URLSearchParams(location.search),d=await API.request(this.api()+'?'+q);
+  const key=this.listKey(),q=new URLSearchParams(location.search),d=await API.request(this.api()+'?'+q);
+  if(key!==this.listKey())return;
+  const month=q.get('shipment_month')||BusinessTime.today().slice(0,7);
+  const view={key,q,d,progress:{last:month,month}};
+  this.listView=view;
+  this.drawList(view);
+ },
+ drawList({q,d,progress},preserve){
+  const t=this.t;
   const status=['DRAFT','PENDING','APPROVED','REJECTED','CANCELLED'].map(s=>'<option value="'+s+'" '+(s===q.get('state')?'selected':'')+'>'+this.state(s)+'</option>').join('');
   const headings=[['备货批次号','Preparation Lot Number'],['销售计划','Sales Plan'],['发运月','Shipment Month'],['客户','Customer'],['审批状态','Review Status'],['计划状态','Plan Status']];
   const operations=[['submit','submit',t('一键提交审核','Submit Selected')],['approve','review',t('一键审批','Approve Selected')]];
@@ -344,8 +376,10 @@ window.PreparationPlans={
    '<p id="preparation-bulk-error" class="wms-feedback error" role="alert"></p>'+
    ExportLicenses.table(headings,rows,'preparation-plans-table',true)+CobaltStockUI.pager(d.page,d.total,d.page_size)+'</section>');
   if(showProgress){
-   const panel=$('preparation-progress'),month=q.get('shipment_month')||BusinessTime.today().slice(0,7);
-   this.progressMonths(panel,month);this.loadProgress(panel,month);
+   const panel=$('preparation-progress');
+   this.progressMonths(panel,progress.last);
+   if(preserve)this.renderProgress(panel,progress);
+   else this.loadProgress(panel,progress.month);
   }
   $('preparation-plan-filter').onsubmit=e=>{e.preventDefault();Router.go(this.route+'?'+new URLSearchParams(new FormData(e.target)));};
   if($('preparation-plan-create'))$('preparation-plan-create').onclick=()=>Router.go(this.route+'/new');
@@ -370,6 +404,15 @@ window.PreparationPlans={
    }catch(error){if($('preparation-bulk-error'))$('preparation-bulk-error').textContent=error.message;}
    finally{working=false;sync();}
   };
+  if(preserve){
+   for(const [name,value] of preserve.filter)$('preparation-plan-filter').elements[name].value=value;
+   for(const input of checks)input.checked=preserve.selected.has(input.value);
+   if(preserve.focused){
+    const selector='[data-progress-month="'+CSS.escape(preserve.focused)+'"]';
+    ($('preparation-plan-filter').elements[preserve.focused]||document.querySelector(selector))?.focus({preventScroll:true});
+   }
+   sync();
+  }
   CobaltStockUI.bindPager(d);ProductContext.dirty=false;
  },
  async detail(id){

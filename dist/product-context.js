@@ -59,6 +59,8 @@ window.ProductContext={code:'CU_CATHODE',ready:false,switching:false,dirty:false
    [...box.children].forEach((button,index)=>{button.textContent=names[index];});
    if(changed&&location.pathname.startsWith('/customs/')){
     CustomsWorkspace.language().catch(error=>notify(error.message));
+   }else if(location.pathname===window.PreparationPlans?.route){
+    if(changed)PreparationPlans.refreshListLanguage();
    }else if(sharedDocument()){
     if(changed&&!editing())Router.show();
    }else if(window.HistoricalMovements?.documentRoute(location.pathname)){

@@ -206,7 +206,31 @@ function outcome(metrics,errors,status){
  return 'rendered';
 }
 
-async function scan({out,phase='current',mode='full'}){
+async function visibleLocaleText(page){
+ return page.evaluate(()=>{
+  const selector='label,button,option,h1,h2,h3,h4,summary,legend,th,td,dt,dd,caption,[role=alert],[role=status],a,p,small,.status-pill';
+  const exclude='script,style,template,textarea,code,pre,[hidden],#task-notice,[data-language]';
+  const text=[],root=document.querySelector('body'),seen=new Set();
+  const add=(element,value,source=value)=>{
+   const clean=String(value||'').replace(/\s+/g,' ').trim();
+   if(!clean||clean.length>500||!/[\p{L}]/u.test(clean)||I18n.protected.has(clean)||seen.has(clean))return;
+   seen.add(clean);text.push({tag:element.tagName.toLowerCase(),text:clean,...(source!==value?{source:source.trim()}:{} )});
+  };
+  for(const element of root.querySelectorAll(selector)){
+   if(element.closest(exclude)||element.tagName!=='OPTION'&&!element.getClientRects().length||
+     element.tagName==='OPTION'&&!element.parentElement.getClientRects().length)continue;
+   for(const child of element.childNodes)if(child.nodeType===Node.TEXT_NODE)add(element,child.textContent,I18n.original.get(child)?.source||child.textContent);
+   for(const name of ['aria-label','placeholder','title'])add(element,element.getAttribute(name));
+  }
+  for(const element of root.querySelectorAll('input[placeholder],input[aria-label]')){
+   if(element.closest(exclude)||!element.getClientRects().length)continue;
+   add(element,element.placeholder);add(element,element.getAttribute('aria-label'));
+  }
+  return text;
+ });
+}
+
+async function scan({out,phase='current',mode='full',localization=false}){
  fs.mkdirSync(out,{recursive:true});
  const f=E.fixture(),client=new Client(E.options(f.database));
  await client.connect();
@@ -215,7 +239,10 @@ async function scan({out,phase='current',mode='full'}){
  const port=Number(process.env.WMS_UIUX_PORT||4394);
  if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Invalid local UI audit port');
  const origin='http://127.0.0.1:'+port,config={...E.appConfig(f.database),port,origin,trustedProxyIps:'127.0.0.1'};
- const routes=R.pages(ids),specs=new Map(routes.map(s=>[s.key,s])),required=M.matrix(mode);
+ const routes=R.pages(ids),specs=new Map(routes.map(s=>[s.key,s]));
+ const matrix=M.matrix(mode);
+ const required=localization?[...new Map(matrix.filter(row=>['guest','admin'].includes(row.role))
+  .map(row=>[[row.key,row.product,row.language].join('/'),{...row,size:baseSize,screenshot:false}])).values()]:matrix;
  const app=await require('../../server/app.cjs').build({config});
  let browser;
  const commit=execFileSync('git',['rev-parse','HEAD'],{cwd:E.root,encoding:'utf8'}).trim();
@@ -241,8 +268,13 @@ async function scan({out,phase='current',mode='full'}){
    const {screenshot,...row}=entry;
    const checks=M.selectors(row.key,row.product,M.expectedLanding(spec,row.product,ids));
    row.renderedUrl=M.comparable(page.url());
-   row.metrics=failure?{}:await inspect(page,row.role==='guest',checks,row.key==='password-dialog'?'#dialog[open]':'');
-   row.outcome=failure?'failed':outcome(row.metrics,errors,httpStatus);
+   row.metrics=failure||localization?{}:await inspect(page,row.role==='guest',checks,row.key==='password-dialog'?'#dialog[open]':'');
+   if(localization&&!failure){
+    row.visibleText=await visibleLocaleText(page);
+    row.localizedDocument=await page.evaluate(()=>document.documentElement.lang);
+    row.documentTitle=await page.title();
+   }
+   row.outcome=failure?'failed':localization?(errors.length||httpStatus>=500||row.localizedDocument!==row.language?'failed':row.denied?'denied':row.visibleText.length?'rendered':'failed'):outcome(row.metrics,errors,httpStatus);
    row.httpStatus=httpStatus;row.errors=[...errors];
   if(entry.apiDenial){
    row.apiPath=M.protectedEndpoint(row.key,ids);
@@ -252,10 +284,10 @@ async function scan({out,phase='current',mode='full'}){
   }
    if(failure)row.reason=failure;
    evidence.cases.push(row);
-   const anomalous=row.outcome!==(row.denied?'denied':'rendered')||row.outcome==='rendered'&&(
+   const anomalous=!localization&&(row.outcome!==(row.denied?'denied':'rendered')||row.outcome==='rendered'&&(
     row.renderedUrl!==M.expectedLanding(spec,row.product,ids)||Object.values(row.metrics.verifiedControls).some(v=>!v)||
     row.metrics.overflow>2||row.metrics.actionClips.length||row.metrics.filterClips.length||row.metrics.noName.length||
-    row.metrics.duplicates.length||row.metrics.contrastCandidates.length||row.metrics.forbiddenFields.length);
+    row.metrics.duplicates.length||row.metrics.contrastCandidates.length||row.metrics.forbiddenFields.length));
    try{
     if(screenshot&&(row.outcome==='rendered'||entry.apiDenial&&row.outcome==='denied'))await capture(page,row);
     if(anomalous&&!row.screenshot)await capture(page,row,true);
@@ -352,8 +384,8 @@ async function scan({out,phase='current',mode='full'}){
 if(require.main===module){
  const [, , phase='current',target,...flags]=process.argv;
  const out=target||path.join(E.runtime,'uiux',phase);
- if(flags.some(flag=>flag!=='--quick'))throw Error('Usage: uiux-audit.cjs PHASE OUTPUT [--quick]');
- scan({phase,out:path.resolve(out),mode:flags.includes('--quick')?'quick':'full'}).then(e=>{
+ if(flags.some(flag=>!['--quick','--localization'].includes(flag)))throw Error('Usage: uiux-audit.cjs PHASE OUTPUT [--quick|--localization]');
+ scan({phase,out:path.resolve(out),mode:flags.includes('--quick')?'quick':'full',localization:flags.includes('--localization')}).then(e=>{
   console.log(JSON.stringify({phase,mode:e.mode,out,routeCases:e.routes.length,registered:e.registered.length,unmapped:e.unmapped.length,attempts:e.cases.length,screenshots:e.screenshots.length}));
  }).catch(e=>{console.error(e.stack);process.exitCode=1;});
 }

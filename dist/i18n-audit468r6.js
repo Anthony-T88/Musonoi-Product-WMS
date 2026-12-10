@@ -1,6 +1,21 @@
 'use strict';
 // Exact labels from the existing bilingual UI owners.
 Object.assign(TRANSLATIONS.en,{
+ "未检斤":"Not Weighed",
+ "刷新并核对最新记录":"Refresh and Check Latest Records",
+ "保存并提交装车审核":"Save and Submit for Loading Review",
+ "业务记录与历史依据":"Activity and Historical Evidence",
+ "原始净重（吨）":"Original Net Weight (MT)",
+ "批次":"Batch",
+ "当前截止时间与授权筛选范围内暂无记录。":"No records within this cutoff and authorized scope.",
+ "数据库库存明细，点击列标题排序":"Inventory details from the database. Click a column heading to sort.",
+ "搜索捆包号、批次或客户":"Search by bundle number, production batch or customer",
+ "使用中的货位、仓库或堆场不能直接停用；变更需通过服务端权限与版本校验。":"Locations, warehouses and yards in use cannot be deactivated. Changes require server authorization and version validation.",
+ "保存整批草稿":"Save all rows as draft",
+ "客户Musonoi、新生产捆包堆存区自动指定；生产批次自动解析，无重量录入。":"Musonoi is the customer. The new production storage area is assigned automatically. Production batches are read from the bundle numbers. Weights are recorded during preparation.",
+ "关联装车单：独立检斤；正式出库请从装车详情登记本车检斤。":"Independent weighing is available here. For a stock issue, record the truck weight from the loading order details.",
+ "历史出库审批记录":"Stock Issue Approval History",
+ "待生产确认":"Awaiting production confirmation",
  "已审批计划须由原提交人申请关闭":"The original submitter must request closure",
  "待发运":"Awaiting Shipment",
  "销售履约":"Sales Fulfilment",

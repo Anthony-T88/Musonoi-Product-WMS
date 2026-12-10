@@ -32,7 +32,7 @@ window.OverviewAnalysis={
  historyNotice(window,unavailable=false){
   if(!window?.history_started_at)return '';
   const time=BusinessTime.display(window.history_started_at),t=this.t;
-  return t('库存记录可追溯至 ','Inventory records start on ')+time+t('（卢本巴希时间）。',' (Lubumbashi time).')+
+  return t('库存记录可追溯至 ','Inventory records start on ')+time+t('（卢本巴希时间）。',' (Lubumbashi time). ')+
     (unavailable?t('所选期间没有可追溯的数据，请选择此时点或之后的日期。','The selected period has no traceable data. Choose this date or a later one.'):
     window.history_unavailable?t('所选截止日的库存无法追溯。趋势按所选期间的已确认单据显示。','Inventory is unavailable at the selected cutoff. Trends use confirmed documents in the selected period.'):
     window.partial?t('库存快照从该时点起可查，单据趋势按所选期间统计。','Inventory snapshots are available from this time. Document trends use the selected period.'):'');

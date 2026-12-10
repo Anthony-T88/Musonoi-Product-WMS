@@ -695,7 +695,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "scoped customer filtering, approval badge and customer monthly preparation progress",
+      "state": "scoped customer filtering, approval badge, and monthly progress preserved during Chinese, English and French language changes",
       "template": "/preparation/work-plans"
     },
     {

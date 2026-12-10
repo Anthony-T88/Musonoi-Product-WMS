@@ -64,7 +64,7 @@ window.Permissions469R2={
   const roleNames=roles=>roles.map(code=>Accounts.roleName(code)).join(' / ');
   for(const input of table.querySelectorAll('input[value]')){
    const definition=catalog[input.value],label=input.closest('label'),span=label.querySelector('span'),name=this.names[input.value];if(!definition||!span)continue;
-   const full=t(definition.zh,definition.en),short=name?t(...name):full;input.setAttribute('aria-label',full);span.dataset.noI18n='';span.dataset.permissionLanguage=I18n.language;
+   const full=t(definition.zh,definition.en),short=name?t(...name):full;label.dataset.noI18n='';input.setAttribute('aria-label',full);span.dataset.noI18n='';span.dataset.permissionLanguage=I18n.language;
    const notes=[],fixed=definition.roles,cobalt=definition.product_roles?.CO_HYDROXIDE,copper=definition.product_roles?.CU_CATHODE;
    if(fixed)notes.push(t('建议岗位：','Suggested roles:')+' '+roleNames(fixed));
    if(cobalt)notes.push(t('钴业务建议岗位：','Suggested roles for cobalt:')+' '+roleNames(cobalt));

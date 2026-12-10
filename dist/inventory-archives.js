@@ -189,7 +189,7 @@ window.InventoryArchives={
    ['规划货位','Planned Location',b.planned_location],['取样状态','Sampling Status',Inventory.samplingState(b)],
    ['检斤状态','Weighing Status',b.final_weighed===false?t('待检斤','Awaiting Weighing'):b.weight==null?t('未知重量','Unknown Weight'):t('已知重量','Known Weight')],
    ['包装重量（MT）','Packaging (MT)',weight(b.packaging_weight)],['重量规则','Weight Rule',b.weight_rule_version],
-   ['原始净重（MT）','Original Net (MT)',weight(b.original_weight)],['入库单号','Receipt No.',b.receipt_code],
+   ['原始净重（MT）','Original Net Weight (MT)',weight(b.original_weight)],['入库单号','Receipt No.',b.receipt_code],
    ['入库确认时间','Receipt Confirmation',b.confirmed_at?BusinessTime.display(b.confirmed_at):null],
    ['装车单号','Loading Order',b.loading_document_no||loading?.code],['出库时间','Stock Issue Time',dispatch?.at?BusinessTime.display(dispatch.at):null]
   ]);

@@ -4,6 +4,8 @@ const languageNames = Object.freeze({ 'zh-CN': '中文', en: 'English', fr: 'Fra
 const savedLanguage = localStorage.getItem('musonoi-language');
 const escapeExpression = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const localeKey = value => value.trim().replace(/[‘’]/g,"'").replace(/\s*([()])\s*/g,'$1').replace(/\s+/g,' ').toLowerCase();
+
 window.I18n = {
  languageNames,
  languageSelectorLabel: '语言/Language',
@@ -35,7 +37,7 @@ window.I18n = {
  french(value, compose = true) {
   if (typeof value !== 'string' || !value.trim()) return value;
   const key = value.trim();
-  const exact = TRANSLATIONS.fr?.[key] ?? this.frenchIndex.get(key.toLowerCase());
+  const exact = TRANSLATIONS.fr?.[key] ?? this.frenchExact.get(localeKey(key));
   if (typeof exact === 'string') {
    const start = value.indexOf(key);
    return value.slice(0,start) + exact + value.slice(start+key.length);
@@ -57,6 +59,15 @@ window.I18n = {
    return text.replace(/（Packing\s*List\s*No[.]?）|\(Packing\s*List\s*No[.]?\)/gi,'')
     .replace(/Packing\s*List\s*No[.]?/gi,'装箱单号').replace(/Packing\s*List/gi,'装箱单');
   }
+  const literal=text.trim();
+  if(!this.protected.has(literal)){
+   const english=Object.hasOwn(TRANSLATIONS.en,literal)?TRANSLATIONS.en[literal]:literal;
+   const french=this.language==='fr'?this.frenchExact.get(localeKey(english)):undefined;
+   if(english!==literal||french!==undefined){
+    const start=text.indexOf(literal),translated=(french??english).replaceAll('吨','MT');
+    return text.slice(0,start)+translated+text.slice(start+literal.length);
+   }
+  }
   let value=text;
   const protectedValues=[];
   for (const item of ui&&this.language!=='fr'?[]:this.protected) {
@@ -71,7 +82,7 @@ window.I18n = {
    const start=value.indexOf(key);
    value=value.slice(0,start)+TRANSLATIONS.en[key]+value.slice(start+key.length);
   } else value=value.replace(this.pattern, phrase=>' '+TRANSLATIONS.en[phrase]+' ').replace(/ {2,}/g,' ').trim();
-  value=value.replace(/\bt\b/g,'MT').replaceAll('吨','MT');
+  value=value.replaceAll('吨','MT');
   if (this.language==='fr') value=this.french(value,ui||hasChinese);
   return value.replace(/⟦(\d+)⟧/g,(_,id)=>protectedValues[Number(id)]);
  },
@@ -179,7 +190,9 @@ window.I18n = {
  },
  init() {
   this.pattern=new RegExp(Object.keys(TRANSLATIONS.en).filter(Boolean).sort((a,b)=>b.length-a.length).map(escapeExpression).join('|'),'g');
-  this.frenchIndex=new Map(Object.entries(TRANSLATIONS.fr||{}).map(([phrase,value])=>[phrase.toLowerCase(),value]));
+  const frenchEntries=Object.entries(TRANSLATIONS.fr||{});
+  this.frenchExact=new Map(frenchEntries.map(([phrase,value])=>[localeKey(phrase),value]));
+  this.frenchIndex=new Map(frenchEntries.map(([phrase,value])=>[phrase.toLowerCase(),value]));
   const phrases=[...this.frenchIndex.keys()].filter(value=>/\p{L}/u.test(value)).sort((a,b)=>b.length-a.length);
   if (phrases.length) this.frenchPattern=new RegExp('(?<![\\p{L}\\p{N}_])(?:'+phrases.map(escapeExpression).join('|')+')(?![\\p{L}\\p{N}_])','giu');
   this.observer=new MutationObserver(()=>{
