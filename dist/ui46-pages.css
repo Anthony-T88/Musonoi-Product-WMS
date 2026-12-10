@@ -170,3 +170,18 @@ html[data-release-ui="46"] .p46-arrivals :is(th,td){font-size:14px;line-height:1
 .has-nextsteps467>.p46-card-title{display:none;}
 .p46-aside>.nextsteps467{background:#fff;border:1px solid #e1e9e2;border-radius:12px;padding:24px;margin-bottom:0;}
 .loading465-actions>.nextsteps467,.r5-document-actions>.nextsteps467,.p46-action-card>.nextsteps467{margin-bottom:20px;}
+
+#page-content.p46-root .preparation-reopen-card,
+.preparation-reversal-header {
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--uix-gap);
+}
+#page-content.p46-root .preparation-reopen-card > .p46-card-title,
+.preparation-reversal-header > h2 {margin:0}
+#page-content.p46-root .preparation-reopen-card > .business-toolbar,
+#page-content .preparation-reversal-header > .business-toolbar {
+ display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:var(--uix-gap-sm);width:auto;flex:0 1 auto;margin:0;
+}
+#page-content.p46-root .preparation-reopen-card #v261-reopen,
+#page-content .preparation-reversal-header [data-reversal-action] {
+ flex:0 1 auto;width:max-content;max-width:100%;min-height:var(--uix-control);
+}

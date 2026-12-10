@@ -304,7 +304,7 @@ V4.7.6 增量覆盖见[版本验收报告](../v4.7.6/验收报告.md)。新增�
 | co-prep-alias | `/receipts/:id/work` | 钴 | 管理员 | 表格、指标 | 6 / 0 / 0 | 现场逐捆、逐袋或匹配 |
 | preparation | `/preparation` | 铜、钴 | 管理员、现场操作员、现场主管 | 筛选、表格、状态、指标、预览 | 28 / 0 / 0 | 待创建备货单计划数紧邻全部，按产品、授权范围及可执行状态统计。 |
 | preparation-new | `/preparation/new` | 铜、钴 | 管理员 | 骨架、筛选、表格、状态 | 12 / 0 / 0 | — |
-| preparation-unassigned | `/preparation/work-plans/new` | 钴 | 出口主管 | 待分配批量录入、授权仓库、客户和发运月留空 | 复用批量表单 | 装车计划确定归属，释放后可再次分配。 |
+| preparation-unassigned | `/preparation/work-plans/new` | 钴 | 出口主管 | 紧凑的待分配选项与仓库字段、客户和发运月留空 | 复用批量表单 | 装车计划确定归属，释放后可再次分配。 |
 | preparation-plans | `/preparation/work-plans` | 铜、钴 | 管理员、物流经理、现场操作员、出口主管 | 骨架、筛选、待审批角标、状态 | 32 / 0 / 0 | 菜单按当前授权显示待审批数。计划状态显示待创建或关联备货单的实时状态，创建入口位于详情和备货办理页。 |
 | cu-work-plan-detail | `/preparation/work-plans/:id` | 铜 | 管理员 | 骨架、状态 | 10 / 0 / 0 | 共用单据页眉 |
 | co-work-plan-detail | `/preparation/work-plans/:id` | 钴 | 管理员 | 骨架、状态 | 10 / 0 / 0 | 共用单据页眉 |
@@ -321,7 +321,7 @@ V4.7.6 增量覆盖见[版本验收报告](../v4.7.6/验收报告.md)。新增�
 | arrivals | `/loading-plans` | 铜、钴 | 管理员、物流经理、现场操作员 | 骨架、筛选、表单、表格、指标 | 28 / 0 / 0 | — |
 | cu-arrival | `/loading-plans` | 铜 | 管理员 | 骨架、表单 | 6 / 0 / 0 | — |
 | co-arrival | `/loading-plans` | 钴 | 管理员 | 骨架、表单 | 6 / 0 / 0 | — |
-| loading-search | `/loading-plans/query` | 铜、钴 | 管理员 | 骨架、筛选、表单、表格、状态、指标 | 20 / 0 / 0 | — |
+| loading-search | `/loading-plans/query` | 铜、钴 | 管理员 | 骨架、筛选、表单、表格、状态、指标 | 20 / 0 / 0 | 钴查询与到厂登记共用固定入口顺序及对齐方式。 |
 | loading-new | `/loading-plans/new` | 铜、钴 | 管理员 | 骨架、表单 | 12 / 0 / 0 | — |
 | cu-plan-group | `/loading-plans/:id` | 铜 | 管理员 | 骨架 | 6 / 0 / 0 | — |
 | cu-plan-group-edit | `/loading-plans/:id/edit` | 铜 | 管理员 | 骨架、表格 | 6 / 0 / 0 | — |

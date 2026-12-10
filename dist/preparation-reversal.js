@@ -64,10 +64,9 @@ window.PreparationReversal={
   area.hidden=false;
   area.classList.add('preparation-reversal-actions');
   area.dataset.noI18n='';
-  area.innerHTML='<h2>'+t('整批撤销备货','Whole-Batch Preparation Reversal')+'</h2>'+blocked+history+
-   '<p class="error" role="alert"></p><div class="business-toolbar">'+
+  area.innerHTML='<div class="preparation-reversal-header"><h2>'+t('整批撤销备货','Whole-Batch Preparation Reversal')+'</h2><div class="business-toolbar">'+
    (d.can_request?action('request','申请整批撤销备货','Request Whole-Batch Reversal','danger-outline'):'')+
-   (pending&&d.can_review?(d.block?'':action('approve','批准整批撤销','Approve Whole-Batch Reversal','primary'))+action('reject','退回撤销申请','Return Reversal Request','danger-outline'):'')+'</div>';
+   (pending&&d.can_review?(d.block?'':action('approve','批准整批撤销','Approve Whole-Batch Reversal','primary'))+action('reject','退回撤销申请','Return Reversal Request','danger-outline'):'')+'</div></div>'+blocked+history+'<p class="error" role="alert"></p>';
   const run=async(path,body,button,feedback=area.querySelector('[role=alert]'))=>{
    button.disabled=true;
    try{

@@ -3,6 +3,12 @@ window.CobaltSalesUI={
  t:(z,e)=>CobaltUI.t(z,e),can:p=>CobaltUI.can(p),base:'/cobalt/sales',data:null,
  state(s){return this.t(...({OPEN:['执行中','Open'],CLOSED:['已关闭','Closed'],WAITING_ARRIVAL:['待到厂登记','Waiting for Arrival'],WAITING_PLAN:['等待创建装车计划','Waiting for Loading Plan'],PENDING_CONFIRMATION:['待修改确认','Pending Confirmation'],HISTORICAL_ARRIVED:['已到场（历史）','Arrived (Historical)'],CANCELLED:['已取消','Cancelled']}[s]||[s,s]));},
  error(e){if(e.message==='CO_DISPATCH_MONTH_MISMATCH')return this.t('派车月份已变更，请按销售计划刷新','Refresh to use the sales plan shipment month');if(e.message==='CO_LOADING_ARRIVAL_FROZEN')return this.t('车辆已创建装车计划，请在装车计划中处理','This vehicle has a loading plan. Open the plan to continue');const x={CO_SALES_INPUT:['输入字段无效','Invalid input fields'],CO_SALES_NOT_FOUND:['记录不存在或不在授权范围','Record not found or outside your scope'],CO_SALES_STALE:['记录已变化，请保留输入并刷新核对','Record changed. Keep your input and refresh to verify'],CO_SALES_IDENTITY:['产品、客户、合同、仓库和车牌身份不可更改','Product, customer, contract, warehouse and truck identity cannot change'],CO_SALES_LOCKED:['销售计划已关闭或车辆已取消','Sales plan is closed or vehicle is cancelled'],CO_SALES_CONFLICT:['合同、车牌、关联记录或状态冲突，请核对后重试','Contract, truck identity, linked record or state conflict. Verify and retry'],CO_SALES_PREVIEW:['文件变化或尚未确认识别列，请重新预览','File changed or columns are unconfirmed. Preview again'],CO_SALES_MONTH:['请选择有效发运月份','Select a valid shipment month'],CO_SALES_COUNT:['计划车辆数量必须为正整数','Planned vehicle count must be a positive integer'],CO_SALES_CONTRACT_DATE:['合同截止日期不能早于生效日期','Contract end date cannot precede its effective date'],CO_SALES_SCOPE:['项目或仓库不在授权范围','Project or warehouse is outside your scope']};if(/^CO_SALES_.*无效$/.test(e.message))return this.t('请填写有效的必填信息','Enter valid required information');return x[e.message]?this.t(...x[e.message]):CobaltUI.error(e);},
+ yardTabs(active){
+  const t=this.t;
+  return `<nav class="business-toolbar yard-tabs co-yard-tabs" aria-label="${t('装车计划管理','Loading Plan Navigation')}">`+
+   [['arrivals','/loading-plans',t('车辆到厂登记','Vehicle Arrivals')],['plans','/loading-plans/query',t('装车计划查询','Loading Plan Search')]]
+    .map(([key,href,label])=>`<a class="button ${key===active?'primary':'secondary'}" href="${href}"${key===active?' aria-current="page"':''}>${label}</a>`).join('')+'</nav>';
+ },
  nav(){window.UnifiedNavigation?.refresh();},
  page(title,html){this.nav();CobaltUI.page(title,`<div class="co-sales-page">${this.tabs()}${html}</div>`);},
  tabs(){return `<div class="business-toolbar yard-tabs">${this.can('plan:read')?`<a href="/sales-plans" class="button secondary">${this.t('销售计划','Sales Plans')}</a>`:''}${this.can('customer:read')?`<a href="/customers" class="button secondary">${this.t('客户与钴合同','Customers and Cobalt Contracts')}</a>`:''}${this.can('vehicle-arrival:read')?`<a href="/loading-plans" class="button secondary">${this.t('车辆到场登记','Vehicle Arrivals')}</a>`:''}</div>`;},
@@ -67,7 +73,7 @@ window.CobaltSalesUI={
     <td><div class="business-toolbar co-arrival-actions">${register}${plan}</div></td></tr>`;
   });
   CobaltUI.page(t('车辆到厂登记','Vehicle Arrival Registration'),`<div class="co-sales-page shipping-management">
-   <div class="business-toolbar yard-tabs"><a class="button primary" href="/loading-plans">${t('车辆到厂登记','Vehicle Arrivals')}</a><a class="button secondary" href="/loading-plans/query">${t('装车计划查询','Loading Plan Search')}</a></div>
+   ${this.yardTabs('arrivals')}
    <div class="yard-counts">${counts}</div><form id="co-arrival-filter" class="filters"><div class="form-grid">
     <label>${t('发运月份','Shipment Month')}<input name="shipment_month" type="month" value="${esc(q.get('shipment_month'))}"></label>
     <label>${t('业务状态','Workflow Status')}<select name="arrival_state"><option value="">${t('全部','All')}</option>${states.map(([key,z,en])=>'<option value="'+key+'" '+(q.get('arrival_state')===key?'selected':'')+'>'+t(z,en)+'</option>').join('')}</select></label>

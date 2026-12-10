@@ -76,10 +76,11 @@ window.PreparationPlans={
    '<button id="preparation-batch-add" type="button" class="button secondary">'+t('添加一行','Add Row')+'</button>'+
    '<button id="preparation-batch-paste" type="button" class="button secondary" aria-expanded="false" aria-controls="preparation-paste-panel">'+
    t('粘贴批次号','Paste Lot Numbers')+'</button></div></div>'+
-   (ProductContext.isCopper()?'':'<label><input type="checkbox" id="preparation-unassigned"> '+t('待分配备货','Prepare Before Sales Allocation')+'</label>'+
-    '<label class="wms-field" id="preparation-warehouse-field" hidden>'+t('备货仓库','Preparation Warehouse')+
-    '<select id="preparation-warehouse"><option value="">'+t('请选择','Select')+'</option></select></label>')+
-   '<label class="wms-field">'+t('查找可选销售计划','Find Available Sales Plans')+'<input type="search" id="preparation-batch-sales-search" maxlength="160"></label>'+
+   '<div class="preparation-entry-fields">'+
+   (co?'<label class="preparation-allocation-toggle"><input type="checkbox" id="preparation-unassigned"><span>'+t('待分配备货','Prepare Before Sales Allocation')+'</span></label>': '')+
+   (co?'<label class="wms-field" id="preparation-warehouse-field" hidden>'+t('备货仓库','Preparation Warehouse')+
+    '<select id="preparation-warehouse"><option value="">'+t('请选择','Select')+'</option></select></label>':'')+
+   '<label class="wms-field preparation-sales-search">'+t('查找可选销售计划','Find Available Sales Plans')+'<input type="search" id="preparation-batch-sales-search" maxlength="160"></label></div>'+
    '<div id="preparation-paste-panel" class="wms-field" hidden><label for="preparation-paste-text">'+t('批次号（每行一个）','Lot Numbers (one per line)')+'</label>'+
    '<textarea id="preparation-paste-text" rows="3" spellcheck="false"></textarea><div class="business-toolbar">'+
    '<button type="button" class="button secondary" id="preparation-paste-insert">'+t('加入录入表','Add to Table')+'</button>'+
@@ -127,6 +128,7 @@ window.PreparationPlans={
     [...tr.cells].forEach((cell,j)=>{cell.dataset.label=heads[j];});
    });
    $('preparation-batch-add').disabled=data.length>=100;
+   if(unassigned)syncMode();
    schedule();
   }
   function feedback(results){
@@ -259,14 +261,14 @@ window.PreparationPlans={
    }catch(error){if(error.statusCode===409)await validate();throw error;}
   });
   ProductContext.dirty=false;
-  const applyMode=()=>{
+  const syncMode=()=>{
    $('preparation-warehouse-field').hidden=!unassigned.checked;
+   $('preparation-batch-sales-search').closest('label').hidden=unassigned.checked;
    for(const input of tbody.querySelectorAll('[name=sales_plan_id],[name=shipment_month]'))input.disabled=unassigned.checked;
-   schedule();
   };
   const refreshWarehouses=async()=>{
    if(!unassigned)return;
-   unassigned.onchange=()=>{ProductContext.dirty=true;applyMode();};
+   unassigned.onchange=()=>{ProductContext.dirty=true;syncMode();schedule();};
    warehouse.onchange=schedule;
    try{
     const {warehouses}=await API.request(api+'/warehouses');
@@ -274,7 +276,6 @@ window.PreparationPlans={
     if(warehouses.length===1)warehouse.value=warehouses[0].id;
    }catch(error){if(form.isConnected)alert.textContent=translate(error.message);}
   };
-  if(unassigned)new MutationObserver(()=>{for(const input of tbody.querySelectorAll('[name=sales_plan_id],[name=shipment_month]'))input.disabled=unassigned.checked;}).observe(tbody,{childList:true});
   render();await Promise.all([loadSales(),loadOccupied(),refreshWarehouses()]);
  },
  fields(p,includeBatch=true){

@@ -324,7 +324,14 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
     const language=page.locator('.top-actions select[data-language]');
     await language.selectOption('en');
     await section.getByRole('heading',{name:'Whole-Batch Preparation Reversal',exact:true}).waitFor();
-    await page.getByRole('button',{name:'Reopen Preparation (Correct Weight)',exact:true}).waitFor();
+    const reopenButton=page.getByRole('button',{name:'Reopen Preparation (Correct Weight)',exact:true});
+    await reopenButton.waitFor();
+    const [reopenBox,currentBox,reversalBox,reversalTitle]=await Promise.all([
+     reopenButton.boundingBox(),page.locator('.preparation-reopen-card').boundingBox(),
+     section.getByRole('button',{name:'Request Whole-Batch Reversal',exact:true}).boundingBox(),section.locator('h2').boundingBox()
+    ]);
+    assert(reopenBox&&currentBox&&reopenBox.width<currentBox.width/2, JSON.stringify({reopenBox,currentBox,style:await reopenButton.evaluate(n=>({root:n.closest('.p46-root')?.className, card:n.closest('.p46-action-card')?.className, parent:n.parentElement.className,width:getComputedStyle(n).width,flex:getComputedStyle(n).flex}))}));
+    assert(reversalBox&&reversalTitle&&reversalBox.x>reversalTitle.x+reversalTitle.width);
     await section.getByRole('button',{name:'Request Whole-Batch Reversal',exact:true}).click();
     const form=page.locator('#preparation-reversal-form');
     await form.getByLabel('Reason for Reversal').waitFor();

@@ -838,15 +838,36 @@ test('copper and cobalt preparation batches and historical navigation on indepen
     await page.locator('#preparation-plans-table').getByText(fx.item(790).batch_no,{exact:true}).waitFor();
     assert.equal(await page.locator('.wms-batch-created').count(),2);
     if(product==='CO_HYDROXIDE'){
+     await page.setViewportSize({width:1440,height:900});
      await page.locator('#preparation-plan-create').click();
      await page.locator('#preparation-unassigned').check();
      await page.waitForFunction(()=>!!document.querySelector('#preparation-warehouse')?.value);
+     const toggle=page.locator('.preparation-allocation-toggle');
+     const warehouseField=page.locator('#preparation-warehouse-field');
+     const [modeBox,warehouseBox]=await Promise.all([toggle.boundingBox(),warehouseField.boundingBox()]);
+     assert(modeBox&&warehouseBox&&warehouseBox.x>modeBox.x+modeBox.width);
+     assert(await page.locator('#preparation-batch-sales-search').isHidden());
+     await page.setViewportSize({width:390,height:900});
+     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
      assert(await body.locator('[name=sales_plan_id]').isDisabled());
      assert(await body.locator('[name=shipment_month]').isDisabled());
      await body.locator('[name=batch_no]').fill(fx.item(792).batch_no);
      await saveDrafts.click();
      const row=page.locator('#preparation-plans-table tr').filter({hasText:fx.item(792).batch_no});
      await row.getByText('待分配',{exact:true}).waitFor();
+     for(const width of [1440,390]){
+      await page.setViewportSize({width,height:900});
+      await page.goto(origin+'/loading-plans');
+      const tabs=page.locator('.co-yard-tabs');
+      const queryTab=tabs.locator('a[href="/loading-plans/query"]');
+      await queryTab.waitFor();
+      const before=await queryTab.boundingBox();
+      await queryTab.click();
+      await tabs.locator('[aria-current=page][href="/loading-plans/query"]').waitFor();
+      const after=await queryTab.boundingBox();
+      assert(before&&after&&Math.abs(before.x-after.x)<=2);
+      assert(after.x>=0&&after.x+after.width<=width+1);
+     }
     }
     assert.deepEqual(errors,[]);
    }finally{await ctx.close();}
