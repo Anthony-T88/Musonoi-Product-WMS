@@ -76,6 +76,9 @@ window.PreparationPlans={
    '<button id="preparation-batch-add" type="button" class="button secondary">'+t('添加一行','Add Row')+'</button>'+
    '<button id="preparation-batch-paste" type="button" class="button secondary" aria-expanded="false" aria-controls="preparation-paste-panel">'+
    t('粘贴批次号','Paste Lot Numbers')+'</button></div></div>'+
+   (ProductContext.isCopper()?'':'<label><input type="checkbox" id="preparation-unassigned"> '+t('待分配备货','Prepare Before Sales Allocation')+'</label>'+
+    '<label class="wms-field" id="preparation-warehouse-field" hidden>'+t('备货仓库','Preparation Warehouse')+
+    '<select id="preparation-warehouse"><option value="">'+t('请选择','Select')+'</option></select></label>')+
    '<label class="wms-field">'+t('查找可选销售计划','Find Available Sales Plans')+'<input type="search" id="preparation-batch-sales-search" maxlength="160"></label>'+
    '<div id="preparation-paste-panel" class="wms-field" hidden><label for="preparation-paste-text">'+t('批次号（每行一个）','Lot Numbers (one per line)')+'</label>'+
    '<textarea id="preparation-paste-text" rows="3" spellcheck="false"></textarea><div class="business-toolbar">'+
@@ -90,6 +93,8 @@ window.PreparationPlans={
   const form=$(formId),tbody=$('preparation-batch-table').tBodies[0],summary=$('preparation-batch-summary');
   const alert=form.querySelector('[role=alert]'),lookup=$('preparation-occupied-filter'),lookupResults=$('preparation-occupied-results');
   const paste=$('preparation-paste-text'),pastePanel=$('preparation-paste-panel'),pasteButton=$('preparation-batch-paste');
+  const unassigned=$('preparation-unassigned'),warehouse=$('preparation-warehouse');
+  const payload=row=>unassigned?.checked?{batch_no:row.batch_no,warehouse_id:warehouse.value,allocate_at_loading:true}:{...row};
   const salesOptions=new Map();
   const data=[],newRow=(batch_no='',defaults={})=>({batch_no,sales_plan_id:defaults.sales_plan_id||'',shipment_month:defaults.shipment_month||''});
   data.push(newRow());
@@ -144,6 +149,7 @@ window.PreparationPlans={
     const lot=r.batch_no.trim().toUpperCase();
     if(!lot)return {message:t('填写批次号','Enter a lot number'),field:'batch_no',invalid:true};
     if(counts.get(lot)>1)return {message:t('录入表内重复','Duplicate in the entry table'),field:'batch_no',invalid:true};
+    if(unassigned?.checked)return warehouse.value?null:{message:t('选择备货仓库','Choose a preparation warehouse'),invalid:true};
     if(!r.sales_plan_id)return {message:t('选择销售计划','Choose a sales plan'),field:'sales_plan_id',invalid:true};
     if(!r.shipment_month)return {message:t('选择发运月份','Choose a shipment month'),field:'shipment_month',invalid:true};
     return null;
@@ -152,7 +158,7 @@ window.PreparationPlans={
   async function validate(){
    const sequence=++validationSequence,results=localResults(),check=[];
    feedback(results);
-   for(const [index,row] of data.entries())if(!results[index])check.push({index,row:{...row}});
+   for(const [index,row] of data.entries())if(!results[index])check.push({index,row:payload(row)});
    if(!check.length)return results;
    const answer=await API.request(api+'/batch/preview',{method:'POST',body:{items:check.map(x=>x.row)}});
    if(!form.isConnected||sequence!==validationSequence)return null;
@@ -238,12 +244,13 @@ window.PreparationPlans={
    const rows=await validate();
    if(!rows)return;
    const bad=rows.findIndex(r=>r.invalid);
+   if(bad>=0&&unassigned?.checked&&!warehouse.value){warehouse.focus();throw Error(t('选择备货仓库','Choose a preparation warehouse'));}
    if(bad>=0){const r=rows[bad];tbody.rows[bad].querySelector('[name="'+(r.field||'batch_no')+'"]').focus();
     throw Error(t('请修正标记的行后再办理。','Correct the marked rows to continue.'));}
    if(submit&&!await OperationConfirm.ask({title:t('提交整批备货计划审核？','Submit this batch of preparation plans for review?'),
     rows:[[t('计划数量','Plans'),data.length]]}))return;
    try{
-    const saved=await API.request(api+'/batch',{method:'POST',body:{items:data.map(r=>({...r})),submit}});
+    const saved=await API.request(api+'/batch',{method:'POST',body:{items:data.map(payload),submit}});
     this.recent={product:ProductContext.code,ids:saved.items.map(r=>r.id)};
     ProductContext.dirty=false;
     await Router.go(this.route+'?state='+(submit?'PENDING':'DRAFT'));
@@ -252,10 +259,26 @@ window.PreparationPlans={
    }catch(error){if(error.statusCode===409)await validate();throw error;}
   });
   ProductContext.dirty=false;
-  render();await Promise.all([loadSales(),loadOccupied()]);
+  const applyMode=()=>{
+   $('preparation-warehouse-field').hidden=!unassigned.checked;
+   for(const input of tbody.querySelectorAll('[name=sales_plan_id],[name=shipment_month]'))input.disabled=unassigned.checked;
+   schedule();
+  };
+  const refreshWarehouses=async()=>{
+   if(!unassigned)return;
+   unassigned.onchange=()=>{ProductContext.dirty=true;applyMode();};
+   warehouse.onchange=schedule;
+   try{
+    const {warehouses}=await API.request(api+'/warehouses');
+    for(const w of warehouses)warehouse.add(new Option(w.name,w.id));
+    if(warehouses.length===1)warehouse.value=warehouses[0].id;
+   }catch(error){if(form.isConnected)alert.textContent=translate(error.message);}
+  };
+  if(unassigned)new MutationObserver(()=>{for(const input of tbody.querySelectorAll('[name=sales_plan_id],[name=shipment_month]'))input.disabled=unassigned.checked;}).observe(tbody,{childList:true});
+  render();await Promise.all([loadSales(),loadOccupied(),refreshWarehouses()]);
  },
  fields(p,includeBatch=true){
-  const t=this.t,rows=[['销售计划','Sales Plan',p.sales_plan_no],['备货月份','Preparation Month',p.shipment_month],['客户','Customer',p.customer_name]];
+  const t=this.t,rows=[['销售计划','Sales Plan',p.sales_plan_no||(p.allocate_at_loading?t('待分配','Awaiting Allocation'):'—')],['备货月份','Preparation Month',p.shipment_month],['客户','Customer',p.customer_name]];
   if(p.reversal_batch_no)rows.push(['原备货批次','Original Preparation Batch',p.reversal_batch_no]);
   if(includeBatch)rows.unshift(['备货批次号','Preparation Lot Number',p.batch_no]);
   return UI46Pages.factList(rows.map(([z,e,value])=>[t(z,e),esc(value||'—')]));
@@ -360,7 +383,7 @@ window.PreparationPlans={
   const available=operations.filter(([,action])=>d.items.some(p=>p.actions[action]));
   if(available.length)headings.unshift(['选择','Select']);
   const selection=p=>available.length?'<td>'+(p.actions.submit||p.actions.review?'<input type="checkbox" data-preparation-select value="'+esc(p.id)+'" aria-label="'+esc(t('选择 ','Select ')+p.batch_no)+'">':'')+'</td>':'';
-  const recent=this.recent?.product===ProductContext.code?this.recent.ids:[],rows=d.items.map(p=>'<tr'+(recent.includes(p.id)?' class="wms-batch-created"':'')+'>'+selection(p)+'<td><a href="'+this.route+'/'+p.id+'">'+esc(p.batch_no)+'</a></td><td>'+esc(p.sales_plan_no)+'</td><td>'+esc(p.shipment_month)+'</td><td>'+esc(p.customer_name)+'</td><td>'+UI.status(p.state,'approval',this.state(p.state))+'</td><td>'+this.planStatus(p)+'</td></tr>');
+  const recent=this.recent?.product===ProductContext.code?this.recent.ids:[],rows=d.items.map(p=>'<tr'+(recent.includes(p.id)?' class="wms-batch-created"':'')+'>'+selection(p)+'<td><a href="'+this.route+'/'+p.id+'">'+esc(p.batch_no)+'</a></td><td>'+esc(p.sales_plan_no||(p.allocate_at_loading?t('待分配','Awaiting Allocation'):'—'))+'</td><td>'+esc(p.shipment_month||'—')+'</td><td>'+esc(p.customer_name)+'</td><td>'+UI.status(p.state,'approval',this.state(p.state))+'</td><td>'+this.planStatus(p)+'</td></tr>');
   const showProgress=CurrentUser.permissions.includes('plan:read');
   Router.page(t('备货计划','Preparation Plans'),'<section class="wms-page" data-page-composed data-no-i18n>'+(showProgress?this.progressPanel():'')+
    '<div class="business-toolbar">'+(d.can_create?'<button type="button" id="preparation-plan-create" class="button primary">'+t('新建备货计划','New Preparation Plan')+'</button>':'')+
@@ -483,10 +506,11 @@ window.PreparationPlans={
   dialog(prior?t('修改备货计划','Edit Preparation Plan'):t('新建备货计划','New Preparation Plan'),
    '<form id="preparation-plan-form" class="user-form" data-no-i18n data-wms-validation>'+
    (source?'<p>'+t('关联已撤销批次','Related Reversed Batch')+' · '+esc(source.batch_no)+'</p>':'')+'<div class="form-grid wms-field-grid">'+
-   '<label class="wms-field">'+t('搜索销售计划','Search Sales Plans')+'<input id="preparation-sales-search" type="search" maxlength="160"></label>'+
-   '<label class="wms-field">'+t('销售计划','Sales Plan')+'<select name="sales_plan_id" required></select></label>'+
+   (prior?.allocate_at_loading?'<p>'+t('待分配备货','Prepare Before Sales Allocation')+'</p>':'')+
+   '<label class="wms-field"'+(prior?.allocate_at_loading?' hidden':'')+'>'+t('搜索销售计划','Search Sales Plans')+'<input id="preparation-sales-search" type="search" maxlength="160"></label>'+
+   '<label class="wms-field">'+t('销售计划','Sales Plan')+'<select name="sales_plan_id" '+(prior?.allocate_at_loading?'disabled':'required')+'></select></label>'+
    '<label class="wms-field">'+t('客户','Customer')+'<input name="customer" readonly></label>'+
-   '<label class="wms-field">'+t('发运月','Shipment Month')+'<input name="shipment_month" type="month" required value="'+esc(prior?.shipment_month||'')+'"></label>'+
+   '<label class="wms-field">'+t('发运月','Shipment Month')+'<input name="shipment_month" type="month" '+(prior?.allocate_at_loading?'disabled':'required')+' value="'+esc(prior?.shipment_month||'')+'"></label>'+
    '<label class="wms-field">'+t('备货批次号','Preparation Lot Number')+'<input name="batch_no" maxlength="48" required placeholder="'+(ProductContext.isCopper()?'RMM-CU-YYYY-01':'RMM-CO-YYYY-001')+'" value="'+esc(prior?.batch_no||'')+'"></label>'+
    '</div><p class="error wms-feedback" role="alert"></p><div class="business-toolbar wms-form-actions"><button class="button primary">'+t('保存计划','Save Plan')+'</button></div></form>');
   const form=$('preparation-plan-form'),select=form.elements.sales_plan_id,search=$('preparation-sales-search'),message=form.querySelector('[role=alert]');
@@ -517,7 +541,7 @@ window.PreparationPlans={
    const {sales_plan_id,shipment_month,batch_no}=Object.fromEntries(new FormData(form));
    let r;
    try{r=await API.request(this.api()+(prior?'/'+prior.id:''),{method:prior?'PATCH':'POST',
-    body:{sales_plan_id,shipment_month,batch_no,...(prior?{version:prior.version}:source?{reversal_id:source.id}:{})}});}
+    body:{batch_no,...(prior?.allocate_at_loading?{allocate_at_loading:true,warehouse_id:prior.warehouse_id}:{sales_plan_id,shipment_month}),...(prior?{version:prior.version}:source?{reversal_id:source.id}:{})}});}
    catch(err){throw Error(PreparationReversal.message(err.message));}
    $('dialog').close();ProductContext.dirty=false;
    if(prior)await this.detail(r.id);else await Router.go(this.route+'/'+r.id);

@@ -1029,6 +1029,14 @@
     {
       "version": "257_v493_delegate_bundle_number_review.sql",
       "checksum": "84bf4166b91a2db8332cc799e57dedee2d8f6f6d2c31360c7088bc4700ae2e03"
+    },
+    {
+      "version": "258_v494_historical_dispatch_readiness.sql",
+      "checksum": "d8a32ca0ba989f3f4f8f93a078ad28d7f2e546676a0df78f90394d8f680bf109"
+    },
+    {
+      "version": "259_v494_cobalt_unassigned_preparation.sql",
+      "checksum": "fbfaac88e9ce9f3cc20863937e940e2ab0adcd6eddb6fdaed53f255f06334db3"
     }
   ]
 }

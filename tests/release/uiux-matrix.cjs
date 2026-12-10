@@ -123,6 +123,7 @@ function selectors(key,product,landing){
   'cu-historical-record':['#historical-source','#historical-void'],
   'co-historical-record':['#historical-source','#historical-void'],
   'sales':['#s468-filter','#ux10-sales-table','.sales-execution-metrics'],
+  'preparation-unassigned':['#preparation-unassigned','#preparation-batch-table'],
   'preparation-plans':['#preparation-plan-filter','#preparation-plans-table'],
   'cu-work-plan-detail':['.wms-identity .status-pill','.wms-facts','.preparation-plan-approval-slot .r10-history'],
   'co-work-plan-detail':['.wms-identity .status-pill','.wms-facts','.preparation-plan-approval-slot .r10-history'],

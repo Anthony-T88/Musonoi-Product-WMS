@@ -13,19 +13,19 @@ function assertRead(user,product){
 const read=async req=>assertRead(req.user,req.productCode);
 function assertCreate(user){if(!canCreate({user}))throw B.error(403,'当前账号无权创建备货计划');}
 const cobaltBase='/api/v1/cobalt/preparation-plans';
-const allowed=(path,method)=>method==='GET'&&['/operations/status','/occupied','/progress'].some(s=>path===cobaltBase+s)||
+const allowed=(path,method)=>method==='GET'&&['/operations/status','/occupied','/progress','/warehouses'].some(s=>path===cobaltBase+s)||
  method==='POST'&&['/batch','/batch/preview','/batch/submit','/batch/approve'].some(s=>path===cobaltBase+s)||
  /^\/api\/v1\/cobalt\/preparation-plans(?:\/[0-9a-f-]{36}(?:\/(?:submit|approve|reject|cancel|month-change\/(?:request|approve|reject)))?)?$/i.test(path)&&['GET','POST','PATCH'].includes(method);
 
 const visibility="p.product_code=$2 AND EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=p.project_id AND (s.customer_id IS NULL OR s.customer_id=p.customer_id) AND (p.warehouse_id IS NULL OR s.warehouse_id IS NULL OR s.warehouse_id=p.warehouse_id))";
 const planSales='FROM preparation_plans p LEFT JOIN sales_plans cu ON cu.id=p.cu_sales_plan_id LEFT JOIN co_sales_plans co ON co.id=p.co_sales_plan_id';
 const ready=`p.state='APPROVED' AND p.allocation_id IS NULL AND p.co_preparation_id IS NULL
- AND coalesce(cu.status,co.status)='OPEN' AND NOT EXISTS(SELECT 1 FROM sales_plan_approvals a
+ AND (p.allocate_at_loading AND p.sales_plan_id IS NULL OR coalesce(cu.status,co.status)='OPEN') AND NOT EXISTS(SELECT 1 FROM sales_plan_approvals a
  WHERE a.plan_id=p.sales_plan_id AND a.product_code=p.product_code AND a.state<>'APPROVED')`;
 const projection=`SELECT p.*,coalesce(cu.code,co.code) sales_plan_no,coalesce(ck.contract_no,ok.contract_no) contract_no,
  coalesce(cu.preparation_month,co.shipment_month) sales_shipment_month,customer.name customer_name,r.batch_no reversal_batch_no,
  coalesce(allocation.workflow_state,allocation.status,CASE WHEN receipt.status='RECEIVED' THEN coalesce(work.status,receipt.status) ELSE receipt.status END) work_state
- ${planSales} LEFT JOIN preparation_reversals r ON r.id=p.reversal_id JOIN customers customer ON customer.id=p.customer_id
+ ${planSales} LEFT JOIN preparation_reversals r ON r.id=p.reversal_id LEFT JOIN customers customer ON customer.id=p.customer_id
  LEFT JOIN customer_contracts ck ON ck.id=cu.contract_id LEFT JOIN co_sales_contracts ok ON ok.id=co.contract_id
  LEFT JOIN allocations allocation ON allocation.id=p.allocation_id LEFT JOIN co_preparations receipt ON receipt.id=p.co_preparation_id
  LEFT JOIN co_work_batches work ON work.preparation_id=receipt.id`;
@@ -63,6 +63,7 @@ async function event(c,req,plan,action,reason='',before=null){
   {product_code:plan.product_code,project_id:plan.project_id,customer_id:plan.customer_id,state:plan.state,version:plan.version,reason});
 }
 async function monthChangeBlock(c,req,plan){
+ if(plan.allocate_at_loading)return 'LOADING_ASSIGNMENT';
  if(plan.state!=='APPROVED')return 'PLAN_NOT_APPROVED';
  if(['CANCELLED','WITHDRAWN','REVERSED','PARTIAL','FULFILLED'].includes(plan.work_state))return 'WORK_UNAVAILABLE';
  const co=cobalt(req),workId=co?plan.co_preparation_id:plan.allocation_id;
@@ -102,7 +103,7 @@ async function changeMonth(c,req,id,operation){
 }
 async function detail(c,req,id){
  const plan=await access(c,req,id);
- const {rows:events}=await c.query('SELECT e.action,e.reason,e.occurred_at,e.allocation_id,e.co_preparation_id,r.id reversal_id,u.display_name actor FROM preparation_plan_events e JOIN users u ON u.id=e.actor_id LEFT JOIN preparation_reversals r ON r.original_plan_id=e.plan_id AND r.state=\'APPROVED\' AND e.action=\'FINAL_REVERSE\' WHERE e.plan_id=$1 ORDER BY e.occurred_at DESC,e.id',[id]);
+ const {rows:events}=await c.query('SELECT e.action,e.reason,e.occurred_at,e.allocation_id,e.co_preparation_id,e.loading_plan_id,r.id reversal_id,u.display_name actor FROM preparation_plan_events e JOIN users u ON u.id=e.actor_id LEFT JOIN preparation_reversals r ON r.original_plan_id=e.plan_id AND r.state=\'APPROVED\' AND e.action=\'FINAL_REVERSE\' WHERE e.plan_id=$1 ORDER BY e.occurred_at DESC,e.id',[id]);
  const {rows:monthChanges}=await c.query('SELECT m.id,m.old_month,m.new_month,m.state,m.reason,m.requested_at,m.reviewed_at,m.review_note, requester.display_name requester,reviewer.display_name reviewer FROM preparation_plan_month_changes m JOIN users requester ON requester.id=m.requested_by LEFT JOIN users reviewer ON reviewer.id=m.reviewed_by WHERE m.plan_id=$1 ORDER BY m.requested_at DESC,m.id',[id]);
  const block=await monthChangeBlock(c,req,plan),pendingMonthChange=monthChanges.some(change=>change.state==='PENDING');
  return {...plan,actions:{...actions(req,plan),request_month:canCreate(req)&&!block&&!pendingMonthChange,
@@ -120,14 +121,19 @@ async function monthlyProgress(c,req){
   WHERE w.co_sales_plan_id IN (SELECT id FROM sales) AND w.state IN('PENDING','APPROVED')
     AND NOT EXISTS(SELECT 1 FROM co_loading_orders o WHERE o.preparation_id=p.id AND o.status='OUTBOUND')
   GROUP BY w.co_sales_plan_id`:`SELECT NULL::uuid plan_id,0::numeric assigned,0::bigint unknown WHERE false`;
+ const historicalShipmentScope=`EXISTS(SELECT 1 FROM historical_backfills h JOIN user_scopes u ON u.project_id=h.project_id WHERE h.source_id=sales_invoice_shipments.historical_source_id AND u.user_id=$1 AND (u.warehouse_id IS NULL OR u.warehouse_id=h.warehouse_id) AND (u.customer_id IS NULL OR u.customer_id=coalesce(h.customer_id,s.customer_id)))`;
  const weights=co?`SELECT s.id,s.customer_id,s.status,s.target_weight planned,s.target_weight maximum,
   coalesce(sh.posted,0) posted,coalesce(w.assigned,0) assigned,coalesce(w.unknown,0)>0 OR coalesce(sh.unknown,0)>0 unknown
   FROM sales s LEFT JOIN cobalt_work w ON w.plan_id=s.id LEFT JOIN LATERAL (
     SELECT sum(net_mt) posted,sum(unknown_packages) unknown FROM sales_invoice_shipments
-    WHERE product_code=$2 AND plan_id=s.id AND historical_source_id IS NULL
+    WHERE product_code=$2 AND plan_id=s.id AND (historical_source_id IS NULL OR ${historicalShipmentScope})
   ) sh ON true`:`SELECT s.id,s.customer_id,s.status,s.target_weight planned,(p.value->>'maximum_weight')::numeric maximum,
-  (p.value->>'outbound_net_weight')::numeric posted,(p.value->>'assigned_net_weight')::numeric assigned,
-  (p.value->>'unknown_bundles')::integer>0 unknown FROM sales s CROSS JOIN LATERAL (SELECT v265_plan_progress(s.id) value) p`;
+  (p.value->>'outbound_net_weight')::numeric+coalesce(sh.posted,0) posted,(p.value->>'assigned_net_weight')::numeric assigned,
+  (p.value->>'unknown_bundles')::integer>0 OR coalesce(sh.unknown,0)>0 unknown
+  FROM sales s CROSS JOIN LATERAL (SELECT v265_plan_progress(s.id) value) p LEFT JOIN LATERAL (
+    SELECT sum(net_mt) posted,sum(unknown_packages) unknown FROM sales_invoice_shipments
+    WHERE product_code=$2 AND plan_id=s.id AND historical_source_id IS NOT NULL AND ${historicalShipmentScope}
+  ) sh ON true`;
  const done=co?"receipt.status='RECEIVED' AND work.status='COMPLETED'":"allocation.workflow_state IN('PREPARED','PARTIAL','FULFILLED')";
  const {rows}=await c.query(`WITH sales AS MATERIALIZED (
   SELECT s.id,s.customer_id,s.status,s.target_weight FROM ${plans} s
@@ -234,7 +240,7 @@ async function evaluateBatch(c,req){
 async function saveBatch(c,req){
  const items=batchItems(req),blocked=(await evaluateBatch(c,req)).find(row=>row.error);
  if(blocked)throw B.error(blocked.status,'第 '+(blocked.index+1)+' 行：'+blocked.error);
- for(const id of [...new Set(items.map(item=>item.sales_plan_id.toLowerCase()))].sort())await sales(c,req,id,true);
+ for(const id of [...new Set(items.filter(item=>item.sales_plan_id).map(item=>item.sales_plan_id.toLowerCase()))].sort())await sales(c,req,id,true);
  const ordered=items.map((item,index)=>({item,index})).sort((a,b)=>
   a.item.batch_no.trim().toUpperCase().localeCompare(b.item.batch_no.trim().toUpperCase()));
  const saved=[];
@@ -249,12 +255,24 @@ async function saveBatch(c,req){
 }
 async function save(c,req,id=null,body=req.body,{preview=false,bulk=false}={}){
  if(!canCreate(req))throw B.error(403,'当前账号无权创建和修改备货计划');
- fields(body,id?['sales_plan_id','customer_id','batch_no','shipment_month','version']:['sales_plan_id','customer_id','batch_no','shipment_month','reversal_id']);
+ fields(body,id?['sales_plan_id','customer_id','batch_no','shipment_month','warehouse_id','allocate_at_loading','version']:['sales_plan_id','customer_id','batch_no','shipment_month','warehouse_id','allocate_at_loading','reversal_id']);
  const prior=id?await access(c,req,id,true):null;
  if(prior&&(!actions(req,prior).edit||prior.version!==B.version(body.version)))throw B.error(409,'备货计划状态或版本已变化');
- const plan=await sales(c,req,B.uuid(body.sales_plan_id),!preview),co=cobalt(req),month=body.shipment_month;
+ const co=cobalt(req),unassigned=body.allocate_at_loading===true;
+ if(body.allocate_at_loading!==undefined&&typeof body.allocate_at_loading!=='boolean')throw B.error(400,'待分配参数无效');
+ if(unassigned&&(!co||body.sales_plan_id||body.customer_id||body.shipment_month||prior?.reversal_id||body.reversal_id))
+  throw B.error(400,'待分配备货仅适用于氢氧化钴，客户和发运月须留空');
+ let plan,month=body.shipment_month||null;
+ if(unassigned){
+  const warehouse=B.uuid(body.warehouse_id);
+  plan=(await c.query(`SELECT w.id warehouse_id,w.project_id
+   FROM warehouses w WHERE w.id=$2 AND EXISTS(SELECT 1 FROM user_scopes s
+    WHERE s.user_id=$1 AND s.project_id=w.project_id AND s.customer_id IS NULL
+    AND (s.warehouse_id IS NULL OR s.warehouse_id=w.id))`,[req.user.id,warehouse])).rows[0];
+  if(!plan)throw B.error(403,'请选择有权办理的备货仓库');
+ }else plan=await sales(c,req,B.uuid(body.sales_plan_id),!preview);
  if(body.customer_id&&B.uuid(body.customer_id).toLowerCase()!==plan.customer_id)throw B.error(400,'客户与销售计划不一致');
- if(typeof month!=='string'||!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month))throw B.error(400,'发运月无效');
+ if(!unassigned&&(typeof month!=='string'||!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)))throw B.error(400,'发运月无效');
  const batch=B.text(body.batch_no,'备货批次号',48).toUpperCase();
  const pattern=co?/^RMM-CO-[0-9]{4}-[0-9]{3,}$/:/^RMM-CU-[0-9]{4}-(0[1-9]|[1-9][0-9]{1,35})$/;
  if(!pattern.test(batch)||!/[1-9]/.test(batch.split('-').at(-1)))throw B.error(400,'备货批次号格式无效');
@@ -274,10 +292,10 @@ async function save(c,req,id=null,body=req.body,{preview=false,bulk=false}={}){
     AND batch_no=$2 AND state='APPROVED'`,[req.productCode,batch,id])).rowCount)
   throw B.error(409,'备货批次号已占用');
  if(preview)return;
- const values=[req.productCode,plan.project_id,plan.customer_id,co?plan.warehouse_id:null,co?null:plan.id,co?plan.id:null,batch,month];
- const result=prior?await c.query('UPDATE preparation_plans SET product_code=$1,project_id=$2,customer_id=$3,warehouse_id=$4,cu_sales_plan_id=$5,co_sales_plan_id=$6,batch_no=$7,shipment_month=$8,version=version+1 WHERE id=$9 RETURNING *',[...values,id]):
-  await c.query(`INSERT INTO preparation_plans(product_code,project_id,customer_id,warehouse_id,cu_sales_plan_id,co_sales_plan_id,batch_no,shipment_month,created_by,reversal_id)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(product_code,batch_no) WHERE state<>'CANCELLED' DO NOTHING RETURNING *`,[...values,req.user.id,reversalId]).catch(err=>{if(err.constraint==='preparation_plans_reversal_id_key')throw B.error(409,'PREPARATION_REVERSAL_ALREADY_LINKED');throw err;});
+ const values=[req.productCode,plan.project_id,plan.customer_id??null,co?plan.warehouse_id:null,co?null:plan.id,co?(plan.id??null):null,batch,month,unassigned];
+ const result=prior?await c.query('UPDATE preparation_plans SET product_code=$1,project_id=$2,customer_id=$3,warehouse_id=$4,cu_sales_plan_id=$5,co_sales_plan_id=$6,batch_no=$7,shipment_month=$8,allocate_at_loading=$9,version=version+1 WHERE id=$10 RETURNING *',[...values,id]):
+  await c.query(`INSERT INTO preparation_plans(product_code,project_id,customer_id,warehouse_id,cu_sales_plan_id,co_sales_plan_id,batch_no,shipment_month,allocate_at_loading,created_by,reversal_id)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(product_code,batch_no) WHERE state<>'CANCELLED' DO NOTHING RETURNING *`,[...values,req.user.id,reversalId]).catch(err=>{if(err.constraint==='preparation_plans_reversal_id_key')throw B.error(409,'PREPARATION_REVERSAL_ALREADY_LINKED');throw err;});
  const saved=result.rows[0];
  if(!saved)throw B.error(409,'备货批次号已占用');
  await event(c,req,saved,prior?'EDIT':'CREATE');
@@ -290,7 +308,7 @@ async function transition(c,req,id,operation,body=req.body){
  if(submit&&!canCreate(req)||!submit&&!canReview(req))throw B.error(403,'当前账号无权办理该备货计划');
  if(old.version!==B.version(body.version)||!(submit?action.submit:cancel?action.cancel:action.review))throw B.error(409,'备货计划状态、办理人或版本已变化');
  const reason=operation==='reject'||cancel||body.reason?B.text(body.reason,cancel?'取消原因':'审批意见',1000):'';
- if(submit||operation==='approve')await sales(c,req,old.sales_plan_id,true);
+ if(old.sales_plan_id&&(submit||operation==='approve'))await sales(c,req,old.sales_plan_id,true);
  const state=({submit:'PENDING',approve:'APPROVED',reject:'REJECTED',cancel:'CANCELLED'})[operation];
  const {rows:[plan]}=await c.query('UPDATE preparation_plans SET state=$2,version=version+1 WHERE id=$1 RETURNING *',[id,state]);
  await event(c,req,plan,operation.toUpperCase(),reason,cancel?{state:old.state}:null);
@@ -307,7 +325,7 @@ async function transitionBatch(c,req,operation){
  if(new Set(ordered.map(item=>item.id)).size!==ordered.length)throw B.error(400,'选中的备货计划重复');
  const plans=[];
  for(const item of ordered)plans.push(await access(c,req,item.id,true));
- for(const id of [...new Set(plans.map(plan=>plan.sales_plan_id))].sort())await sales(c,req,id,true);
+ for(const id of [...new Set(plans.map(plan=>plan.sales_plan_id).filter(Boolean))].sort())await sales(c,req,id,true);
  const result=[];
  for(const item of ordered){
   const plan=await transition(c,req,item.id,operation,{version:item.version});
@@ -320,6 +338,7 @@ async function claim(c,req,id){
  if(!canStart(req))throw B.error(403,'当前账号无权创建备货作业');
  const plan=await access(c,req,id,true);
  if(!actions(req,plan).start)throw B.error(409,'备货计划未获批准或已生成作业');
+ if(plan.allocate_at_loading&&!plan.sales_plan_id)return plan;
  const current=await sales(c,req,plan.sales_plan_id,true);
  if(current.project_id!==plan.project_id||current.customer_id!==plan.customer_id||cobalt(req)&&current.warehouse_id!==plan.warehouse_id)
   throw B.error(409,'销售计划与备货计划的项目、客户或仓库不一致');
@@ -335,6 +354,12 @@ function register({app,pool,auth,csrf}){
  for(const prefix of ['/api/v1/preparation-plans','/api/v1/cobalt/preparation-plans']){
   const create=async req=>assertCreate(req.user);
   app.get(prefix,{preHandler:[auth,read]},req=>C.readTransaction(pool,c=>list(c,req)));
+  if(prefix===cobaltBase)app.get(prefix+'/warehouses',{preHandler:[auth,create]},async req=>({
+   warehouses:(await pool.query(`SELECT w.id,w.name FROM warehouses w WHERE EXISTS(
+     SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=w.project_id
+      AND s.customer_id IS NULL AND (s.warehouse_id IS NULL OR s.warehouse_id=w.id))
+    ORDER BY w.name,w.id`,[req.user.id])).rows
+  }));
   app.get(prefix+'/occupied',{preHandler:[auth,create]},req=>C.readTransaction(pool,c=>occupied(c,req)));
   app.get(prefix+'/progress',{preHandler:[auth,read,async req=>{
    if(!req.user.permissions.includes('plan:read'))throw B.error(403,'当前账号无权查看销售计划进度');

@@ -62,6 +62,7 @@ window.PreparationReversal={
     t('此批次保留装车历史。重量更正请在原备货单办理。','This batch retains its loading history. Correct weights on the original preparation batch.'):
     this.message('PREPARATION_REVERSAL_'+d.block))+'</p>':'';
   area.hidden=false;
+  area.classList.add('preparation-reversal-actions');
   area.dataset.noI18n='';
   area.innerHTML='<h2>'+t('整批撤销备货','Whole-Batch Preparation Reversal')+'</h2>'+blocked+history+
    '<p class="error" role="alert"></p><div class="business-toolbar">'+

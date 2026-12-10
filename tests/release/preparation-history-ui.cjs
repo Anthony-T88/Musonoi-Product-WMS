@@ -837,6 +837,17 @@ test('copper and cobalt preparation batches and historical navigation on indepen
     await page.waitForURL('**/preparation/work-plans?state=DRAFT');
     await page.locator('#preparation-plans-table').getByText(fx.item(790).batch_no,{exact:true}).waitFor();
     assert.equal(await page.locator('.wms-batch-created').count(),2);
+    if(product==='CO_HYDROXIDE'){
+     await page.locator('#preparation-plan-create').click();
+     await page.locator('#preparation-unassigned').check();
+     await page.waitForFunction(()=>!!document.querySelector('#preparation-warehouse')?.value);
+     assert(await body.locator('[name=sales_plan_id]').isDisabled());
+     assert(await body.locator('[name=shipment_month]').isDisabled());
+     await body.locator('[name=batch_no]').fill(fx.item(792).batch_no);
+     await saveDrafts.click();
+     const row=page.locator('#preparation-plans-table tr').filter({hasText:fx.item(792).batch_no});
+     await row.getByText('待分配',{exact:true}).waitFor();
+    }
     assert.deepEqual(errors,[]);
    }finally{await ctx.close();}
    const hist=await open('admin',product,width);

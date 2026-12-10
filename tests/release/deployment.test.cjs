@@ -5,7 +5,10 @@ test('Docker uses explicit sources, default deny context and final sensitive-fil
  const docker=fs.readFileSync(path.join(root,'deploy/Dockerfile'),'utf8'),ignore=fs.readFileSync(path.join(root,'.dockerignore'),'utf8').split(/\r?\n/).filter(s=>s&&!s.startsWith('#'));
  assert.equal(ignore[0],'**');assert(!/^COPY(?:\s+--[^ ]+)*\s+\.\s+\./m.test(docker));assert(docker.includes('RUN node scripts/verify-release.cjs'));
  for(const pattern of ['**/.git/**','**/.runtime/**','**/private/**','**/backups/**','**/uploads/**','**/.env','**/*.pem','**/*.key','**/*.enc','**/*.dump','**/*.zip'])assert(ignore.includes(pattern),pattern);
- const copies=docker.split(/\r?\n/).filter(s=>s.startsWith('COPY ')).flatMap(line=>line.replace(/^COPY(?:\s+--[^ ]+)*/,'').trim().split(/\s+/).slice(0,-1));
+ const copies=docker.split(/\r?\n/).filter(s=>s.startsWith('COPY ')).flatMap(line=>{
+  const argumentsText=line.replace(/^COPY(?:\s+--[^ ]+)*/,'').trim();
+  return (argumentsText.startsWith('[')?JSON.parse(argumentsText):argumentsText.split(/\s+/)).slice(0,-1);
+ });
  for(const unsafe of ['.env','.runtime','private','backups','uploads','.git','Musonoi-Database-V4.6.9-R2.dump.enc','RELEASE_MANIFEST.json'])assert(!copies.includes(unsafe),unsafe);
  assert(!copies.includes('.'));assert(!copies.includes('scripts'));assert(!copies.includes('tests'));
  const manifest=JSON.parse(fs.readFileSync(path.join(root,'SOURCE_MANIFEST.json')));for(const f of manifest.files)assert(copies.some(source=>f.path===source||f.path.startsWith(source+'/')),'Missing from explicit Docker copy list: '+f.path);

@@ -9,6 +9,16 @@
       "basis": "account governance across data scopes"
     },
     {
+      "entity": "outbound_transport_correction",
+      "policy": "ADMIN_ONLY",
+      "basis": "The correction workflow exposes scoped document history. The global audit uses the administrator-only fallback."
+    },
+    {
+      "entity": "sales_posted_batch_transfers",
+      "policy": "ADMIN_ONLY",
+      "basis": "The sales-plan views scope transfer history to the plans. The global audit uses the administrator-only fallback."
+    },
+    {
       "entity": "audit_logs",
       "policy": "ADMIN_ONLY",
       "basis": "audit evidence export and its digest"

@@ -690,6 +690,14 @@
       "template": "/preparation/new"
     },
     {
+      "key": "preparation-unassigned",
+      "products": [
+        "CO_HYDROXIDE"
+      ],
+      "state": "unassigned lot entry with a scoped warehouse and optional sales allocation",
+      "template": "/preparation/work-plans/new"
+    },
+    {
       "key": "preparation-plans",
       "products": [
         "CU_CATHODE",

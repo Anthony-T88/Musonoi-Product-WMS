@@ -12,8 +12,9 @@ const kinds={
  note:['备注',1000]
 };
 const fields=Object.keys(kinds);
-const columns='id,kind,value,bank_id,account_name,swift_code,version';
-const predicate='product_code=$1 AND project_id=$2';
+const columns='id,product_code,kind,value,bank_id,account_name,swift_code,version';
+const sharedKinds=fields.filter(kind=>kind!=='destination'&&kind!=='note');
+const predicate="project_id=$2 AND (product_code=$1 OR (product_code IN ('CU_CATHODE','CO_HYDROXIDE') AND kind IN ("+sharedKinds.map(kind=>"'"+kind+"'").join(',')+")))";
 const scope=(req,context)=>[req.productCode,context.project_id];
 const accountDetails=(account,record)=>({
  [account+'_name']:record?.account_name||'',
@@ -42,7 +43,7 @@ async function change(c,req,context,id=null){
  if(Object.keys(extra).length)throw B.error(400,'记录簿参数无效');
  await B.scope(c,req,context.project_id,null,null,true);
  // Serialize bank retirement against edits and registration of its accounts.
- await c.query('SELECT pg_advisory_xact_lock(481192, hashtext($1))',[params.join('/')]);
+ await c.query('SELECT pg_advisory_xact_lock(481192, hashtext($1))',[context.project_id]);
  let prior;
  if(id){
   prior=(await c.query('SELECT '+columns+' FROM export_license_record_books WHERE '+predicate+' AND id=$3 AND archived_at IS NULL FOR UPDATE',[...params,B.uuid(id)])).rows[0];
@@ -62,18 +63,20 @@ async function change(c,req,context,id=null){
   const text=B.text(value,label,max),name=bankKind&&account_name?B.text(account_name,'账户名',160):'';
   const swift=bankKind?swiftCode(swift_code===undefined?prior?.swift_code||'':swift_code):'';
   const bank=bankKind?(prior?.bank_id||B.uuid(bank_id)):null;
+  let bookProduct=prior?.product_code||(sharedKinds.includes(type)?'CU_CATHODE':req.productCode);
   if(bankKind){
-   const exists=(await c.query('SELECT id FROM export_license_record_books WHERE '+predicate+' AND id=$3 AND kind=$4 AND archived_at IS NULL',[...params,bank,bankKind])).rowCount;
-   if(!exists)throw B.error(400,'请选择对应银行');
+   const parent=(await c.query('SELECT product_code FROM export_license_record_books WHERE '+predicate+' AND id=$3 AND kind=$4 AND archived_at IS NULL',[...params,bank,bankKind])).rows[0];
+   if(!parent)throw B.error(400,'请选择对应银行');
+   bookProduct=parent.product_code;
   }else if(bank_id||account_name||swift_code)throw B.error(400,'此记录簿无需关联银行账户');
   if(prior){
    next=(await c.query('UPDATE export_license_record_books SET value=$2,account_name=$3,swift_code=$4,version=version+1 WHERE id=$1 RETURNING '+columns,[id,text,name,swift])).rows[0];
   }else{
-   next=(await c.query('INSERT INTO export_license_record_books(product_code,project_id,kind,value,bank_id,account_name,swift_code,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING '+columns,[...params,type,text,bank,name,swift,req.user.id])).rows[0];
+   next=(await c.query('INSERT INTO export_license_record_books(product_code,project_id,kind,value,bank_id,account_name,swift_code,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING '+columns,[bookProduct,context.project_id,type,text,bank,name,swift,req.user.id])).rows[0];
    if(!next)throw B.error(409,'记录簿已存在相同记录');
   }
  }
- const summary=v=>v&&{project_id:context.project_id,product_code:req.productCode,kind:v.kind,bank_id:v.bank_id,version:v.version,archived:v.archived};
+ const summary=v=>v&&{project_id:context.project_id,product_code:v.product_code||prior?.product_code||req.productCode,kind:v.kind,bank_id:v.bank_id,version:v.version,archived:v.archived};
  await B.audit(c,req,'export_license_book_record_'+({POST:'created',PATCH:'updated',DELETE:'archived'}[method]),'export_license_record_books',next.id,summary(prior),summary(next));
  return next;
 }

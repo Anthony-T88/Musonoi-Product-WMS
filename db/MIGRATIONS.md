@@ -1,5 +1,7 @@
 # V4.9.3
 
+V4.9.4 应用 `258_v494_historical_dispatch_readiness.sql` 和 `259_v494_cobalt_unassigned_preparation.sql`，分别更新历史派车完成判断和待分配备货。
+
 `257_v493_delegate_bundle_number_review.sql` 按已授予的捆包号更正审核权限办理，保留数据范围与业务状态校验。
 
 `256_v493_posted_sales_month_transfers.sql` 增加已正式出库批次跨销售月份归属的审批和统计口径，保留原出库、开票及清关单据。

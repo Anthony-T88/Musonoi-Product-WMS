@@ -687,7 +687,14 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
  });
  await check('administrator completes sequential loading and outbound approvals and posts once without ARECOMS',async()=>{
   const role='logistics_field_operator',manager='logistics_manager';
-  const intakePlan=await P.approved(planApi,co,sales.id,P.batch(co,Number.parseInt(salt.slice(0,6),16)+1001));
+  const pp='/cobalt/preparation-plans',lot=P.batch(co,Number.parseInt(salt.slice(0,6),16)+1001);
+  const draft=(await api(pp+'/batch','export_supervisor',{
+   items:[{warehouse_id:f.warehouse,batch_no:lot,allocate_at_loading:true}],submit:true
+  })).items[0];
+  const pending=await api(pp+'/'+draft.id);
+  const intakePlan=await api(pp+'/'+draft.id+'/approve','logistics_manager',{version:pending.version});
+  const assignment=()=>api(pp+'/'+draft.id);
+  assert.deepEqual([intakePlan.customer_id,intakePlan.contract_no,intakePlan.shipment_month],[null,null,null]);
   const p=await api('/cobalt/preparations',role,{preparation_plan_id:intakePlan.id,project_id:f.project,warehouse_id:f.warehouse,total_bags:1});
   const receipt='/cobalt/preparations/'+p.id,work=receipt+'/work';
   await api(receipt+'/submit',role,{version:p.version});
@@ -712,11 +719,20 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    dispatch_version:vehicle.version,arrived_at:new Date(Date.now()-1000).toISOString(),trailer_one:'NEW-TRAILER',trailer_two:'',
    driver_name:'Second Driver',passport_no:'Second Passport',transporter:'Second Carrier',container_no:'',exception_remark:''});
   const args=new URLSearchParams({sales_plan_id:sales.id,preparation_id:p.id,arrival_id:arrival.id}),pv=await api('/cobalt/loading/preview?'+args);
+  assert.equal(pv.ready,true,JSON.stringify(pv.issues));
   const license_id=licensePath.split('/').at(-1),data={...Object.fromEntries(args),planned_load_date:today,destination:'Synthetic destination',remark:'',...pv.versions};
   const suggested=(await api('/cobalt/export-permits/options?'+new URLSearchParams({sales_plan_id:sales.id,planned_load_date:today,invoice_preview_id:license_id}),manager)).invoice_preview;
+  const first=await api('/cobalt/loading/plans','admin',{...data,license_id,auto_invoice:true});
+  assert.equal(first.invoice_no,suggested);
+  const assigned=await assignment();
+  assert.deepEqual([assigned.sales_plan_id,assigned.customer_id,assigned.shipment_month],[sales.id,customer.id,sales.shipment_month]);
+  await api('/cobalt/loading/plans/'+first.id+'/cancel','admin',{version:first.version,reason:'Release synthetic unassigned batch'});
+  const released=await assignment();
+  assert.deepEqual([released.sales_plan_id,released.customer_id,released.shipment_month],[null,null,null]);
+  assert(released.events.some(e=>e.loading_plan_id===first.id&&e.reason==='LOADING_ALLOCATION_RELEASED'));
   const lp=await api('/cobalt/loading/plans','admin',{...data,license_id,auto_invoice:true});
-  assert.equal(lp.invoice_no,suggested);
-  assert.equal(lp.packing_list_no,suggested+'-PL');
+  assert.notEqual(lp.invoice_no,first.invoice_no);
+  assert.equal(lp.packing_list_no,lp.invoice_no+'-PL');
   const match=await api('/cobalt/loading/preview?'+new URLSearchParams({...Object.fromEntries(args),plan_id:lp.id}));
   await api('/cobalt/loading/plans/'+lp.id+'/match','admin',{version:lp.version,preview_hash:match.preview_hash});
   const order=(await api('/cobalt/loading/plans/'+lp.id)).order,execution='/cobalt/execution/orders/'+order.id;
