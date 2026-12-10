@@ -1,8 +1,11 @@
 'use strict';
 const B=require('./business-common.cjs'),C=require('./cobalt.cjs'),shipping=require('./export-shipping.cjs');
+const W=require('./professional-workbook.cjs');
 const copper='CU_CATHODE',cobalt='CO_HYDROXIDE';
 const canConfirm=req=>req.user.permissions.includes('plan:write');
+const canExport=req=>req.user.permissions.includes('inventory:export');
 const allowed=(path,method)=>
+ method==='GET'&&/^\/api\/v1\/cobalt\/sales-workflow\/plans\/[0-9a-f-]{36}\/posted-batches\/export$/i.test(path)||
  ['GET','POST'].includes(method)&&/^\/api\/v1\/cobalt\/sales-workflow\/plans\/[0-9a-f-]{36}\/historical-matches$/i.test(path)||
  method==='POST'&&/^\/api\/v1\/cobalt\/sales-workflow\/plans\/[0-9a-f-]{36}\/confirm-invoice$/i.test(path);
 const archiveScope=`EXISTS (SELECT 1 FROM historical_backfills h JOIN user_scopes u ON u.project_id=h.project_id
@@ -120,9 +123,38 @@ async function confirm(c,req){
  return {...saved,plan_id:planId};
 }
 
+async function exportPostedBatches(pool,req,reply){
+ const {plan,rows}=await C.readTransaction(pool,async c=>{
+  const plan=await require('./sales-approval.cjs').access(c,req,req.params.id);
+  return {plan,rows:await shipments(c,req,plan.id)};
+ });
+ const tr=(zh,en,fr)=>req.user.language_code==='fr'?fr:req.user.language_code==='en'?en:zh;
+ const title=tr('正式出库与开票确认','Stock Issue and Invoice Confirmation','Sorties de stock et facturation');
+ const ctx={...W.make(req),t:(zh,translated)=>tr(zh,translated,translated)};
+ const tab=tr('出库与开票','Stock Issue and Invoices','Sorties et factures');
+ const ws=W.sheet(ctx,'出库与开票',tab,title,plan.code+' · '+plan.shipment_month);
+ if(req.user.language_code==='fr')ws.headerFooter.oddFooter='&LProjet Musonoi&RPage &P sur &N';
+ const col=(key,zh,en,fr,type,width)=>W.col(key,zh,tr(zh,en,fr),type,width);
+ W.table(ctx,ws,6,[
+  col('batch_no','备货批次','Preparation Lot','Lot de préparation',null,27),
+  col('truck_no','车辆','Truck','Camion'),
+  col('net','出库净重（吨）','Net Weight Issued (MT)','Poids net sorti (t)','weight'),
+  col('invoice','装车发票号','Shipment Invoice No.','Nº de facture d’expédition',null,30),
+  col('loading_date','装车日期','Loading Date','Date de chargement','date'),
+  col('state','开票状态','Invoice Status','Statut de facturation'),
+  col('confirmed_by_name','开票确认人','Confirmed By','Confirmé par',null,27),
+  col('confirmed_at','开票确认时间','Confirmed At','Date de confirmation','time')
+ ],rows.map(row=>({...row,net:row.unknown_packages?null:row.net_mt,invoice:row.invoice_no||row.source_invoice_no,
+  state:row.confirmed_at?tr('已确认','Confirmed','Confirmée'):tr('待确认','Pending Confirmation','À confirmer')})),{filter:true});
+ return reply.header('Content-Disposition','attachment; filename="sales-plan-stock-issues.xlsx"')
+  .header('X-Export-Count',rows.length).type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  .send(Buffer.from(await ctx.wb.xlsx.writeBuffer()));
+}
+
 function register({app,pool,permitted,csrf}){
  const archive=require('./historical-sales.cjs');
  for(const prefix of ['/api/v1','/api/v1/cobalt']){
+  app.get(prefix+'/sales-workflow/plans/:id/posted-batches/export',{preHandler:[permitted('plan:read'),permitted('inventory:export')]},(req,reply)=>exportPostedBatches(pool,req,reply));
   const match=prefix+'/sales-workflow/plans/:id/historical-matches';
   app.get(match,{preHandler:[permitted('plan:read'),permitted('plan:write')]},req=>C.readTransaction(pool,c=>archive.candidates(c,req)));
   app.post(match,{preHandler:[permitted('plan:read'),permitted('plan:write'),csrf]},req=>B.mutate(pool,req,c=>req.body?.automatic===true?archive.autoLink(c,req):archive.link(c,req)));
@@ -130,4 +162,4 @@ function register({app,pool,permitted,csrf}){
  }
 }
 
-module.exports={allowed,canConfirm,register,shipments,totals,execution,related};
+module.exports={allowed,canConfirm,canExport,register,shipments,totals,execution,related};

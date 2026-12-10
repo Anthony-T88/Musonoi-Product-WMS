@@ -633,7 +633,14 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    await page.locator('#login-username').fill(applicant.username);
    await page.locator('#login-password').fill(applicant.password);
    await page.locator('#login-form button[type=submit]').click();
-   await page.locator('[data-sales-month-request]').first().click();
+   const locale=page.locator('.top-actions [data-language]');
+   for(const [lang,label] of [['en','Stock Issue and Invoice Confirmation'],['fr','Sorties de stock et confirmation des factures']]){
+    await locale.selectOption(lang);
+    await page.locator('#sales-invoice-batches h2').getByText(label,{exact:true}).waitFor();
+    assert(await page.locator('.sales-execution-metrics + .sales-plan-fields').isVisible());
+   }
+   await page.locator('[data-sales-month-select]').first().check();
+   await page.locator('#sales-month-bulk').click();
    const form=page.locator('#sales-batch-month-form');
    await form.locator('[name=target_plan_id]').selectOption(targetId);
    await form.locator('[name=reason]').fill('Synthetic sales month reassignment');
@@ -643,6 +650,16 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
    await page.locator('#sales-batch-month-transfers tbody tr').filter({hasText:'2099-01'}).waitFor();
   }finally{await browser.close();await signIn(applicant);}
   assert.equal(change.batch_id,prep.id);
+  const exported=await request(source+'/posted-batches/export');
+  assert.equal(exported.statusCode,200,exported.body.slice(0,250));
+  const stockIssueBook=new(require('exceljs').Workbook)();await stockIssueBook.xlsx.load(exported.rawPayload);
+  const exportedRow=stockIssueBook.worksheets[0].getRow(7);
+  assert.equal(exportedRow.getCell(2).value,row.batch_no);
+  assert.equal(exportedRow.getCell(4).value,Number(require('../../dist/tonnes.js').format(row.net_mt)));
+  assert.equal(exportedRow.getCell(4).numFmt,'#,##0.0000');
+  assert.equal(exportedRow.getCell(5).value,row.invoice_no);
+  assert.equal((await request(source+'/posted-batches/export','sales_operator')).statusCode,
+   (await api('/me','sales_operator')).permissions.includes('inventory:export')?200:403);
   const review={request_id:change.id,decision:'APPROVED'};
   assert((await api('/cobalt/ui461/tasks','sales_manager')).pending.some(t=>t.id===change.id&&t.kind==='SALES_BATCH_MONTH_REVIEW'));
   await api(source+'/batch-month/review','logistics_manager',review,403);
@@ -659,6 +676,14 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.deepEqual(await api(archiveUrl),archive);
   const stored=(await c.query('SELECT * FROM sales_invoice_confirmations WHERE product_code=$1 AND loading_id=$2',[co,row.loading_id])).rows;
   assert.equal(stored.length,1);assert.equal(stored[0].plan_id,sales.id);
+  const reversal={batch_ids:[prep.id,'ffffffff-ffff-ffff-ffff-ffffffffffff'],target_plan_id:sales.id,reason:'Verify transaction rollback'};
+  await api(target+'/batch-month/request','admin',reversal,409);
+  const {items:[undo]}=await api(target+'/batch-month/request','admin',{...reversal,batch_ids:[prep.id]});
+  assert((await api(target)).batch_month_transfers.history.find(change=>change.id===undo.id).can_review);
+  await api(target+'/batch-month/review','admin',{request_ids:[undo.id,'ffffffff-ffff-ffff-ffff-ffffffffffff'],decision:'APPROVED'},409);
+  const {items:[approved]}=await api(target+'/batch-month/review','admin',{request_ids:[undo.id],decision:'APPROVED'});
+  assert.equal(approved.reviewed_by,undo.requested_by);
+  assert((await api(source)).posted_batches.some(item=>item.loading_id===row.loading_id));
  });
  await check('administrator completes sequential loading and outbound approvals and posts once without ARECOMS',async()=>{
   const role='logistics_field_operator',manager='logistics_manager';
@@ -760,6 +785,27 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   }finally{await c.query('ROLLBACK');}
   if(!browserApproval)E.save('rc2-cobalt-browser-fixture.json',{database:name,account:f.accounts.find(account=>account.role==='admin'),
    planId:sales.id,batchNo:intakePlan.batch_no});
+ });
+ await check('two posted lots share a single reassignment request and approval transaction',async()=>{
+  const source='/cobalt/sales-workflow/plans/'+sales.id,original=await api(source);
+  const batches=original.posted_batches.filter(item=>!item.historical_source_id);
+  assert.equal(batches.length,2);
+  const batchIds=batches.map(batch=>batch.batch_id);
+  const {items:targets}=await api(source+'/batch-month/options?batch_id='+batchIds[0]);
+  const target=targets.find(plan=>plan.shipment_month==='2099-01');
+  assert(target);
+  const {items:changes}=await api(source+'/batch-month/request','admin',{
+   batch_ids:batchIds,target_plan_id:target.id,reason:'Synthetic reassignment of two lots'
+  });
+  assert.equal(changes.length,2);
+  assert.equal((await api(source)).posted_batches.length,2);
+  const {items:approved}=await api(source+'/batch-month/review','admin',{
+   request_ids:changes.map(change=>change.id),decision:'APPROVED'
+  });
+  assert.equal(approved.length,2);
+  const destination=await api('/cobalt/sales-workflow/plans/'+target.id);
+  assert.deepEqual(destination.posted_batches.map(batch=>batch.batch_id).sort(),batchIds.sort());
+  assert.equal((await api(source)).posted_batches.length,0);
  });
  }finally{await app?.close();await c.end();E.save(browserApproval?'v491-cobalt-browser-suite.json':'rc2-core-results.json',
   {checks,status:checks.every(x=>x.status==='PASS')?'PASS':'FAIL',syntheticOnly:true});}

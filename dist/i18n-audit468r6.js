@@ -1,6 +1,19 @@
 'use strict';
 // Exact labels from the existing bilingual UI owners.
 Object.assign(TRANSLATIONS.en,{
+ "已审批计划须由原提交人申请关闭":"The original submitter must request closure",
+ "待发运":"Awaiting Shipment",
+ "销售履约":"Sales Fulfilment",
+ "正式出库与开票确认":"Stock Issue and Invoice Confirmation",
+ "批次月份归属审批":"Batch Month Reassignment Review",
+ "每次请选择 1 至 100 个不同批次":"Select 1 to 100 different batches at a time",
+ "请选择原计划与目标计划相同的申请一起审批":"Select requests with the same original and target plans",
+ "该批次的正式出库记录已变化或超出授权范围":"This batch’s posted stock issue changed or is outside your access scope",
+ "目标必须是相同客户和合同下不同月份的销售计划":"Select a sales plan in another month for the same customer and contract",
+ "该批次已有待审批的月份归属申请":"A month reassignment request is already pending for this batch",
+ "月份归属申请已处理或超出当前计划":"This reassignment request has already been processed or belongs to another plan",
+ "销售计划或发运月份已变化，请重新申请":"The sales plan or shipment month changed. Submit a new request",
+ "该批次的正式出库记录已变化，请重新申请":"This batch’s posted stock issue changed. Submit a new request",
  "联系号码": "Phone Number",
  "联系邮箱": "Email Address",
  "3–40位小写字母、数字或下划线，以字母开头": "3–40 lowercase letters, digits or underscores, starting with a letter",

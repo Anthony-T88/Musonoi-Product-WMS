@@ -41,11 +41,11 @@ async function detail(c,req,plan){
   'JOIN users applicant ON applicant.id=t.requested_by LEFT JOIN users reviewer ON reviewer.id=t.reviewed_by '+
   'WHERE t.product_code=$1 AND (t.source_plan_id=$2 OR t.target_plan_id=$2) ORDER BY t.requested_at DESC,t.id DESC',
   [req.productCode,plan.id]);
- return {can_request:canRequest(req)&&eligible(plan),history:history.map(row=>({...row,can_review:canReview(req)&&row.state==='PENDING'&&row.requested_by!==req.user.id}))};
+ return {can_request:canRequest(req)&&eligible(plan),history:history.map(row=>({...row,can_review:canReview(req)&&row.state==='PENDING'}))};
 }
 
-async function request(c,req){
- const source=await access(c,req,req.params.id),body=req.body||{},batch=B.uuid(body.batch_id),target=await access(c,req,B.uuid(body.target_plan_id));
+async function request(c,req,body=req.body||{}){
+ const source=await access(c,req,req.params.id),batch=B.uuid(body.batch_id),target=await access(c,req,B.uuid(body.target_plan_id));
  if(!targetMatches(req,source,target))throw B.error(409,'目标必须是相同客户和合同下不同月份的销售计划');
  const facts=await posted(c,req,source,batch),reason=B.text(body.reason,'调整原因',1000);
  const {rows:[row]}=await c.query("INSERT INTO sales_posted_batch_transfers(product_code,batch_id,batch_no,source_plan_id,target_plan_id,source_month,target_month,loading_ids,reason,requested_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(product_code,batch_id) WHERE state='PENDING' DO NOTHING RETURNING *",
@@ -55,12 +55,11 @@ async function request(c,req){
  return row;
 }
 
-async function review(c,req){
- const page=await access(c,req,req.params.id),body=req.body||{},approve=body.decision==='APPROVED';
+async function review(c,req,body=req.body||{}){
+ const page=await access(c,req,req.params.id),approve=body.decision==='APPROVED';
  if(!approve&&body.decision!=='REJECTED')throw B.error(400,'审批结果无效');
  const {rows:[change]}=await c.query("SELECT * FROM sales_posted_batch_transfers WHERE id=$1 AND product_code=$2 AND (source_plan_id=$3 OR target_plan_id=$3) AND state='PENDING' FOR UPDATE",[B.uuid(body.request_id),req.productCode,page.id]);
  if(!change)throw B.error(409,'月份归属申请已处理或超出当前计划');
- if(change.requested_by===req.user.id)throw B.error(403,'不能审批本人发起的月份归属申请');
  const note=!approve||body.reason?B.text(body.reason,'审批意见',1000):'';
  const source=await access(c,req,change.source_plan_id),target=await access(c,req,change.target_plan_id);
  if(approve){
@@ -88,17 +87,32 @@ async function pending(c,req){
   "'SALES_BATCH_MONTH_REVIEW' kind,'/sales-plans/'||p.id::text||'#sales-batch-month-transfers' href FROM sales_posted_batch_transfers t "+
   'JOIN '+table(req)+' p ON p.id=t.source_plan_id JOIN '+customerTable+' customer ON customer.id=p.customer_id '+
   'JOIN users u ON u.id=t.requested_by '+
-  "WHERE t.product_code=$2 AND t.state='PENDING' AND t.requested_by<>$1 AND EXISTS(SELECT 1 FROM user_scopes s "+
+  "WHERE t.product_code=$2 AND t.state='PENDING' AND EXISTS(SELECT 1 FROM user_scopes s "+
   'WHERE s.user_id=$1 AND s.project_id=p.project_id AND (s.customer_id IS NULL OR s.customer_id=p.customer_id)'+warehouse+') ORDER BY t.requested_at,t.id',
   [req.user.id,req.productCode]);
  return rows;
 }
 
+async function applySelection(c,req,mutate,idKey,listKey){
+ const body=req.body||{};
+ if(!Object.hasOwn(body,listKey))return mutate(c,req);
+ const selected=body[listKey];
+ if(Object.hasOwn(body,idKey)||!Array.isArray(selected)||!selected.length||selected.length>100)
+  throw B.error(400,'每次请选择 1 至 100 个不同批次');
+ const ids=selected.map(id=>B.uuid(id).toLowerCase()).sort();
+ if(new Set(ids).size!==ids.length)throw B.error(400,'每次请选择 1 至 100 个不同批次');
+ const items=[];
+ for(const id of ids)items.push(await mutate(c,req,{...body,[idKey]:id}));
+ if(mutate===review&&items.some(item=>item.source_plan_id!==items[0].source_plan_id||item.target_plan_id!==items[0].target_plan_id))
+  throw B.error(409,'请选择原计划与目标计划相同的申请一起审批');
+ return {items};
+}
+
 function register({app,pool,permitted,csrf,prefix}){
  const path=prefix+'/plans/:id/batch-month';
  app.get(path+'/options',{preHandler:[permitted('plan:read'),permitted('plan:write')]},req=>C.readTransaction(pool,c=>options(c,req)));
- for(const [name,permission,mutate] of [['request','plan:write',request],['review','plan:approve',review]])
-  app.post(path+'/'+name,{preHandler:[permitted('plan:read'),permitted(permission),csrf,req=>access(pool,req,req.params.id)]},req=>B.mutate(pool,req,c=>mutate(c,req)));
+ for(const [name,permission,mutate,idKey,listKey] of [['request','plan:write',request,'batch_id','batch_ids'],['review','plan:approve',review,'request_id','request_ids']])
+  app.post(path+'/'+name,{preHandler:[permitted('plan:read'),permitted(permission),csrf,req=>access(pool,req,req.params.id)]},req=>B.mutate(pool,req,c=>applySelection(c,req,mutate,idKey,listKey)));
 }
 
 module.exports={detail,pending,register};

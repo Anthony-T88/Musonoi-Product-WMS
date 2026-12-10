@@ -522,7 +522,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "monthly sales plan number, posted batch month reassignment, and invoice confirmation with actual loading dates",
+      "state": "multilingual sales plan details, posted stock issue Excel export, batch month reassignment and review, and invoice confirmation with actual loading dates",
       "template": "/sales-plans/:id"
     },
     {
@@ -546,7 +546,7 @@
       "products": [
         "CO_HYDROXIDE"
       ],
-      "state": "monthly sales plan number, posted batch month reassignment, and invoice confirmation with actual loading dates",
+      "state": "multilingual sales plan details, posted stock issue Excel export, batch month reassignment and review, and invoice confirmation with actual loading dates",
       "template": "/sales-plans/:id"
     },
     {

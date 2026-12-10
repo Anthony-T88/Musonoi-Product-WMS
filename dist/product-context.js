@@ -28,8 +28,10 @@ window.ProductContext={code:'CU_CATHODE',ready:false,switching:false,dirty:false
   place();narrow.addEventListener('change',place);
   const sharedDocument=()=>/^\/(?:export-licenses|preparation\/work-plans)(?:\/|$)/.test(location.pathname)||
    ['/stocktaking','/stock-map'].includes(location.pathname)||
+   /^\/sales-plans\/[0-9a-f-]{36}(?:\/edit)?$/.test(location.pathname)||
    /^\/(?:preparation|receipts)\/new$/.test(location.pathname)&&!!document.getElementById('executable-preparation-filter');
-  const editing=()=>this.dirty||document.querySelector('#dialog[open] form');
+  const editing=()=>this.dirty||document.querySelector('#dialog[open] form')||
+   [...document.querySelectorAll('#sales-invoice-batches input[id^=sales-invoice-]')].some(input=>input.value!==input.defaultValue);
   const changeLanguage=I18n.change.bind(I18n);
   I18n.change=async language=>{
    if(language===I18n.language)return;
@@ -43,6 +45,7 @@ window.ProductContext={code:'CU_CATHODE',ready:false,switching:false,dirty:false
      return;
     }
     if(document.querySelector('#dialog[open] form'))document.getElementById('dialog').close();
+    document.querySelectorAll('#sales-invoice-batches input[id^=sales-invoice-]').forEach(input=>{input.value=input.defaultValue;});
     this.dirty=false;
    }
    return changeLanguage(language);

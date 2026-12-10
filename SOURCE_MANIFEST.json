@@ -1,7 +1,7 @@
 {
   "version": "4.9.3",
   "auditRevision": "v488",
-  "revision": "4.9.3-ui15",
+  "revision": "4.9.3-ui16",
   "files": [
     {
       "path": ".dockerignore",
@@ -1157,7 +1157,7 @@
     },
     {
       "path": "dist/copper461.js",
-      "sha256": "a9fd58f4d3d5e8cbe4ec1f432a137b820d88a4f0b4cd2a80d6c1b13d518f75cc"
+      "sha256": "4f1cba24117a36e2a02e2c10ff8f61ffa3c3b418851e3189a945234628a50264"
     },
     {
       "path": "dist/core.js",
@@ -1233,7 +1233,7 @@
     },
     {
       "path": "dist/i18n-audit468r6.js",
-      "sha256": "41ed20c1fb3639bec89e626a48ae31968136e0a16f5cf37ce869ac394d640300"
+      "sha256": "39a2bd284c510d89189f19a7bcec7339df97d1a8881e11d7d93da1a2cb925bdf"
     },
     {
       "path": "dist/i18n-dictionary.js",
@@ -1273,7 +1273,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "b7aec5098761ce6d91f09e9073323da6a3e7112c30323352845ea2c0d8be93b4"
+      "sha256": "0895f77244cfa30487e18636d634ae78f46b86c453b3403e9f610aa7456b875a"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1465,7 +1465,7 @@
     },
     {
       "path": "dist/product-context.js",
-      "sha256": "f79e57d6a6a7afa01ee36914fdb663eeeb3be8c4ad22fe17fbef8a6cc9b2e2fa"
+      "sha256": "6edce3b457c1c41b947d9989070705f5e99e3d17c8cbad900f15bb298406559a"
     },
     {
       "path": "dist/product-polish-ui.js",
@@ -1501,7 +1501,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "193bebfcad27a0a7517a3f5afb375c29a47f1a34e2f82c84bdbeabbfc76c8945"
+      "sha256": "4521183ca099d8781a519f72322acf2bc00179f3ec66774480ad46a3dc925d0d"
     },
     {
       "path": "dist/reports463.js",
@@ -1549,7 +1549,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "573ab4ef8e71ee25043b53505e500a81d7a71ff2a1b1e0d28b1983bd95c23149"
+      "sha256": "393a953746f19320df6f1860fa153cb6e91492025460787a1784d55084b1f585"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1629,7 +1629,7 @@
     },
     {
       "path": "dist/ui468.js",
-      "sha256": "1e6f086ad6d110f2d6f18be523ef0d2e4314fe4a077153f93042d012bb25cdd4"
+      "sha256": "a65d78f05d41044b088d35db75edd4a06acc7e3430e8c4f9db8b430461adcea2"
     },
     {
       "path": "dist/customs-bp-print.js",
@@ -1669,7 +1669,7 @@
     },
     {
       "path": "dist/ux10-sales.js",
-      "sha256": "08840e62acf6b4302107dac8ee99bac58b9190c33447bb81303104d4985fe8c1"
+      "sha256": "1a881cd90a69bf1742c209e896a3b11037dc06fc85697ab6614475fe1f1c0541"
     },
     {
       "path": "dist/ux10.css",
@@ -1881,7 +1881,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "8965e294e1efdd15fc353ce6a36e52b37b9c05026787dcf0d173b8dc90fd1dd0"
+      "sha256": "e5a0369fa3c4e9f99970cb5ffa779eaf3852f7e84102a184fbb039560738cd59"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2345,7 +2345,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "f43453388c91f4eeff38530044911924bdd21e1ccf7af7197f75f0a316c2f5f3"
+      "sha256": "d0195e73f911b457021bb45412f137050937531a0f96b10c3ca2fc0879151fe1"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2381,11 +2381,11 @@
     },
     {
       "path": "server/sales-approval.cjs",
-      "sha256": "d56071840c0ce4961e2632a0be4815ccb1043c7875401b69d52635f490d78e5a"
+      "sha256": "24e0f10d237598b3c7e6453a1e4cacdedd0279e6f82f43e5776deb54d3822ae5"
     },
     {
       "path": "server/sales-batch-months.cjs",
-      "sha256": "d165167288b2353f14f5b398ba105fc67151d25924b9fb8b7009facf47ef37b1"
+      "sha256": "88f3e07527e702f46f9356490713187e19685696307cb863e457ba5ac73b732f"
     },
     {
       "path": "server/sales-close.cjs",
@@ -2405,7 +2405,7 @@
     },
     {
       "path": "server/sales-invoices.cjs",
-      "sha256": "43a8517b0e582018c04484767c116d09e1a4a1f8685d88dbd15f2a133da427c6"
+      "sha256": "cb48733ed860d8bb9d13ebdbe593d5d7eac2c5ea70c3fb7787c623e61dad033b"
     },
     {
       "path": "server/sampling.cjs",
@@ -2617,7 +2617,7 @@
     },
     {
       "path": "tests/release/core-flows.cjs",
-      "sha256": "ffeaa165fe52929cc8de309a2eabf65b8d696c832726d1683c5a04b068918d65"
+      "sha256": "28bdfa8d4b7a527c1c35378485ca4071418b9f00e9a7ac6203b69b679d03b6d5"
     },
     {
       "path": "tests/release/database.test.cjs",
@@ -2761,7 +2761,7 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "4fe33b31ce2b030ff9256f48404a769199443c432a91b4bcc9fd8a1463b233c0"
+      "sha256": "a904adc52844a804e2ef4de6fa307b26d94d91d2d245f204c437cdc74617249d"
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -2773,7 +2773,7 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "c5fbb1ee6ce8e63c322e457403a0a4a7a0db1bccce7015f3f7b5521d547db1cb"
+      "sha256": "6acf047fb35e1f8f1a870e78c2313f5bbd0de00360fbd7accd5e25609bc90081"
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -3049,7 +3049,7 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "2f039c657d4c73dfeada67ba3d92065017671cd74de38c406651c6223feff3c4"
+      "sha256": "c08076f7d74dde4409e7eeaf36a7175958d9b549a8954a89b2b675d8655e1236"
     },
     {
       "path": "server/languages.cjs",
