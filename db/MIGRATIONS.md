@@ -1,5 +1,7 @@
 # V4.9.3
 
+`257_v493_delegate_bundle_number_review.sql` 按已授予的捆包号更正审核权限办理，保留数据范围与业务状态校验。
+
 `256_v493_posted_sales_month_transfers.sql` 增加已正式出库批次跨销售月份归属的审批和统计口径，保留原出库、开票及清关单据。
 
 `255_v493_preparation_plan_month_changes.sql` 增加备货计划月份变更申请和审批记录，沿用现有备货计划月份字段及审批权限。

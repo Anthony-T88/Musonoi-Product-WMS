@@ -39,8 +39,8 @@
     },
     {
       "path": "db/migration-baseline.json",
-      "sha256": "1ec6e0065e90352eefd9f852f51988b2aec4d070247a4e67e81309453221425a",
-      "bytes": 39656
+      "sha256": "a3083e5adaf10f48482d557eb8ed7135e79727d40326a5fa4dd93f2ef6c0bbbf",
+      "bytes": 38787
     },
     {
       "path": "db/migration-guards/172-admin-permissions.json",
@@ -49,8 +49,8 @@
     },
     {
       "path": "db/MIGRATIONS.md",
-      "sha256": "6b7a4d1d5aef2e529766732bd9c3766885777bb25c9d0fbda1509ce1aa3d120c",
-      "bytes": 12467
+      "sha256": "d2c270e585e4cedd030a7e6c96399acfbed1d1c36f0f957d580ecca76e24b4c8",
+      "bytes": 12607
     },
     {
       "path": "db/migrations/001_foundation.sql",
@@ -1108,6 +1108,11 @@
       "bytes": 4111
     },
     {
+      "path": "db/migrations/257_v493_delegate_bundle_number_review.sql",
+      "sha256": "84bf4166b91a2db8332cc799e57dedee2d8f6f6d2c31360c7088bc4700ae2e03",
+      "bytes": 582
+    },
+    {
       "path": "db/rollback/139_v38_cobalt_empty_only.sql",
       "sha256": "768972b2ee295719bc993981cc6fc3b1786eadafa3f586afb2f921b43fcc0b80",
       "bytes": 1588
@@ -1614,7 +1619,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "d11c4af081aedfbca1743ad0ce16e25f54e07e94939b90f42dd0d99549b9a0dd",
+      "sha256": "530f96b74c9cd7116ddee1ef3507c8900db923b50c34f4daefc133e348e2b30a",
       "bytes": 15595
     },
     {
@@ -1634,8 +1639,8 @@
     },
     {
       "path": "dist/inventory-archives.js",
-      "sha256": "b12f216cec7cf067e3daf9f2be9bae9d4428126d0ce3d088007249b589ef6873",
-      "bytes": 24368
+      "sha256": "ab3969c644cebfe2f555b80f7a638535980221031e12d5b0c6c0adea2c536614",
+      "bytes": 24285
     },
     {
       "path": "dist/label-print.css",
@@ -1899,7 +1904,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "035d2f9d06a95c639a172784ed511d32b0b69ff0ca615b7470ea7885739e8b4c",
+      "sha256": "4d56cdda766689f60c37e57f4eb2476a8aa2c5265dd3f43a46ccc336255627ff",
       "bytes": 573
     },
     {
@@ -1959,7 +1964,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "32c9c60ae2cc6850e9491deac30cb97016df847c8c7cd26ed4eb79fae7034f29",
+      "sha256": "c12cadebedee29569bccfd0648c6b5fd07b84502b81e1c3af19304ea5abc7a27",
       "bytes": 3081
     },
     {
@@ -3143,6 +3148,11 @@
       "bytes": 7318
     },
     {
+      "path": "docs/业务权限清单.md",
+      "sha256": "52053ca390f85448bd51ec28a742a2a4b34a196400dc099e76d092f0242fb0ca",
+      "bytes": 12175
+    },
+    {
       "path": "package.json",
       "sha256": "a75ae28876e214a9ae7011738c6cbb32fd73fb4559cf8dbf4cac0f37b3881359",
       "bytes": 1616
@@ -3159,8 +3169,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "d9525849d623eff464cfeabfa3b3f3b74f250c5f976df91993370eb8ccfa337e",
-      "bytes": 32217
+      "sha256": "91b08d538f7f61e5a5f2a25243aba98f98d823d7c521e5f8d250f62048fe5675",
+      "bytes": 32398
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -3289,8 +3299,8 @@
     },
     {
       "path": "server/bundle-corrections.cjs",
-      "sha256": "6997f880ac3249d916d826b8045697f5ee25325f60fa52ba87d247bb344773e2",
-      "bytes": 8180
+      "sha256": "0624ebba1feeeb695ec70aa57b97e05b77a9a43b8b5c196adfaa1a9608176405",
+      "bytes": 8086
     },
     {
       "path": "server/bundle-history.cjs",
@@ -3744,8 +3754,8 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "2e24a5660c599792d4e9279f26321bae73e967dd4c26420df7302aa7a09dc24b",
-      "bytes": 220
+      "sha256": "d1b13897f9de1fc91fcb57e60ea6a2f2bc011aaa422fc295a8279cb36cbedf21",
+      "bytes": 221
     },
     {
       "path": "server/report-center-data.cjs",
@@ -3964,13 +3974,13 @@
     },
     {
       "path": "server/workflow-permissions.cjs",
-      "sha256": "c1a6d99f02568782d0b83ae46c2b619c46daa9779874c58c552521d4b3e93f2b",
-      "bytes": 13505
+      "sha256": "53e8b097581de06ece739db2802d4ca40ca36d7f5b3d503605c99c933289bd6d",
+      "bytes": 13403
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "bb95ec492d3dea54b4efbe949e100e92e89408dda41d5ff84e2c32c2d647bb4f",
-      "bytes": 116355
+      "sha256": "070f2f53798db7d8019e1e829ed198afabfe6c53ad2eb45d4b2891e482d09f07",
+      "bytes": 116665
     },
     {
       "path": "templates/cobalt-packing-list/FIELD_MAPPING.json",
@@ -4144,8 +4154,8 @@
     },
     {
       "path": "tests/release/migrations.test.cjs",
-      "sha256": "d609861612cdb76a69cd8530f4948d5459f81d1ea7e0045f873022792de269b4",
-      "bytes": 3365
+      "sha256": "addc46ec498ff99e2e1535068fc21aa7e12a43b4d1cb3a53ae8509ac4d9e7e9b",
+      "bytes": 3366
     },
     {
       "path": "tests/release/pool-reliability.cjs",
@@ -4444,8 +4454,8 @@
     },
     {
       "path": "tests/release/bundle-corrections-ui.cjs",
-      "sha256": "ec940f737bdfd590e40d938ff9a99fa6bb58acdd194640d58530d8b06536ff4c",
-      "bytes": 69709
+      "sha256": "b2e8166cd9aec51ea6470e273667bc021cde3874cda3e072bfbeac0adb3404d4",
+      "bytes": 69989
     },
     {
       "path": "tests/release/preparation-reversal-ui.cjs",
@@ -4659,8 +4669,8 @@
     },
     {
       "path": "dist/i18n-fr.js",
-      "sha256": "feb4d5cac1dab3cc7a155cd33483066a9e4662c98fb211cef479d45af5445685",
-      "bytes": 164768
+      "sha256": "83989441eb925f03897a508d4cbd8d46e91baa7f4369907ca8e4cc9eea48725c",
+      "bytes": 165177
     },
     {
       "path": "server/languages.cjs",
@@ -4853,8 +4863,8 @@
       "bytes": 208
     }
   ],
-  "sourceFiles": 796,
-  "runtimeRequiredMigrations": 256,
+  "sourceFiles": 798,
+  "runtimeRequiredMigrations": 257,
   "format": 2,
-  "status": "V4.9.3-ui17"
+  "status": "V4.9.3-ui18"
 }

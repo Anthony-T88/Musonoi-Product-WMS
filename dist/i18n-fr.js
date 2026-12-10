@@ -2639,6 +2639,8 @@ Site Review Approved=Validé par le superviseur du site
 Production Review Pending=En attente de validation par la production
 Site Review Pending=En attente de validation sur site
 Approval Role Not Configured=Rôle d’approbation non configuré
+This account needs permission to review bundle number corrections.=Ce compte doit disposer de l’autorisation de valider les corrections de numéro de paquet.
+An authorized reviewer approves changes to the bundle number. The new number determines the production batch and date.=Une personne habilitée valide la correction du numéro de paquet. Le nouveau numéro détermine le lot et la date de production.
 `.trim().split('\n').map(line=>{
  const separator=line.indexOf('=');
  return [line.slice(0,separator),line.slice(separator+1)];

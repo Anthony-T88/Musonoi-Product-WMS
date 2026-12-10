@@ -44,7 +44,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert(!roles.catalog.workflow['printer:manage']);
    assert.deepEqual(roles.catalog.dependencies['gate:exit'],['gate:read']);
    assert.deepEqual(roles.catalog.dependencies[numberReview],['inventory:read']);
-   assert.deepEqual(roles.catalog.workflow[numberReview].product_roles,{[cu]:[reviewer,'admin']});
+   assert.equal(roles.catalog.workflow[numberReview].product_roles,undefined);
    assert(roles.items.find(row=>row.code===reviewer).permissions.includes(numberReview));
    assert(roles.items.find(row=>row.code==='admin').permissions.includes(numberReview));
    const sales=roles.items.find(row=>row.code==='sales_operator');
@@ -364,7 +364,10 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    assert.equal((await api(reviewer,base(renumbered))).items[0].can_review,true);
 
    const competing=await api(operator,base(competitor),change(competitor,newNumber));
-   const approver=await open(reviewer,'en');
+   const {items:roles}=await api('admin','/security/roles');
+   const supervisor=roles.find(role=>role.code==='site_supervisor');
+   await api('admin','/security/roles/'+supervisor.code,{version:supervisor.version,permissions:[...new Set([...supervisor.permissions,'inventory:read',numberReview])]},200,'PUT');
+   const approver=await open('site_supervisor','en');
    try{
     const p=approver.page;await p.goto(origin+'/overview?management=todos');
     const task=p.locator('tr').filter({has:p.locator('a[href="'+oldUrl+'"]')});
@@ -397,7 +400,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
    const audit=items.find(row=>row.kind==='BUNDLE_CORRECTION');
    assert.equal(audit.before_data.bundle_no,renumbered.bundle_no);
    assert.equal(audit.after_data.bundle_no,newNumber);
-   assert.equal(audit.actor_role_snapshot,reviewer);
+   assert.equal(audit.actor_role_snapshot,'site_supervisor');
    const manager=await open('admin','zh-CN');
    try{
     const p=manager.page;await p.goto(origin+'/workbench/permissions');
@@ -406,7 +409,7 @@ assert.equal((await c.query("SELECT count(*)::int n FROM role_permissions WHERE 
     const permission=p.locator('.s46-r2-matrix input[value="'+numberReview+'"]');
     await permission.waitFor();
     assert(await permission.isChecked());
-    assert.match(await permission.getAttribute('aria-description'),/铜业务审批限以下岗位.*生产管理部经理.*系统管理员/);
+    assert.doesNotMatch(await permission.getAttribute('aria-description')||'',/铜业务审批限以下岗位/);
    }finally{await manager.context.close();}
   });
    await t.test('request and manager approval from the bundle detail and tasks',async()=>{

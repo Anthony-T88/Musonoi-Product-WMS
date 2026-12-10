@@ -4,7 +4,7 @@ const requestPermission='inventory:correct-request',reviewPermission='inventory:
 const numberReviewPermission='inventory:correct-number-review';
 const canRequest=req=>req.user.permissions.includes(requestPermission);
 const canReview=req=>req.user.permissions.includes(reviewPermission);
-const canReviewNumber=req=>['production_manager','admin'].includes(req.user.role_code)&&req.user.permissions.includes(numberReviewPermission);
+const canReviewNumber=req=>req.user.permissions.includes(numberReviewPermission);
 const canReviewAny=req=>canReview(req)||canReviewNumber(req);
 const errors={
  BUNDLE_CORRECTION_NOT_FOUND:[404,'捆包不存在或超出权限'],
@@ -16,7 +16,7 @@ const errors={
  BUNDLE_CORRECTION_ALREADY_REVIEWED:[409,'该申请已办理，请刷新页面'],
  BUNDLE_CORRECTION_INVALID:[400,'请填写有效的捆包资料及更正原因'],
  BUNDLE_CORRECTION_NO_CHANGE:[400,'请至少修改一项捆包资料'],
- BUNDLE_NUMBER_CORRECTION_ROLE:[403,'捆包号更正须由已获授权的生产管理部经理或系统管理员审核'],
+ BUNDLE_NUMBER_CORRECTION_ROLE:[403,'当前账号须具备捆包号更正审核权限'],
  BUNDLE_NUMBER_CORRECTION_UNAVAILABLE:[409,'当前捆包不可改号，请核对正式入库、库存占用、盘点及装车出库记录'],
  BUNDLE_NUMBER_CORRECTION_INVALID:[400,'请核对捆包号格式及编号对应的生产日期'],
  BUNDLE_NUMBER_CORRECTION_DATE_MISMATCH:[400,'生产日期与更正后捆包号不一致'],

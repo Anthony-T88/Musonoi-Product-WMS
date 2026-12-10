@@ -1025,6 +1025,10 @@
     {
       "version": "256_v493_posted_sales_month_transfers.sql",
       "checksum": "29baaf6da333ef8b40267582957602a94b6d72b757cbef92709771fbb142aede"
+    },
+    {
+      "version": "257_v493_delegate_bundle_number_review.sql",
+      "checksum": "84bf4166b91a2db8332cc799e57dedee2d8f6f6d2c31360c7088bc4700ae2e03"
     }
   ]
 }
