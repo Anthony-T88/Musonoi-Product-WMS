@@ -46,6 +46,10 @@ window.I18n = {
    ? value.replace(this.frenchPattern, phrase => this.frenchIndex.get(phrase.toLowerCase()) ?? phrase)
    : value;
  },
+ systemFooter() {
+  const name={'zh-CN':'穆松尼仓储管理系统',en:'Musonoi Warehouse Management System',fr:'Système de gestion d’entrepôt Musonoi'};
+  return (name[this.language]||name['zh-CN'])+' · V'+ClientRelease.displayVersion;
+ },
  label(chinese,english) {
   if (!this.usesEnglish) return chinese;
   if (this.language!=='fr') return english;
@@ -133,8 +137,8 @@ window.I18n = {
   document.title=title;
   this.titleValue={source:sourceTitle,rendered:title};
   document.documentElement.lang=this.language;
-  const copyright=document.querySelector('[data-login-copyright]');
-  if (copyright) copyright.textContent=this.label('© 2026 唐雷 · 保留所有权利','© 2026 Tang Lei · All rights reserved.');
+  const footer=document.querySelector('[data-login-footer]');
+  if (footer) footer.textContent=this.systemFooter();
   window.PageTextDesigner?.apply();
   this.observer?.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attributes});
  },

@@ -1,7 +1,7 @@
 {
   "version": "4.9.4",
   "auditRevision": "v488",
-  "revision": "4.9.4",
+  "revision": "4.9.4-ui1",
   "files": [
     {
       "path": ".dockerignore",
@@ -1193,7 +1193,7 @@
     },
     {
       "path": "dist/employee-identity.js",
-      "sha256": "df1717603680c0affd515b731a88bf92b2eafd979357ab4ff3f51394552dc5ec"
+      "sha256": "be9f9effe46af2ae2c387a951f6a736525fdd50aa81dc6375e94d0676eadfefd"
     },
     {
       "path": "dist/export-licenses.js",
@@ -1269,7 +1269,7 @@
     },
     {
       "path": "dist/i18n.js",
-      "sha256": "5ad56d19560bd1923beb47cafa4ee9a2e00d3d9563181431d94d2638b00595e4"
+      "sha256": "7ebad690831b7ca13242f6c372d899e6979f340c70a3ed1fa82508bd5ed4fa1d"
     },
     {
       "path": "dist/import-ui.js",
@@ -1277,7 +1277,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "e09b7ca60d04d3299373eb343868f112dcb7ec5559153c598b3b58d2c0426458"
+      "sha256": "614beffcb71bc98071b8163ad62fb70fcaf9650fc43041ea54822e3b75670b7e"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1505,7 +1505,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "d11b8091a1a1f56f1ac8fbf78e9c5be4e7ec9ae168cea07ec93181485921c5f8"
+      "sha256": "88ba0dfb5eb37903bba011f5c822e3ebefd9b0a2c67dc1e17523e120c331da21"
     },
     {
       "path": "dist/reports463.js",
@@ -1553,7 +1553,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "b37a06e33955f63f801f9228ddda756ff315997316eafb6d4d377e6d235bfe66"
+      "sha256": "acb6323ede421536d6b223397aa7da92c9fdee72239ff23c1d6c16598cf95372"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1889,7 +1889,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "49cac2401f82b417d9880b4118a790ae9327d6a26253d32e07bcd389c7a1ec33"
+      "sha256": "c79bed5e1bce576bad058ee7fe91c2d7321d7aaa24eb9a5234b272658f61d126"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2353,7 +2353,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "1726260ed78de63a1aa2d4aca4eeb27ad34fca05bfb45c1774fb3a2153ab1d8c"
+      "sha256": "dd00f4e840dab9c2b4b48d7168a4489e35a73c46a318cda231e474cd3cc64bcf"
     },
     {
       "path": "server/report-center-data.cjs",
