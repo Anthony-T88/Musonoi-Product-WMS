@@ -3339,8 +3339,8 @@
     },
     {
       "path": "server/cobalt-loading.cjs",
-      "sha256": "43f237d55e348236d641dda74bc492f163825f93c21280705ad193bfc74a884d",
-      "bytes": 32015
+      "sha256": "e1afa1f6778882c7d4c79031630dab5cd3aa0b1b8e1e131ee52d3dc599aca98a",
+      "bytes": 32144
     },
     {
       "path": "server/cobalt-map-config.cjs",
@@ -3384,8 +3384,8 @@
     },
     {
       "path": "server/cobalt-stock.cjs",
-      "sha256": "4d3815bf2042b7b6131e5aa086e697b2a90592cc167b320a5327076c2d7f4fe3",
-      "bytes": 31730
+      "sha256": "7270082ea07625ac6bc8f20d0dacac3fcd7588bb610849345d8e4d0f80b75d73",
+      "bytes": 31970
     },
     {
       "path": "server/cobalt-stocktaking.cjs",
@@ -3534,8 +3534,8 @@
     },
     {
       "path": "server/historical-backfill.cjs",
-      "sha256": "a4d07b98cecc12a1c901d9c1f681e0d535a048ba03a98c4da80291b8ec52e61e",
-      "bytes": 31371
+      "sha256": "ba5c0f2e68001c8e9123e914b63cd21cdaf48bfa2a03f965e9090faf84771842",
+      "bytes": 31531
     },
     {
       "path": "server/historical-gate.cjs",
@@ -3544,8 +3544,8 @@
     },
     {
       "path": "server/historical-movements.cjs",
-      "sha256": "b03981dcf2a6898594d25e3869353b37c28c1e871f5eda4f2843031dd25027a6",
-      "bytes": 8626
+      "sha256": "0461da9e779fee611c4195c9562aa0bc0cc109ecd6b818bf855b03e3c6dac01d",
+      "bytes": 8757
     },
     {
       "path": "server/historical-packing.cjs",
@@ -3699,8 +3699,8 @@
     },
     {
       "path": "server/preparation-plans.cjs",
-      "sha256": "90a25eb6ad7b7d54794a041d4b6ecd0c483ccc9f42ec96fd5b899ab699d10776",
-      "bytes": 34918
+      "sha256": "d778eeb81f94086f4256923b143ff4f91620c1d13f5eff9529b7e1c4dac20ac4",
+      "bytes": 35409
     },
     {
       "path": "server/preparation-tree.cjs",
@@ -3979,8 +3979,8 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "6d66124f455ad64eb98723bc078147b671846a8d910092b122c3267806de51c7",
-      "bytes": 117004
+      "sha256": "69025e997b37fa7db9f4cf22bcc5c0bcb0205f4951dccbf62e86a2a3852e3a1d",
+      "bytes": 117148
     },
     {
       "path": "templates/cobalt-packing-list/FIELD_MAPPING.json",
@@ -4099,8 +4099,8 @@
     },
     {
       "path": "tests/release/core-flows.cjs",
-      "sha256": "8d3de9b599869ec03382f4a894dc536e89250d5df9126b27bfbf7cb48ad709bd",
-      "bytes": 71367
+      "sha256": "8e270887326af562fcf102b7ea10c315f91b7198bf5f01be90b27125e1c66bae",
+      "bytes": 72274
     },
     {
       "path": "tests/release/database.test.cjs",
@@ -4876,9 +4876,14 @@
       "path": "docs/V4.9.4-项目交付.md",
       "sha256": "5e62d3bc7f4c1a95fc97d725e12a55f3f63616977ea992b159c0cdb2765ff83d",
       "bytes": 254
+    },
+    {
+      "path": "server/cobalt-batch-number.cjs",
+      "sha256": "787b9f20494402d09aa9981545c773d952e0453054963f5e8f36c2bc5f1fd6bb",
+      "bytes": 773
     }
   ],
-  "sourceFiles": 800,
+  "sourceFiles": 801,
   "runtimeRequiredMigrations": 259,
   "format": 2,
   "status": "V4.9.4-ui2"

@@ -35,6 +35,20 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   assert.equal(vehicle.shipment_month,sales.shipment_month);
   f.rc2arrival=await api('/cobalt/sales/arrivals/'+vehicle.id,'logistics_field_operator',{dispatch_version:vehicle.version,arrived_at:new Date(Date.now()-1000).toISOString(),trailer_one:'RC2-TRAILER-'+salt,trailer_two:'N/A',driver_name:'Synthetic Driver '+salt,passport_no:'Synthetic Passport '+salt,transporter:'Synthetic Transport',container_no:'',exception_remark:'Synthetic arrival'});
  });
+ await check('cobalt legacy order and short lot suffix resolve to one preparation number',async()=>{
+  const base='/cobalt/preparation-plans',actor='export_supervisor';
+  const body=batch_no=>({batch_no,allocate_at_loading:true,warehouse_id:f.warehouse});
+  const batch='RMM-CO-2026-174';
+  const saved=await api(base,actor,body('RM-CO-174-2026'));
+  assert.equal(saved.batch_no,batch);
+  await api(base,actor,body('RMM-CO-174-2026'),409);
+  assert((await api(base+'?batch_no=RM-CO-174-2026',actor)).items.some(row=>row.id===saved.id));
+  assert((await api(base+'/occupied?search=RMM-CO-174-2026',actor)).items.some(row=>row.batch_no===batch));
+  const short=await api(base,actor,body('RMM-CO-2026-13'));
+  assert.equal(short.batch_no,'RMM-CO-2026-013');
+  await api(base,actor,body('RMM-CO-2026-013'),409);
+  await api(base+'/batch',actor,{items:[body('RMM-CO-2026-15'),body('RM-CO-015-2026')]},400);
+ });
  await check('native preparation preserves exact ARECOMS precision through same-account approved receipt',async()=>{
   intakePlan=await P.approved(planApi,co,sales.id,P.batch(co,Number.parseInt(salt.slice(0,6),16)+1000));
   prep=await api('/cobalt/preparations',intakeActor,{preparation_plan_id:intakePlan.id,project_id:f.project,warehouse_id:f.warehouse,total_bags:1});const base='/cobalt/preparations/'+prep.id;

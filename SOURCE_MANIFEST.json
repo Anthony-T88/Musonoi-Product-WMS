@@ -2021,7 +2021,7 @@
     },
     {
       "path": "server/cobalt-loading.cjs",
-      "sha256": "43f237d55e348236d641dda74bc492f163825f93c21280705ad193bfc74a884d"
+      "sha256": "e1afa1f6778882c7d4c79031630dab5cd3aa0b1b8e1e131ee52d3dc599aca98a"
     },
     {
       "path": "server/cobalt-map-config.cjs",
@@ -2057,7 +2057,7 @@
     },
     {
       "path": "server/cobalt-stock.cjs",
-      "sha256": "4d3815bf2042b7b6131e5aa086e697b2a90592cc167b320a5327076c2d7f4fe3"
+      "sha256": "7270082ea07625ac6bc8f20d0dacac3fcd7588bb610849345d8e4d0f80b75d73"
     },
     {
       "path": "server/cobalt-stocktaking.cjs",
@@ -2177,7 +2177,7 @@
     },
     {
       "path": "server/historical-backfill.cjs",
-      "sha256": "a4d07b98cecc12a1c901d9c1f681e0d535a048ba03a98c4da80291b8ec52e61e"
+      "sha256": "ba5c0f2e68001c8e9123e914b63cd21cdaf48bfa2a03f965e9090faf84771842"
     },
     {
       "path": "server/historical-gate.cjs",
@@ -2185,7 +2185,7 @@
     },
     {
       "path": "server/historical-movements.cjs",
-      "sha256": "b03981dcf2a6898594d25e3869353b37c28c1e871f5eda4f2843031dd25027a6"
+      "sha256": "0461da9e779fee611c4195c9562aa0bc0cc109ecd6b818bf855b03e3c6dac01d"
     },
     {
       "path": "server/historical-packing.cjs",
@@ -2309,7 +2309,7 @@
     },
     {
       "path": "server/preparation-plans.cjs",
-      "sha256": "90a25eb6ad7b7d54794a041d4b6ecd0c483ccc9f42ec96fd5b899ab699d10776"
+      "sha256": "d778eeb81f94086f4256923b143ff4f91620c1d13f5eff9529b7e1c4dac20ac4"
     },
     {
       "path": "server/preparation-tree.cjs",
@@ -2625,7 +2625,7 @@
     },
     {
       "path": "tests/release/core-flows.cjs",
-      "sha256": "8d3de9b599869ec03382f4a894dc536e89250d5df9126b27bfbf7cb48ad709bd"
+      "sha256": "8e270887326af562fcf102b7ea10c315f91b7198bf5f01be90b27125e1c66bae"
     },
     {
       "path": "tests/release/database.test.cjs",
@@ -3202,6 +3202,10 @@
     {
       "path": "db/migrations/259_v494_cobalt_unassigned_preparation.sql",
       "sha256": "fbfaac88e9ce9f3cc20863937e940e2ab0adcd6eddb6fdaed53f255f06334db3"
+    },
+    {
+      "path": "server/cobalt-batch-number.cjs",
+      "sha256": "787b9f20494402d09aa9981545c773d952e0453054963f5e8f36c2bc5f1fd6bb"
     }
   ]
 }

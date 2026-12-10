@@ -18,6 +18,7 @@ const allowed=(path,method)=>method==='GET'&&['/operations/status','/occupied','
  /^\/api\/v1\/cobalt\/preparation-plans(?:\/[0-9a-f-]{36}(?:\/(?:submit|approve|reject|cancel|month-change\/(?:request|approve|reject)))?)?$/i.test(path)&&['GET','POST','PATCH'].includes(method);
 
 const visibility="p.product_code=$2 AND EXISTS(SELECT 1 FROM user_scopes s WHERE s.user_id=$1 AND s.project_id=p.project_id AND (s.customer_id IS NULL OR s.customer_id=p.customer_id) AND (p.warehouse_id IS NULL OR s.warehouse_id IS NULL OR s.warehouse_id=p.warehouse_id))";
+const CoBatch=require('./cobalt-batch-number.cjs');
 const planSales='FROM preparation_plans p LEFT JOIN sales_plans cu ON cu.id=p.cu_sales_plan_id LEFT JOIN co_sales_plans co ON co.id=p.co_sales_plan_id';
 const ready=`p.state='APPROVED' AND p.allocation_id IS NULL AND p.co_preparation_id IS NULL
  AND (p.allocate_at_loading AND p.sales_plan_id IS NULL OR coalesce(cu.status,co.status)='OPEN') AND NOT EXISTS(SELECT 1 FROM sales_plan_approvals a
@@ -168,12 +169,13 @@ async function list(c,req){
  const month=query.shipment_month||'',customer=query.customer_id?B.uuid(query.customer_id):null;
  if(month&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw B.error(400,'发运月无效');
  const where=' WHERE '+visibility+
-  " AND ($3::text='' OR p.state=$3) AND ($4::text='' OR strpos(lower(concat_ws(' ',p.batch_no,cu.code,co.code,customer.name)),lower($4))>0)"+
-  " AND ($5='' OR strpos(lower(p.batch_no),lower($5))>0) AND ($6='' OR strpos(lower(coalesce(cu.code,co.code)),lower($6))>0)"+
+  " AND ($3::text='' OR p.state=$3) AND ($4::text='' OR strpos(lower(concat_ws(' ',p.batch_no,cu.code,co.code,customer.name)),lower($4))>0 OR p.batch_no ~* $9)"+
+  " AND ($5='' OR strpos(lower(p.batch_no),lower($5))>0 OR p.batch_no ~* $10) AND ($6='' OR strpos(lower(coalesce(cu.code,co.code)),lower($6))>0)"+
   " AND ($7='' OR p.shipment_month=$7) AND ($8::uuid IS NULL OR p.customer_id=$8)"+(executable?' AND '+ready:'');
  const values=[...params(req),state,search,batch,salesNo,month,customer];
- const {rows}=await c.query(projection+where+' ORDER BY '+B.documentOrder({pending:"p.state='PENDING' OR (p.state='APPROVED' AND p.allocation_id IS NULL AND p.co_preparation_id IS NULL)",created:'p.created_at',id:'p.id'})+' LIMIT 50 OFFSET $9',[...values,(page-1)*50]);
- const {rows:[total]}=await c.query('SELECT count(*)::int n FROM ('+projection+where+') results',values);
+ const aliases=cobalt(req)?[CoBatch.aliasPattern(search),CoBatch.aliasPattern(batch)]:[null,null];
+ const {rows}=await c.query(projection+where+' ORDER BY '+B.documentOrder({pending:"p.state='PENDING' OR (p.state='APPROVED' AND p.allocation_id IS NULL AND p.co_preparation_id IS NULL)",created:'p.created_at',id:'p.id'})+' LIMIT 50 OFFSET $11',[...values,...aliases,(page-1)*50]);
+ const {rows:[total]}=await c.query('SELECT count(*)::int n FROM ('+projection+where+') results',[...values,...aliases]);
  const customers=executable?[]:(await c.query('SELECT DISTINCT customer.id,customer.name FROM preparation_plans p JOIN customers customer ON customer.id=p.customer_id WHERE '+visibility+' ORDER BY customer.name,customer.id',params(req))).rows;
  return {items:rows.map(plan=>({...plan,actions:actions(req,plan)})),customers,can_create:canCreate(req),page,total:total.n,page_size:50};
 }
@@ -207,8 +209,8 @@ async function occupied(c,req){
     AND (s.customer_id IS NULL OR s.customer_id=x.customer_id)
     AND (s.warehouse_id IS NULL OR s.warehouse_id=x.warehouse_id OR ($2='CU_CATHODE' AND x.source='PLAN')))
    ORDER BY x.batch_no,(x.source='PLAN'),x.customer_id
-  ) SELECT * FROM visible WHERE $3='' OR strpos(lower(concat_ws(' ',batch_no,customer_name)),lower($3))>0
-  ORDER BY batch_no LIMIT 26 OFFSET $4`,[...params(req),search,(page-1)*25]);
+  ) SELECT * FROM visible WHERE $3='' OR strpos(lower(concat_ws(' ',batch_no,customer_name)),lower($3))>0 OR batch_no ~* $5
+  ORDER BY batch_no LIMIT 26 OFFSET $4`,[...params(req),search,(page-1)*25,cobalt(req)?CoBatch.aliasPattern(search):null]);
  return {items:rows.slice(0,25),page,has_next:rows.length>25};
 }
 function batchItems(req){
@@ -218,15 +220,16 @@ function batchItems(req){
  return req.body.items;
 }
 async function evaluateBatch(c,req){
- const items=batchItems(req),counts=new Map();
+ const items=batchItems(req),counts=new Map(),batchKey=value=>typeof value==='string'?
+  (cobalt(req)&&CoBatch.canonical(value)||value.trim().toUpperCase()):'';
  for(const item of items){
-  const lot=typeof item?.batch_no==='string'?item.batch_no.trim().toUpperCase():'';
+  const lot=batchKey(item?.batch_no);
   if(lot)counts.set(lot,(counts.get(lot)||0)+1);
  }
  const results=[];
  for(const [index,item] of items.entries()){
   try{
-   if(typeof item?.batch_no==='string'&&counts.get(item.batch_no.trim().toUpperCase())>1)
+   if(typeof item?.batch_no==='string'&&counts.get(batchKey(item.batch_no))>1)
     throw B.error(400,'录入表内重复');
    await save(c,req,null,item,{preview:true});
    results.push({index,error:null});
@@ -273,9 +276,10 @@ async function save(c,req,id=null,body=req.body,{preview=false,bulk=false}={}){
  }else plan=await sales(c,req,B.uuid(body.sales_plan_id),!preview);
  if(body.customer_id&&B.uuid(body.customer_id).toLowerCase()!==plan.customer_id)throw B.error(400,'客户与销售计划不一致');
  if(!unassigned&&(typeof month!=='string'||!/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month)))throw B.error(400,'发运月无效');
- const batch=B.text(body.batch_no,'备货批次号',48).toUpperCase();
- const pattern=co?/^RMM-CO-[0-9]{4}-[0-9]{3,}$/:/^RMM-CU-[0-9]{4}-(0[1-9]|[1-9][0-9]{1,35})$/;
- if(!pattern.test(batch)||!/[1-9]/.test(batch.split('-').at(-1)))throw B.error(400,'备货批次号格式无效');
+ const input=B.text(body.batch_no,'备货批次号',48).toUpperCase();
+ const batch=co?CoBatch.canonical(input):input;
+ const pattern=/^RMM-CU-[0-9]{4}-(0[1-9]|[1-9][0-9]{1,35})$/;
+ if(!batch||batch.length>48||!co&&(!pattern.test(batch)||!/[1-9]/.test(batch.split('-').at(-1))))throw B.error(400,'备货批次号格式无效');
  const reversalId=prior?.reversal_id||(body.reversal_id?B.uuid(body.reversal_id):null);
  if(reversalId){
   const source=(await c.query(`SELECT r.* FROM preparation_reversals r WHERE r.id=$1 AND r.state='APPROVED'
@@ -283,13 +287,14 @@ async function save(c,req,id=null,body=req.body,{preview=false,bulk=false}={}){
    AND ($2='CU_CATHODE' OR r.warehouse_id=$5) AND EXISTS(SELECT 1 FROM user_scopes x
     WHERE x.user_id=$6 AND x.project_id=r.project_id AND (x.customer_id IS NULL OR x.customer_id=r.customer_id)
     AND (x.warehouse_id IS NULL OR x.warehouse_id=r.warehouse_id))`,[reversalId,req.productCode,plan.project_id,plan.customer_id,co?plan.warehouse_id:null,req.user.id])).rows[0];
-  if(!source||(co&&source.batch_no===batch))throw B.error(409,'PREPARATION_REVERSAL_SOURCE_INVALID');
+  if(!source||(co&&CoBatch.canonical(source.batch_no)===batch))throw B.error(409,'PREPARATION_REVERSAL_SOURCE_INVALID');
  }
- const used=await c.query(co?"SELECT 1 FROM co_preparations WHERE preparation_batch_no=$1 AND status<>'WITHDRAWN'":
-  'SELECT 1 FROM allocations WHERE lot_no=$1 AND NOT copper_preparation_batch_reusable(workflow_state,status,cancellation_observation)',[batch]);
- if(used.rowCount||(await c.query(`SELECT 1 FROM preparation_plans WHERE product_code=$1 AND batch_no=$2 AND state<>'CANCELLED' AND id IS DISTINCT FROM $3
+ const match=co?CoBatch.aliasPattern(input):batch;
+ const used=await c.query(co?"SELECT 1 FROM co_preparations WHERE preparation_batch_no ~* $1 AND status<>'WITHDRAWN'":
+  'SELECT 1 FROM allocations WHERE lot_no=$1 AND NOT copper_preparation_batch_reusable(workflow_state,status,cancellation_observation)',[match]);
+ if(used.rowCount||(await c.query(`SELECT 1 FROM preparation_plans WHERE product_code=$1 AND (${co?'batch_no ~* $2':'batch_no=$2'}) AND state<>'CANCELLED' AND id IS DISTINCT FROM $3
   UNION ALL SELECT 1 FROM preparation_reversals WHERE product_code=$1 AND product_code='CO_HYDROXIDE'
-    AND batch_no=$2 AND state='APPROVED'`,[req.productCode,batch,id])).rowCount)
+    AND batch_no ~* $2 AND state='APPROVED'`,[req.productCode,match,id])).rowCount)
   throw B.error(409,'备货批次号已占用');
  if(preview)return;
  const values=[req.productCode,plan.project_id,plan.customer_id??null,co?plan.warehouse_id:null,co?null:plan.id,co?(plan.id??null):null,batch,month,unassigned];

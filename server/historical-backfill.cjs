@@ -48,6 +48,8 @@ async function review(c,req,body){
  const site=await destination(c,req,body.warehouse_id,facts);
  const product=facts.product_code,day=facts.shipping_date,issues=[...facts.errors],issue_details=[...facts.issue_details];
  const keys=facts.rows.map(row=>row.unit_key).filter(Boolean);
+ const cobaltKey=require('./cobalt-batch-number.cjs').canonical;
+ const batchKey=value=>product==='CO_HYDROXIDE'?(cobaltKey(value)||Packing.key(value)):Packing.key(value);
  const seals=[...new Set(facts.rows.map(row=>Packing.key(row.seal_no)).filter(Boolean))];
  if(facts.shipping_issue)issues.push(facts.shipping_issue);
  const currentDay=today();
@@ -72,7 +74,7 @@ async function review(c,req,body){
  const priorLines=id=>c.query('SELECT * FROM historical_movement_lines WHERE document_id=$1 ORDER BY source_row',[id]).then(result=>result.rows);
  let already=null,reuse=null,receipt=null;
  if(legacyOutbound){
-  const same=legacyOutbound.source_sha256===file.sha256&&Packing.key(legacyOutbound.source_facts.batch_no)===Packing.key(facts.batch_no)&&
+  const same=legacyOutbound.source_sha256===file.sha256&&batchKey(legacyOutbound.source_facts.batch_no)===batchKey(facts.batch_no)&&
    (legacyOutbound.backfill||compareLines(await priorLines(legacyOutbound.id),facts.rows));
   const sameDate=legacyOutbound.business_date===day,sameWarehouse=!legacyOutbound.backfill||legacyOutbound.warehouse_id===site.id;
   if(same&&sameDate&&sameWarehouse){
@@ -87,7 +89,7 @@ async function review(c,req,body){
  if(inbound.length===1){
   const candidate=inbound[0];
   if(day&&candidate.business_date<=day&&(!original||candidate.business_date===original)&&
-     Packing.key(candidate.source_facts.batch_no)===Packing.key(facts.batch_no)&&compareLines(await priorLines(candidate.id),facts.rows,{seal:false}))receipt=candidate;
+     batchKey(candidate.source_facts.batch_no)===batchKey(facts.batch_no)&&compareLines(await priorLines(candidate.id),facts.rows,{seal:false}))receipt=candidate;
  }
  const onlineQuery=product==='CO_HYDROXIDE'?
   `SELECT historical_stock_key(b.bag_no) unit_key,p.document_no reference FROM co_bags b

@@ -84,7 +84,7 @@ function register({app,pool,auth,csrf}){
     AND ($3::date IS NULL OR d.business_date>=$3) AND ($4::date IS NULL OR d.business_date<=$4)
     AND ($5::text IS NULL OR (d.voided_at IS NOT NULL)=($5='VOIDED'))
     AND ($6::date IS NULL OR d.business_date=$6)
-    AND ($7::text IS NULL OR strpos(lower(d.source_facts->>'batch_no'),lower($7))>0)
+    AND ($7::text IS NULL OR strpos(lower(d.source_facts->>'batch_no'),lower($7))>0 OR (d.product_code='CO_HYDROXIDE' AND d.source_facts->>'batch_no' ~* $11))
     AND ($8::text IS NULL OR strpos(lower(d.document_no),lower($8))>0)`;
    const values=[product(req),type,from,to,state,businessDate,batch,document];
    const all=req.query.all_products==='1';
@@ -98,7 +98,7 @@ function register({app,pool,auth,csrf}){
    )
    SELECT (SELECT count(*)::int FROM filtered) total,
     coalesce((SELECT jsonb_agg(r ORDER BY r.imported_at DESC,r.id) FROM page_rows r),'[]') items`,
-    [...values,size,(page-1)*size]);
+    [...values,size,(page-1)*size,require('./cobalt-batch-number.cjs').aliasPattern(batch)]);
    return {...result,page,page_size:size,has_next:page*size<result.total};
   });
   app.get(prefix+'/:id',read,async req=>{
