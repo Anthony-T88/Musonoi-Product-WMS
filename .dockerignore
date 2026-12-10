@@ -10,6 +10,8 @@
 !.dockerignore
 !SOURCE_MANIFEST.json
 !AUDIT_REMEDIATION.md
+!docs/
+!docs/业务权限清单.md
 !server/
 !server/**
 !dist/

@@ -5,7 +5,7 @@
   "files": [
     {
       "path": ".dockerignore",
-      "sha256": "a34bb48f20d9619a70a5722c132f89bd370fa963ce57bb45acbfcebec409212d"
+      "sha256": "3d3a2e16f1f3b1831c9c437e646cd91445e32d1ed28b6f62e948fa235583a234"
     },
     {
       "path": ".env.example",
@@ -953,7 +953,7 @@
     },
     {
       "path": "deploy/Dockerfile",
-      "sha256": "4b91801eaf083a9772e76b3cb78c242966a4b31e51d07a7df4ce1db5c1ce789d"
+      "sha256": "11aad4c6bbec8994bd577200547cc0514fdfaabe6cff7757cbd1f1793147ef0c"
     },
     {
       "path": "deploy/environment.example",

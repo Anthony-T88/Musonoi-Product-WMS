@@ -13,6 +13,7 @@ COPY --chown=node:node tests/release ./tests/release
 COPY --chown=node:node scripts/start-current.cjs scripts/db.cjs scripts/production-db.cjs scripts/preproduction-db.cjs scripts/production-bootstrap.cjs scripts/maintenance-connection.cjs scripts/migration-chain.cjs scripts/verify-release.cjs scripts/run-release-tests.cjs ./scripts/
 COPY --chown=node:node scripts/preproduction-cobalt-map.cjs scripts/general-manager.cjs scripts/database-backup.cjs scripts/nightly-backup.cjs scripts/report-mail.cjs scripts/restore-planned-vehicle.cjs ./scripts/
 COPY --chown=node:node README.md LICENSE NOTICE .env.example .dockerignore SOURCE_MANIFEST.json AUDIT_REMEDIATION.md ./
+COPY --chown=node:node ["docs/业务权限清单.md", "./docs/"]
 RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
 RUN node scripts/verify-release.cjs
