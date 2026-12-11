@@ -214,7 +214,7 @@ test('copper and cobalt preparation batches and historical navigation on indepen
    assert.equal(second.destination,'Synthetic Second Destination');
    const contractTable=co?'co_sales_contracts':'customer_contracts';
    const {rows:[contract]}=await c.query('SELECT contract_no FROM '+contractTable+' WHERE id=$1',[f.customers[product].contract]);
-   async function importTrip(suffix,shippingDay=day,truck=plate,invoice=true,loadingDay=null){
+   function tripFile(suffix,shippingDay=day,truck=plate,invoice=true,loadingDay=null){
     const tag=truck+'-'+suffix,rows=Array.from({length:29},()=>[]);
     rows[0]=['PACKING LIST'];rows[2]=['','','','Packing List No:',tag+'-PL'];rows[3]=['','','','Lot No:',tag+'-LOT'];
     rows[4]=['','','','Contract No:',contract.contract_no];rows[6]=['','','','Shipping Date:',shippingDay];
@@ -226,15 +226,28 @@ test('copper and cobalt preparation batches and historical navigation on indepen
     X.utils.book_append_sheet(workbook,X.utils.aoa_to_sheet(rows),'PL');
     if(invoice)X.utils.book_append_sheet(workbook,X.utils.aoa_to_sheet([[],[],['','','','Invoice No:',tag+'-INV']]),'INV');
     const file={file_name:tag+'.xlsx',file_base64:X.write(workbook,{type:'base64',bookType:'xlsx'}),warehouse_id:f.warehouse};
-    const base='/historical-movements/batch';
-    const [preview]=(await api('admin',product,base+'/preview',{files:[file]})).results;
-    assert(preview.importable,JSON.stringify(preview.issues));
-    const [result]=(await api('admin',product,base+'/confirm',{files:[{...file,preview_token:preview.preview_token}]})).results;
-    assert.equal(result.status,'IMPORTED');
-    return {id:result.id,tag};
+    return {tag,file};
    }
+   async function importTrips(trips){
+    const base='/historical-movements/batch';
+    const {results:previews}=await api('admin',product,base+'/preview',{files:trips.map(row=>row.file)});
+    assert(previews.every(row=>row.importable||row.already_imported),JSON.stringify(previews.map(row=>row.issues)));
+    const {results}=await api('admin',product,base+'/confirm',{files:trips.map(({file},i)=>({...file,preview_token:previews[i].preview_token}))});
+    return results.map((result,i)=>({...result,tag:trips[i].tag}));
+   }
+   async function importTrip(...facts){
+    const [result]=await importTrips([tripFile(...facts)]);
+    assert.equal(result.status,'IMPORTED');
+    return result;
+   }
+   const groupedPlate=plate+'-SAME-BATCH',groupedDispatch=await dispatch(plan,groupedPlate);
+   const groupedTrips=await importTrips([tripFile('ONE',day,groupedPlate),tripFile('TWO',day,groupedPlate)]);
+   assert.deepEqual(groupedTrips.map(row=>[row.status,row.dispatch_match]),[['IMPORTED','AMBIGUOUS'],['IMPORTED','AMBIGUOUS']]);
+   await removeVehicle(plan,groupedDispatch.id);
+   await api('admin',product,'/historical-movements/batch/void',{ids:groupedTrips.map(row=>row.id),reason:'Synthetic competing sources verified'});
    const archiveLoadingDay=new Date(Date.parse(day)-86400000).toISOString().slice(0,10);
    const trip=await importTrip('FIRST',day,plate,true,archiveLoadingDay),other=await importTrip('SECOND'),older=await importTrip('OLDER','2020-03-05');
+   assert.deepEqual([trip,other,older].map(row=>row.dispatch_match),['AMBIGUOUS','AMBIGUOUS','AMBIGUOUS']);
    const sales=prefix(product)+'/sales-workflow/plans/';
    const matches=(await api('admin',product,sales+plan+'/historical-matches')).items;
    assert.deepEqual(new Set(matches.map(row=>row.source_id)),new Set([trip.id,other.id,older.id]));
@@ -293,8 +306,11 @@ test('copper and cobalt preparation batches and historical navigation on indepen
    assert.equal((await api('admin',product,dispatchBase(plan))).vehicles.find(row=>row.id===uniqueDispatch.id)
     [co?'can_cancel':'can_remove'],false);
    const unique=await importTrip('SINGLE',day,uniquePlate);
-   assert.deepEqual(await api('admin',product,sales+plan+'/historical-matches',{automatic:true}),
-    {linked:1,ambiguous:0,invoice_confirmed:1,invoice_missing:0});
+   assert.equal(unique.dispatch_match,'LINKED',JSON.stringify(unique));
+   const [replayed]=await importTrips([tripFile('SINGLE',day,uniquePlate)]);
+   assert.equal(replayed.status,'ALREADY_IMPORTED');
+   assert.equal(replayed.id,unique.id);
+   assert.equal(replayed.dispatch_match,undefined);
    assert.deepEqual(await api('admin',product,sales+plan+'/historical-matches',{automatic:true}),
     {linked:0,ambiguous:0,invoice_confirmed:0,invoice_missing:0});
    const [arrived]=await arrivals(uniquePlate,archivedArrival);

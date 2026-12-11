@@ -70,7 +70,7 @@ async function finishDispatchCancellation(c,req,plan,dispatchId,sourceId,reason)
  }
 }
 
-function candidateSql(co){
+function candidateSql(co,fromHistory=false){
  const vehicles=co?`SELECT v.id,v.sales_plan_id,v.shipment_month,v.truck_no,v.trailer_no,p.code plan_no,
   p.project_id,p.warehouse_id,p.customer_id,k.contract_no
   FROM co_dispatch_vehicles v JOIN co_sales_plans p ON p.id=v.sales_plan_id
@@ -80,10 +80,10 @@ function candidateSql(co){
   FROM sales_dispatch_vehicle_keys k JOIN sales_dispatch_vehicles v ON v.id=k.vehicle_id
   JOIN sales_plans p ON p.id=k.sales_plan_id JOIN customer_contracts c ON c.id=p.contract_id WHERE v.cancelled_at IS NULL`;
  const link=dispatchColumn(co);
- return `WITH vehicles AS NOT MATERIALIZED (${vehicles}), target_trucks AS (
-  SELECT DISTINCT ${plate('t.truck_no')} truck FROM vehicles t
-  WHERE t.sales_plan_id=$3 AND ($5::uuid[] IS NULL OR t.id=ANY($5))
- ), pairs AS (
+ const targetTrucks=fromHistory?
+  `SELECT DISTINCT ${plate("m.source_facts->>'truck'")} truck FROM historical_movement_documents m WHERE m.id=ANY($3::uuid[]) AND m.product_code=$2`:
+  `SELECT DISTINCT ${plate('t.truck_no')} truck FROM vehicles t WHERE t.sales_plan_id=$3 AND ($5::uuid[] IS NULL OR t.id=ANY($5))`;
+ return `WITH vehicles AS NOT MATERIALIZED (${vehicles}), target_trucks AS (${targetTrucks}), pairs AS (
   SELECT m.id source_id,m.document_no,m.business_date::text shipping_date,m.source_facts->>'batch_no' batch_no,
    m.source_facts->>'truck' source_truck,m.source_facts->>'trailer_one' source_trailer,
    m.source_facts->>'trailer_two' source_trailer_two,
@@ -104,23 +104,23 @@ function candidateSql(co){
    AND stale.project_id=v.project_id AND stale.customer_id=v.customer_id
    AND (stale.warehouse_id IS NULL OR stale.warehouse_id=b.warehouse_id)
   WHERE m.product_code=$2 AND m.voided_at IS NULL AND m.movement_type='OUTBOUND'
-   AND b.project_id=$4 AND m.business_date<=(CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lubumbashi')::date
+   ${fromHistory?'':'AND b.project_id=$4'} AND m.business_date<=(CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lubumbashi')::date
    AND nullif(btrim(m.source_facts->>'truck'),'') IS NOT NULL
    AND EXISTS (SELECT 1 FROM historical_movement_lines l WHERE l.document_id=m.id)
    AND (${trailer('v.trailer_no')} IS NULL OR
         (${trailer("m.source_facts->>'trailer_one'")} IS NULL AND ${trailer("m.source_facts->>'trailer_two'")} IS NULL)
         OR ${trailer('v.trailer_no')} IN(${trailer("m.source_facts->>'trailer_one'")},${trailer("m.source_facts->>'trailer_two'")}))
    AND NOT EXISTS (SELECT 1 FROM historical_sales_dispatch_links h WHERE h.${link}=v.id)
-   AND (existing.source_id IS NULL OR (stale.source_id IS NOT NULL
+   AND (existing.source_id IS NULL ${fromHistory?'':`OR (stale.source_id IS NOT NULL
     AND EXISTS(SELECT 1 FROM users u JOIN role_permissions p ON p.role_code=u.role_code
      WHERE u.id=$1 AND u.active AND p.permission_code='dispatch:write')
     AND NOT historical_dispatch_has_manual_invoice($2,stale.plan_id,m.id)
     AND ${co?'cobalt_dispatch_online_blocker(stale.dispatch_id)':
-     'copper_dispatch_online_blocker(stale.dispatch_id,stale.plan_id,stale.shipment_month,stale.truck_key)'} IS NULL))
+     'copper_dispatch_online_blocker(stale.dispatch_id,stale.plan_id,stale.shipment_month,stale.truck_key)'} IS NULL)`})
    AND NOT EXISTS (SELECT 1 FROM ${co?'co_loading_plans':'loading_plan_documents'} d
     JOIN ${co?'co_vehicle_arrivals':'vehicle_arrivals'} a ON a.id=d.arrival_id
     WHERE a.dispatch_vehicle_id=v.id AND ${co?"d.status<>'CANCELLED' AND NOT EXISTS(SELECT 1 FROM export_license_allocations a WHERE a.co_plan_id=d.id AND a.state='RELEASED')":"d.cancelled_at IS NULL"})
- ) SELECT * FROM pairs v WHERE sales_plan_id=$3 AND ($5::uuid[] IS NULL OR dispatch_id=ANY($5))
+ ) SELECT * FROM pairs v WHERE ${fromHistory?'source_id=ANY($3::uuid[])':'sales_plan_id=$3 AND ($5::uuid[] IS NULL OR dispatch_id=ANY($5))'}
   AND EXISTS (SELECT 1 FROM user_scopes s
   WHERE s.user_id=$1 AND s.project_id=v.project_id AND(s.warehouse_id IS NULL OR s.warehouse_id=v.warehouse_id)
   AND(s.customer_id IS NULL OR s.customer_id=v.customer_id))`;
@@ -188,33 +188,63 @@ async function confirmInvoices(c,req,plan,sourceIds){
  return counts;
 }
 
+async function saveAutomatic(c,req,co,unique){
+ if(!unique.length)return [];
+ for(const row of unique)await releaseStaleLink(c,req,row);
+ const {rows}=await c.query(`WITH matches AS (
+  SELECT * FROM unnest($1::uuid[],$2::uuid[],$3::uuid[]) AS x(source_id,dispatch_id,plan_id)
+ ), linked AS (
+  INSERT INTO historical_sales_dispatch_links(source_id,${dispatchColumn(co)},linked_by,automatic)
+  SELECT source_id,dispatch_id,$4,true FROM matches ON CONFLICT DO NOTHING RETURNING *
+ ), audited AS (
+  INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,after_data,request_id)
+  SELECT linked_by,'historical_sales_dispatch_linked','historical_movement_documents',linked.source_id::text,
+   to_jsonb(linked)||jsonb_build_object('sales_plan_id',matches.plan_id),$5
+  FROM linked JOIN matches USING(source_id)
+ ) SELECT source_id FROM linked`,
+ [unique.map(row=>row.source_id),unique.map(row=>row.dispatch_id),unique.map(row=>row.sales_plan_id),req.user.id,req.id]);
+ const saved=new Set(rows.map(row=>row.source_id));
+ if(unique.some(row=>row.stale_dispatch_id&&!saved.has(row.source_id)))
+  throw B.error(409,'该历史装箱单的关联已变化，请刷新后重新匹配。');
+ return rows.map(row=>row.source_id);
+}
+
+async function afterHistoricalImport(c,req,sourceIds){
+ const co=req.productCode===cobalt,table=co?'co_dispatch_vehicles':'sales_dispatch_vehicles';
+ // Use the same lock order as dispatch imports and manual matching.
+ const {rows:locked}=await c.query(`SELECT v.id FROM ${table} v
+  WHERE v.cancelled_at IS NULL AND ${plate('v.truck_no')} IN(
+   SELECT ${plate("m.source_facts->>'truck'")} FROM historical_movement_documents m
+   WHERE m.id=ANY($1::uuid[]) AND m.product_code=$2 AND m.voided_at IS NULL)
+  ORDER BY v.id FOR NO KEY UPDATE OF v`,[sourceIds,req.productCode]);
+ await c.query('SELECT pg_advisory_xact_lock(477189)');
+ // Count competing dispatches and packing lists before filtering to the just-imported sources.
+ const {rows:matches}=await c.query(candidateSql(co,true)+' ORDER BY source_id,dispatch_id',
+  [req.user.id,req.productCode,sourceIds]);
+ const lockedIds=new Set(locked.map(row=>row.id));
+ const unique=matches.filter(row=>row.dispatch_matches===1&&row.source_matches===1&&lockedIds.has(row.dispatch_id));
+ const saved=new Set(await saveAutomatic(c,req,co,unique));
+ const byPlan=new Map();
+ for(const row of unique){
+  if(!saved.has(row.source_id))continue;
+  if(!byPlan.has(row.sales_plan_id))byPlan.set(row.sales_plan_id,[]);
+  byPlan.get(row.sales_plan_id).push(row.source_id);
+ }
+ for(const [plan,ids] of byPlan)await confirmInvoices(c,req,plan,ids);
+ const ambiguous=new Set(matches.filter(row=>row.dispatch_matches>1||row.source_matches>1).map(row=>row.source_id));
+ return {linked:[...saved],ambiguous:[...ambiguous]};
+}
+
 async function autoLink(c,req,imported=null){
  const plan=imported?.plan||await access(c,req,B.uuid(req.params.id),true);
- const co=req.productCode===cobalt,target=dispatchColumn(co),dispatchIds=imported?.dispatchIds||null;
+ const co=req.productCode===cobalt,dispatchIds=imported?.dispatchIds||null;
  // Match alongside live loading and dispatch changes, then share the import/void lock.
  if(!imported)await lockDispatches(c,co,plan.id,null);
  await c.query('SELECT pg_advisory_xact_lock(477189)');
  const {rows:matches}=await c.query(candidateSql(co)+' ORDER BY source_id,dispatch_id',
   [req.user.id,req.productCode,plan.id,plan.project_id,dispatchIds]);
  const unique=matches.filter(row=>row.dispatch_matches===1&&row.source_matches===1);
- let linkedIds=[];
- if(unique.length){
-  for(const row of unique)await releaseStaleLink(c,req,row);
-  const {rows}=await c.query(`WITH linked AS (
-   INSERT INTO historical_sales_dispatch_links(source_id,${target},linked_by,automatic)
-   SELECT source_id,dispatch_id,$3,true FROM unnest($1::uuid[],$2::uuid[]) AS matches(source_id,dispatch_id)
-   ON CONFLICT DO NOTHING RETURNING *
-  ), audited AS (
-   INSERT INTO audit_logs(actor_id,action,entity_type,entity_id,after_data,request_id)
-   SELECT linked_by,'historical_sales_dispatch_linked','historical_movement_documents',source_id::text,
-    to_jsonb(linked)||jsonb_build_object('sales_plan_id',$4::uuid),$5 FROM linked
-  ) SELECT source_id FROM linked`,
-   [unique.map(row=>row.source_id),unique.map(row=>row.dispatch_id),req.user.id,plan.id,req.id]);
-  linkedIds=rows.map(row=>row.source_id);
-  const saved=new Set(linkedIds);
-  if(unique.some(row=>row.stale_dispatch_id&&!saved.has(row.source_id)))
-   throw B.error(409,'该历史装箱单的关联已变化，请刷新后重新匹配。');
- }
+ const linkedIds=await saveAutomatic(c,req,co,unique);
  const invoices=await confirmInvoices(c,req,plan.id,linkedIds);
  return {linked:linkedIds.length,ambiguous:new Set(matches.filter(row=>row.dispatch_matches>1||row.source_matches>1).map(row=>row.source_id)).size,...invoices};
 }
@@ -224,5 +254,5 @@ async function afterDispatchImport(c,req,plan,dispatchIds){
  return autoLink(c,req,{plan,dispatchIds});
 }
 
-module.exports={candidates,link,autoLink,afterDispatchImport,arrivalExists,assertNotArrived,removalBlocker,cancellationError,
+module.exports={candidates,link,autoLink,afterDispatchImport,afterHistoricalImport,arrivalExists,assertNotArrived,removalBlocker,cancellationError,
  prepareDispatchCancellation,finishDispatchCancellation};

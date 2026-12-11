@@ -1,6 +1,7 @@
 'use strict';
 const B=require('./business-common.cjs');
 const Packing=require('./historical-packing.cjs');
+const History=require('./historical-sales.cjs');
 const OperationAudit=require('./operation-audit.cjs'),ServiceErrors=require('./service-errors.cjs');
 const {randomUUID}=require('node:crypto');
 
@@ -156,7 +157,7 @@ async function confirm(c,req,body,batch,details){
   product_code:facts.product_code,shipping_date:preview.business_date,project_id:site.project_id,
   warehouse_id:site.id,customer_id:site.customer_id,import_batch_id:batch
  });
- if(preview.already_imported)return {status:'ALREADY_IMPORTED',id:preview.already_imported};
+ if(preview.already_imported)return {status:'ALREADY_IMPORTED',id:preview.already_imported,product_code:facts.product_code};
  const flagged=preview.rows.filter(row=>row.flags.length);
  if(preview.preview_token!==body.preview_token||(!preview.importable&&!preview.reviewable))
   return {status:'FAILED',code:'REVIEW_REQUIRED',issues:preview.issues,issue_details:preview.issue_details,rows:flagged};
@@ -185,7 +186,7 @@ async function confirm(c,req,body,batch,details){
  await B.audit(c,req,'historical_backfill_imported','historical_movement_documents',id,null,
   {...details,original_receipt_date:originalDate,quantity:preview.accepted_quantity,source_sha256:file.sha256,
    ...(exception?{exception_review:exception}:{})});
- return {status:'IMPORTED',id,import_batch_id:batch};
+ return {status:'IMPORTED',id,import_batch_id:batch,product_code:product};
 }
 
 async function recordLicenseSource(c,id,facts){
@@ -251,7 +252,28 @@ function registerBatch(app,pool,admin,csrf,transaction){
     results.push(result);
    }
   }
-  return {import_batch_id:action==='confirm'?batch:null,results};
+  const response={import_batch_id:action==='confirm'?batch:null,results};
+  if(action==='confirm'){
+   // Wait for all files in the batch so two trips from the same vehicle can be reviewed together.
+   for(const productCode of products){
+    const entries=results.filter(row=>row.product_code===productCode&&['IMPORTED','ALREADY_IMPORTED'].includes(row.status));
+    if(!entries.length)continue;
+    try{
+     const match=await transaction(pool,req,c=>History.afterHistoricalImport(c,{id:req.id,user:req.user,productCode},entries.map(row=>row.id)));
+     for(const row of entries){
+      if(match.linked.includes(row.id))row.dispatch_match='LINKED';
+      if(match.ambiguous.includes(row.id))row.dispatch_match='AMBIGUOUS';
+     }
+    }catch(error){
+     const reference=ServiceErrors.report(error,req);
+     for(const row of entries){
+      row.dispatch_match='RETRY_REQUIRED';
+      row.dispatch_match_error_reference=reference;
+     }
+    }
+   }
+  }
+  return response;
  });
 }
 

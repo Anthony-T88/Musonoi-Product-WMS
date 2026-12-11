@@ -3169,8 +3169,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "442af15942b8887182f916b976d764f3c0c612748c5f38eb300376c828feb0b3",
-      "bytes": 33147
+      "sha256": "a3a132e3a089fbf4ae26511e6956ec5faa5a7fe65dd8a4532289f7dd4d07d056",
+      "bytes": 33258
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -3534,8 +3534,8 @@
     },
     {
       "path": "server/historical-backfill.cjs",
-      "sha256": "ba5c0f2e68001c8e9123e914b63cd21cdaf48bfa2a03f965e9090faf84771842",
-      "bytes": 31531
+      "sha256": "721983c72291792a5f0bb7bc08db25a77d285944d2ae64cf4c9d0a594c4b9269",
+      "bytes": 32539
     },
     {
       "path": "server/historical-gate.cjs",
@@ -3554,8 +3554,8 @@
     },
     {
       "path": "server/historical-sales.cjs",
-      "sha256": "b5491db0e241a2d3db19b492356bc4d9d64d29762e2a95d4245b773ab73edb0a",
-      "bytes": 15356
+      "sha256": "e1eb846a3bb778da1ba924aabe014b9dcb14de75ba2c894c2138a1fdda61f6ee",
+      "bytes": 17438
     },
     {
       "path": "server/inventory-control.cjs",
@@ -3979,7 +3979,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "af830cdac0ef729b6b2b1bfea855ad7a9f5d2f8f37d290e2d9695c36d34c0296",
+      "sha256": "7d266ac01abe36789a6f96a9fc46cdaeb5c2c0f51b8552017d053f9bd6d80586",
       "bytes": 117801
     },
     {
@@ -4464,8 +4464,8 @@
     },
     {
       "path": "tests/release/preparation-history-ui.cjs",
-      "sha256": "9705a5d0c7a4b2e65fb3ec0f621a76be673c6f9cc7b76f3b3fa97b36f9140eb9",
-      "bytes": 104140
+      "sha256": "c7b27c14800630c7a389e3077910ce16f14031a029746bc62409f14e21694bb2",
+      "bytes": 105214
     },
     {
       "path": "docs/v4.8.3-release.md",
