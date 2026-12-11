@@ -428,6 +428,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(await invoiceTaken(reused.invoice_no),true);
  await api('/loading-plan-documents/'+reused.id+'/cancel','admin',{version:reused.version,reason:'Synthetic licensed reuse check'});
  const monthPath='/preparation-plans/'+approvedWork.id,monthPlan=await api(monthPath,'export_supervisor');
+ await P.salesPlan(planApi,{...f,customers:{...f.customers,[cu]:{...customer,contract:contract.id}}},cu,'2099-05');
  const monthInput={version:monthPlan.version,month:'2099-05',reason:'Try change before loading plan creation'};
  const pendingMonth=await api(monthPath+'/month-change/request','export_supervisor',monthInput);
  const monthRequest=pendingMonth.monthChanges.find(change=>change.state==='PENDING').id;

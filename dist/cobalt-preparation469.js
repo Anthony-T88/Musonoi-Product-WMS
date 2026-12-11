@@ -49,11 +49,11 @@ window.CobaltPreparation469={
  },
  bagHeadings(d){const expected=!d.w;return [this.t('序号','No.'),this.t('袋号','Bag No.'),this.t(expected?'预计毛重（kg）':'实际毛重（kg）',expected?'Expected Gross (kg)':'Actual Gross (kg)'),this.t('包装（kg）','Packaging (kg)'),this.t(expected?'预计净重（MT）':'实际净重（MT）',expected?'Expected Net (MT)':'Actual Net (MT)'),this.t('铅封号','Seal No.'),this.t('货位','Location'),this.t('取样','Sampling'),this.t('状态','Status')];},
  bagRows(d,edit=false,heads=this.bagHeadings(d)){const bags=d.w?.bags||d.p.bags,expected=!d.w;
-  return bags.map((b,i)=>{const v=edit?this.value(b):b,net=expected?b.expected_net_kg:this.net(v.actual_gross_kg),cells=[(d.page-1)*200+i+1,'<strong>'+esc(b.bag_no)+'</strong>',edit?'<input data-co469-gross inputmode="decimal" value="'+esc(v.actual_gross_kg??'')+'" aria-label="'+esc(b.bag_no+' '+this.t('实际毛重','Actual Gross'))+'">':esc(this.display(expected?b.expected_gross_kg:v.actual_gross_kg)),esc(this.display(b.packaging_kg||'3')),'<span data-co469-net>'+esc(CobaltMetal.kg(net))+'</span>',edit?'<input data-co469-seal maxlength="80" value="'+esc(v.seal_no||'')+'" aria-label="'+esc(b.bag_no+' '+this.t('铅封号','Seal No.'))+'" aria-describedby="co-seal-'+b.bag_id+'"><small id="co-seal-'+b.bag_id+'" class="co-seal-feedback" aria-live="polite"></small>':esc(v.seal_no||'—'),esc(b.location_code||this.t('未定位','Unlocated')),edit?'<label class="co469-check"><input type="checkbox" data-co469-sampled '+(v.sampled?'checked':'')+' aria-label="'+esc(b.bag_no+' '+this.t('取样完成','Sampling Completed'))+'">'+this.t('完成','Done')+'</label>':this.t(v.sampled?'完成':'未完成',v.sampled?'Done':'Pending'),'<span data-co469-row-state>'+this.t(this.done(v)?'完成':'待完善',this.done(v)?'Done':'Incomplete')+'</span>'];return '<tr data-co469-bag="'+(b.bag_id||b.id)+'">'+cells.map((c,j)=>'<td data-label="'+heads[j]+'">'+c+'</td>').join('')+'</tr>';}).join('');
+  return bags.map((b,i)=>{const v=edit?this.value(b):b,net=expected?b.expected_net_kg:this.net(v.actual_gross_kg),cells=[(d.page-1)*200+i+1,'<strong>'+esc(b.bag_no)+'</strong>'+(edit&&d.p.status==='PREPARING'?' '+this.button(this.t('修改袋号','Edit Bag Number'),'data-co469-rename="'+b.bag_id+'"') : ''),edit?'<input data-co469-gross inputmode="decimal" value="'+esc(v.actual_gross_kg??'')+'" aria-label="'+esc(b.bag_no+' '+this.t('实际毛重','Actual Gross'))+'">':esc(this.display(expected?b.expected_gross_kg:v.actual_gross_kg)),esc(this.display(b.packaging_kg||'3')),'<span data-co469-net>'+esc(CobaltMetal.kg(net))+'</span>',edit?'<input data-co469-seal maxlength="80" value="'+esc(v.seal_no||'')+'" aria-label="'+esc(b.bag_no+' '+this.t('铅封号','Seal No.'))+'" aria-describedby="co-seal-'+b.bag_id+'"><small id="co-seal-'+b.bag_id+'" class="co-seal-feedback" aria-live="polite"></small>':esc(v.seal_no||'—'),esc(b.location_code||this.t('未定位','Unlocated')),edit?'<label class="co469-check"><input type="checkbox" data-co469-sampled '+(v.sampled?'checked':'')+' aria-label="'+esc(b.bag_no+' '+this.t('取样完成','Sampling Completed'))+'">'+this.t('完成','Done')+'</label>':this.t(v.sampled?'完成':'未完成',v.sampled?'Done':'Pending'),'<span data-co469-row-state>'+this.t(this.done(v)?'完成':'待完善',this.done(v)?'Done':'Incomplete')+'</span>'];return '<tr data-co469-bag="'+(b.bag_id||b.id)+'">'+cells.map((c,j)=>'<td data-label="'+heads[j]+'">'+c+'</td>').join('')+'</tr>';}).join('');
  },
  bags(){const d=this.data,edit=this.editable(),heads=this.bagHeadings(d);
   const rows=this.bagRows(d,edit,heads);
-  const toolbar=edit?'<div class="co469-toolbar"><span>'+this.t('本页','This Page')+' '+((d.page-1)*200+1)+'–'+Math.min(d.page*200,d.p.bag_count)+'</span><div>'+this.button(this.t('确认本页默认毛重','Use Default Gross on This Page'),'data-co469-bulk="confirm_default_weight"')+this.button(this.t('确认本页取样','Confirm Sampling on This Page'),'data-co469-bulk="confirm_sampling"')+'</div></div>':'';
+  const toolbar=edit?'<div class="co469-toolbar"><span>'+this.t('本页','This Page')+' '+((d.page-1)*200+1)+'–'+Math.min(d.page*200,d.p.bag_count)+'</span><div>'+this.button(this.t('导入 Excel','Import Excel'),'id="co469-sheet-import"')+this.button(this.t('确认本页默认毛重','Use Default Gross on This Page'),'data-co469-bulk="confirm_default_weight"')+this.button(this.t('确认本页取样','Confirm Sampling on This Page'),'data-co469-bulk="confirm_sampling"')+'</div></div>':'';
   const pager='<footer class="co469-pager"><span>'+this.t('共 ','Total ')+d.p.bag_count+this.t(' 袋',' bags')+'</span><div>'+this.button(this.t('上一页','Previous'),'data-co469-page="'+(d.page-1)+'" '+(d.page<=1?'disabled':''))+'<span>'+d.page+' / '+Math.max(1,Math.ceil(d.p.bag_count/200))+'</span>'+this.button(this.t('下一页','Next'),'data-co469-page="'+(d.page+1)+'" '+(d.page*200>=d.p.bag_count?'disabled':''))+'</div></footer>';
   return this.panel(this.t(d.work?'袋级作业':'袋级明细',d.work?'Bag Operations':'Bag Details'),toolbar+'<div class="co469-table-wrap"><table class="co469-bags" data-v34-enhanced="true"><thead><tr>'+heads.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+pager);
  },
@@ -91,6 +91,9 @@ window.CobaltPreparation469={
   };
  },
  bind(){const d=this.data;for(const row of document.querySelectorAll('[data-co469-bag]'))for(const n of row.querySelectorAll('input'))n.addEventListener(n.type==='checkbox'?'change':'input',()=>{const b=d.w.bags.find(b=>b.bag_id===row.dataset.co469Bag),v={bag_id:b.bag_id,version:b.version,actual_gross_kg:row.querySelector('[data-co469-gross]').value.trim()||null,seal_no:row.querySelector('[data-co469-seal]').value.trim()||null,sampled:row.querySelector('[data-co469-sampled]').checked};this.dirty.set(b.bag_id,v);ProductContext.dirty=true;if(n.hasAttribute('data-co469-seal'))this.scheduleSeals();row.querySelector('[data-co469-net]').textContent=CobaltMetal.kg(this.net(v.actual_gross_kg));row.querySelector('[data-co469-row-state]').textContent=this.t(this.done(v)?'完成':'待完善',this.done(v)?'Done':'Incomplete');});
+  for(const b of document.querySelectorAll('[data-co469-rename]'))b.onclick=()=>this.run(()=>this.renameBag(b.dataset.co469Rename));
+  const importButton=document.getElementById('co469-sheet-import');
+  if(importButton)importButton.onclick=()=>this.run(()=>this.importSheet());
   for(const b of document.querySelectorAll('[data-co469-page]'))b.onclick=()=>this.run(async()=>{await this.ensureSaved();await Router.go('/receipts/'+d.id+'?bag_page='+b.dataset.co469Page);});
   for(const b of document.querySelectorAll('[data-co469-bulk]'))b.onclick=()=>this.run(()=>this.bulk(b.dataset.co469Bulk));
   for(const b of document.querySelectorAll('[data-co469-action]'))b.onclick=()=>this.run(()=>this.action(b.dataset.co469Action,b.textContent));
@@ -130,6 +133,49 @@ window.CobaltPreparation469={
     if(sequence===this.sealSequence&&d===this.data&&this.active())this.showSealConflicts(r.conflicts);
    }catch{/* Save still validates against the database. */}
   },250);
+ },
+ async renameBag(id){
+  await this.ensureSaved();
+  const d=this.data,bag=d.w.bags.find(b=>b.bag_id===id),t=this.t;
+  if(!bag)return;
+  dialog(t('修改袋号','Edit Bag Number'),'<form id="co469-rename" class="user-form"><label>'+
+   t('新袋号','New Bag Number')+'<input name="bag_no" value="'+esc(bag.bag_no)+'" maxlength="48" required></label>'+
+   '<p class="error" role="alert"></p><button class="button primary">'+t('保存袋号','Save Bag Number')+'</button></form>');
+  $('co469-rename').onsubmit=e=>UI46Pages.submit(e,async()=>{
+   await API.request('/cobalt/preparations/'+d.id+'/work/save',{method:'POST',body:{
+    batch_version:d.w.work.version,bags:[{bag_id:id,version:bag.version,bag_no:e.target.elements.bag_no.value}]
+   }});
+   $('dialog').close();await this.load(d.id);
+  });
+ },
+ async importSheet(){
+  await this.ensureSaved();
+  const d=this.data,t=this.t,path='/cobalt/preparations/'+d.id+'/work';
+  dialog(t('导入钴备货装箱单','Import Cobalt Preparation Packing List'),'<form id="co469-sheet" class="user-form"><label>'+
+   t('备货装箱单','Preparation Packing List')+'<input name="workbook" type="file" accept=".xlsx,.xls" required></label>'+
+   '<p class="error" role="alert"></p><button class="button primary">'+t('读取预览','Preview Import')+'</button></form>');
+  const form=$('co469-sheet');
+  form.onsubmit=e=>UI46Pages.submit(e,async()=>{
+   const file=form.elements.workbook.files[0];
+   if(!file||file.size>1000000)throw Error(t('请选择不超过 1 MB 的 Excel 文件','Choose an Excel file up to 1 MB'));
+   const file_base64=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(reader.error);
+    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+    reader.readAsDataURL(file);
+   });
+   const body={batch_version:d.w.work.version,file_base64};
+   const {items}=await API.request(path+'/sheet-preview',{method:'POST',body});
+   const rekeyed=items.filter(row=>row.original_bag_no!==row.bag_no).length;
+   if(!await OperationConfirm.ask({title:t('确认导入备货数据','Confirm Preparation Import'),
+    rows:[[t('备货批次','Preparation Lot'),d.p.preparation_batch_no],[t('袋数','Bag Count'),items.length],
+     [t('替换系统生成的袋号','Generated Bag Numbers to Replace'),rekeyed],
+     [t('首袋','First Bag'),items[0].original_bag_no+' → '+items[0].bag_no],
+     [t('末袋','Last Bag'),items.at(-1).original_bag_no+' → '+items.at(-1).bag_no]],
+    note:t('确认后将保存表中的毛重、铅封和取样结果。','Confirmation saves the gross weights, seals and sampling results from the file.')}))return;
+   await API.request(path+'/save',{method:'POST',body});
+   $('dialog').close();await this.load(d.id);
+  });
  },
  async ensureSaved(){if(this.dirty.size)await this.save();},
  async save(){if(!this.dirty.size){const n=document.getElementById('co469-message');if(n)n.textContent=this.t('没有需要保存的修改','No changes to save');return;}for(const v of this.dirty.values())if(v.actual_gross_kg!==null&&this.net(v.actual_gross_kg)===null)throw Error(this.t('毛重须为大于3 kg的有效数值','Gross weight must be a valid number above 3 kg'));const d=this.data,target=this.target,form=document.getElementById('co469-work-draft');if(form)window.DocumentDrafts?.arm(form);try{await API.request('/cobalt/preparations/'+d.id+'/work/save',{method:'POST',body:{batch_version:d.w.work.version,bags:[...this.dirty.values()]}});

@@ -1037,6 +1037,18 @@
     {
       "version": "259_v494_cobalt_unassigned_preparation.sql",
       "checksum": "fbfaac88e9ce9f3cc20863937e940e2ab0adcd6eddb6fdaed53f255f06334db3"
+    },
+    {
+      "version": "260_v494_sales_plan_cancellation.sql",
+      "checksum": "aac158b0fdb033ae8c2c7a266e03699856a9ba489f041bfb7d6a5cf4c42d364a"
+    },
+    {
+      "version": "261_v494_preparation_sales_reassignment.sql",
+      "checksum": "b6eb48b2bc6bb3d0f830f501dffaac1cfdc626dfbfaa26aaa5c32a92ce604842"
+    },
+    {
+      "version": "262_v494_cobalt_bag_number_correction.sql",
+      "checksum": "3b0562506783dacd8fe678c3b5e4a5253c8bd0d3b0ec7f6969fbdb4314f7eb4c"
     }
   ]
 }

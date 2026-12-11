@@ -59,6 +59,7 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
     assert.equal(Number(unweighed.available),co?30:31.5);
     const scoped=await api('customer_admin',product,progress);
     assert.equal(scoped.items.length,co?0:1);
+    const target=await P.salesPlan(api,f,product,month);
     const input={version:claimed.version,month,reason:'Synthetic preparation schedule change'};
     assert.equal((await api(creator,product,path)).actions.request_month,true);
     await api(operator,product,path+'/month-change/request',input,403);
@@ -69,7 +70,8 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
     await api(creator,product,path+'/month-change/approve',{request_id},403);
     const changed=await api(manager,product,path+'/month-change/approve',{request_id});
     assert.equal(changed.shipment_month,month);
-    assert.equal(changed.sales_shipment_month,claimed.sales_shipment_month);
+    assert.equal(changed.sales_shipment_month,month);
+    assert.equal(changed.sales_plan_id,target);
     assert.equal(changed.allocation_id||changed.co_preparation_id,first.id);
     const filtered=await api(creator,product,planBase(product)+'?shipment_month='+month);
     assert(filtered.items.some(row=>row.id===plan.id));
@@ -80,7 +82,7 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
      const started=await api(operator,product,base(product)+'/'+first.id+'/submit',{version:first.version});
      cancelled=await api(operator,product,base(product)+'/'+first.id+'/withdraw',{version:started.version,reason:'Synthetic cancellation before receipt'});
     }else cancelled=await api(operator,product,'/v262/lots/'+first.id+'/revoke',{
-     version:first.version,reason:'Synthetic cancellation before final approval',work_stopped:true,physical_state_verified:true
+     version:(await api(operator,product,base(product)+'/'+first.id)).version,reason:'Synthetic cancellation before final approval',work_stopped:true,physical_state_verified:true
     });
     assert.equal(co?cancelled.status:cancelled.workflow_state,co?'WITHDRAWN':'CANCELLED');
     const r=await api(operator,product,planBase(product)+'?executable=1&search='+plan.batch_no);
@@ -134,8 +136,8 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
    const summary=(await api('export_supervisor',product,planBase(product)+'/progress?month='+P.localMonth())).items.find(row=>row.customer_id===f.customers[product].id);
    const prepared=(await api('export_supervisor',product,planBase(product)+'/progress?month=2099-01')).items.find(row=>row.customer_id===f.customers[product].id);
    assert.equal(prepared.complete,1);assert.equal(summary.awaiting,0);
-   assert.equal(Number(summary.assigned),co?1.294:4.195);
-   assert.equal(Number(summary.available),co?28.706:27.305);
+   assert.equal(Number(prepared.assigned),co?1.294:4.195);
+   assert.equal(Number(prepared.available),co?28.706:27.305);
    const facts=await api(supervisor,product,path);
    assert(facts.can_request,JSON.stringify(facts));
    await api(operator,product,path,requestBody(facts.version),403);
@@ -173,7 +175,7 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
     const input={version:old.version,reason:'Incorrect shipment assignment'};
     const values={sales_plan_id:sale,shipment_month:P.localMonth(),batch_no:batchNo};
     assert.equal((await api(creator,product,path)).actions.cancel,false);
-    await api(creator,product,operation,input,403);
+    await api(creator,product,operation,input,409);
     await api(manager,product,operation,{version:old.version},400);
     assert.equal((await api(creator,product,collection+'/batch/preview',{items:[values]})).items[0].status,409);
     if(product===copper){
@@ -236,6 +238,7 @@ test('preparation plan reopening and whole-batch reversal',async t=>{
       const form=page.locator('#preparation-month-form');
       await form.locator('[name=month]').fill('2099-04');
       await form.locator('[name=reason]').fill('Move the preparation reporting month');
+      await P.salesPlan(api,f,product,'2099-04');
       const posted=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/month-change/request'));
       await form.locator('button').click();
       assert.equal((await posted).status(),200);

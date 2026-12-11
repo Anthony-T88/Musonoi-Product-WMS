@@ -56,7 +56,7 @@ function actions(req,plan){
  const editable=canCreate(req)&&req.user.id===plan.created_by&&['DRAFT','REJECTED'].includes(plan.state);
  const awaitingWork=plan.state==='APPROVED'&&!plan.allocation_id&&!plan.co_preparation_id;
  return {edit:editable,submit:editable,review:canReview(req)&&plan.state==='PENDING',
-  cancel:canReview(req)&&awaitingWork,start:canStart(req)&&awaitingWork};
+  cancel:canReview(req)&&(awaitingWork||plan.state==='PENDING')||canCreate(req)&&req.user.id===plan.created_by&&['DRAFT','REJECTED','PENDING'].includes(plan.state),start:canStart(req)&&awaitingWork};
 }
 async function event(c,req,plan,action,reason='',before=null){
  await c.query('INSERT INTO preparation_plan_events(plan_id,action,actor_id,reason,allocation_id,co_preparation_id) VALUES($1,$2,$3,$4,$5,$6)',[plan.id,action,req.user.id,reason,plan.allocation_id,plan.co_preparation_id]);
@@ -73,6 +73,17 @@ async function monthChangeBlock(c,req,plan){
   "SELECT 1 FROM loading_plan_lots pl JOIN loading_plan_documents d ON d.id=pl.document_id WHERE pl.allocation_id=$1 AND d.cancelled_at IS NULL UNION ALL SELECT 1 FROM loading_orders l WHERE l.status NOT IN ('CANCELLED','REVERSED') AND coalesce(l.workflow_state,'') NOT IN ('REJECTED','CANCELLED') AND (l.allocation_id=$1 OR EXISTS(SELECT 1 FROM loading_order_lots ll WHERE ll.loading_id=l.id AND ll.allocation_id=$1)) LIMIT 1";
  return (await c.query(sql,[workId])).rowCount?'OUTBOUND_ACTIVE':null;
 }
+async function monthTarget(c,req,plan,month,lock=false){
+ const co=cobalt(req),table=co?'co_sales_plans':'sales_plans',monthField=co?'shipment_month':'preparation_month';
+ const {rows}=await c.query(`SELECT target.id FROM ${table} target JOIN ${table} current_plan ON current_plan.id=$1
+  WHERE target.project_id=current_plan.project_id AND target.customer_id=current_plan.customer_id
+   AND target.contract_id IS NOT DISTINCT FROM current_plan.contract_id
+   AND target.${monthField}=$2 AND target.status='OPEN' AND ux10_sales_ready($3,target.id)
+   ${co?'AND target.warehouse_id=current_plan.warehouse_id':''}
+  ORDER BY target.id LIMIT 2${lock?' FOR UPDATE OF target':''}`,[plan.sales_plan_id,month,req.productCode]);
+ if(rows.length!==1)throw B.error(409,rows.length?'目标月份有多个符合条件的销售计划':'目标月份没有同客户、合同及仓库且已获批的销售计划');
+ return sales(c,req,rows[0].id);
+}
 async function changeMonth(c,req,id,operation){
  const body=req.body,request=operation==='request',approve=operation==='approve';
  fields(body,request?['version','month','reason']:['request_id','reason']);
@@ -85,20 +96,33 @@ async function changeMonth(c,req,id,operation){
  if(request){
   if(plan.version!==B.version(body.version))throw B.error(409,'备货计划状态或版本已变化');
   const month=body.month,reason=B.text(body.reason,'变更原因',1000);
-  if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month===plan.shipment_month)throw B.error(400,'请选择与原月份不同的有效备货月份');
-  const {rows:[change]}=await c.query("INSERT INTO preparation_plan_month_changes(plan_id,old_month,new_month,reason,requested_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(plan_id) WHERE state='PENDING' DO NOTHING RETURNING *",[id,plan.shipment_month,month,reason,req.user.id]);
+  if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month===plan.shipment_month&&month===plan.sales_shipment_month)throw B.error(400,'请选择需要调整备货或销售归属的有效月份');
+  const target=await monthTarget(c,req,plan,month);
+  const {rows:[change]}=await c.query("INSERT INTO preparation_plan_month_changes(plan_id,old_month,new_month,reason,requested_by,source_sales_plan_id,target_sales_plan_id) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(plan_id) WHERE state='PENDING' DO NOTHING RETURNING *",[id,plan.shipment_month,month,reason,req.user.id,plan.sales_plan_id,target.id]);
   if(!change)throw B.error(409,'已有待审批的备货月份变更申请');
   await B.audit(c,req,'preparation_plan_month_change_requested','preparation_plans',id,{shipment_month:change.old_month},
-   {product_code:plan.product_code,shipment_month:change.new_month,reason:change.reason});
+   {product_code:plan.product_code,shipment_month:change.new_month,sales_plan_id:target.id,reason:change.reason});
  }else{
   const {rows:[change]}=await c.query("SELECT * FROM preparation_plan_month_changes WHERE id=$1 AND plan_id=$2 AND state='PENDING' FOR UPDATE",[B.uuid(body.request_id),id]);
   if(!change||approve&&change.old_month!==plan.shipment_month)throw B.error(409,'备货月份变更申请或原月份已变化');
   const reason=!approve||body.reason?B.text(body.reason,'审批意见',1000):'';
-  if(approve)await c.query('UPDATE preparation_plans SET shipment_month=$2,version=version+1 WHERE id=$1',[id,change.new_month]);
+  const target=approve?await monthTarget(c,req,plan,change.new_month,true):null;
+  if(approve){
+   if((change.source_sales_plan_id&&change.source_sales_plan_id!==plan.sales_plan_id)||(change.target_sales_plan_id&&change.target_sales_plan_id!==target.id))throw B.error(409,'关联销售计划已变化，请重新申请');
+   if(cobalt(req)){
+    await c.query('UPDATE preparation_plans SET shipment_month=$2,co_sales_plan_id=$3,version=version+1 WHERE id=$1',[id,change.new_month,target.id]);
+   }else{
+    await c.query('SELECT reassign_copper_preparation_month($1,$2,$3,$4)',[id,target.id,change.id,req.user.id]).catch(err=>{
+     if(err.message==='PREPARATION_MONTH_TARGET_CAPACITY')throw B.error(409,'目标销售计划的批次数或净重额度不足');
+     if(err.code==='23514')throw B.error(409,'备货批次或目标销售计划已变化，请刷新后核对');
+     throw err;
+    });
+   }
+  }
   await c.query('UPDATE preparation_plan_month_changes SET state=$2,reviewed_by=$3,reviewed_at=clock_timestamp(),review_note=$4 WHERE id=$1',
    [change.id,approve?'APPROVED':'REJECTED',req.user.id,reason]);
   await B.audit(c,req,'preparation_plan_month_change_'+(approve?'approved':'rejected'),'preparation_plans',id,
-   {shipment_month:change.old_month},{product_code:plan.product_code,shipment_month:approve?change.new_month:change.old_month,reason});
+   {shipment_month:change.old_month,sales_plan_id:plan.sales_plan_id},{product_code:plan.product_code,shipment_month:approve?change.new_month:change.old_month,sales_plan_id:target?.id||plan.sales_plan_id,reason});
  }
  return detail(c,req,id);
 }
@@ -310,7 +334,7 @@ async function transition(c,req,id,operation,body=req.body){
  fields(body,['version','reason']);
  const old=await access(c,req,id,true),action=actions(req,old);
  const submit=operation==='submit',cancel=operation==='cancel';
- if(submit&&!canCreate(req)||!submit&&!canReview(req))throw B.error(403,'当前账号无权办理该备货计划');
+ if(submit&&!canCreate(req)||cancel&&!canCreate(req)&&!canReview(req)||!submit&&!cancel&&!canReview(req))throw B.error(403,'当前账号无权办理该备货计划');
  if(old.version!==B.version(body.version)||!(submit?action.submit:cancel?action.cancel:action.review))throw B.error(409,'备货计划状态、办理人或版本已变化');
  const reason=operation==='reject'||cancel||body.reason?B.text(body.reason,cancel?'取消原因':'审批意见',1000):'';
  if(old.sales_plan_id&&(submit||operation==='approve'))await sales(c,req,old.sales_plan_id,true);
@@ -392,7 +416,7 @@ function register({app,pool,auth,csrf}){
   mutate('POST',prefix+'/batch',canCreate,saveBatch);
   for(const operation of ['submit','approve'])mutate('POST',prefix+'/batch/'+operation,operation==='submit'?canCreate:canReview,(c,req)=>transitionBatch(c,req,operation));
   mutate('PATCH',prefix+'/:id',canCreate,(c,req)=>save(c,req,req.params.id));
-  for(const operation of ['submit','approve','reject','cancel'])mutate('POST',prefix+'/:id/'+operation,operation==='submit'?canCreate:canReview,(c,req)=>transition(c,req,req.params.id,operation));
+  for(const operation of ['submit','approve','reject','cancel'])mutate('POST',prefix+'/:id/'+operation,operation==='submit'?canCreate:operation==='cancel'?req=>canCreate(req)||canReview(req):canReview,(c,req)=>transition(c,req,req.params.id,operation));
   for(const operation of ['request','approve','reject'])mutate('POST',prefix+'/:id/month-change/'+operation,operation==='request'?canCreate:canReview,(c,req)=>changeMonth(c,req,req.params.id,operation));
  }
 }

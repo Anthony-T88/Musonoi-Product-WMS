@@ -47,7 +47,46 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   const short=await api(base,actor,body('RMM-CO-2026-13'));
   assert.equal(short.batch_no,'RMM-CO-2026-013');
   await api(base,actor,body('RMM-CO-2026-013'),409);
+  const cancelled=await api(base+'/'+short.id+'/cancel',actor,{version:short.version,reason:'Synthetic draft cancellation'});
+  assert.equal(cancelled.state,'CANCELLED');
+  const recreated=await api(base,actor,body('RMM-CO-2026-013'));
+  const pending=await api(base+'/'+recreated.id+'/submit',actor,{version:recreated.version});
+  assert.equal((await api(base+'/'+recreated.id+'/cancel',actor,{version:pending.version,reason:'Synthetic pending cancellation'})).state,'CANCELLED');
   await api(base+'/batch',actor,{items:[body('RMM-CO-2026-15'),body('RM-CO-015-2026')]},400);
+ });
+ await check('cobalt sales submitter can cancel before approval and the closed draft cannot be approved',async()=>{
+  const draft=await api('/cobalt/sales/plans','sales_operator',{project_id:f.project,warehouse_id:f.warehouse,
+   customer_id:customer.id,contract_id:customer.contract,target_weight:'30',shipment_month:'2099-10',planned_vehicle_count:1,status:'OPEN'});
+  const path='/cobalt/sales-workflow/plans/'+draft.id,detail=await api(path);
+  const body={version:detail.approval_version,reason:'Synthetic cancellation'};
+  await api(path+'/cancel','admin',body,403);
+  const cancelled=await api(path+'/cancel','sales_operator',body);
+  assert.equal(cancelled.approval_state,'CANCELLED');
+  assert.equal((await api(path)).cancel_reason,body.reason);
+  await api(path+'/review','sales_manager',{version:cancelled.approval_version,decision:'APPROVED'},409);
+ });
+ await check('cobalt template imports weights and physical bag labels before receipt',async()=>{
+  const plan=await P.approved(planApi,co,sales.id,P.batch(co,Number.parseInt(salt.slice(0,6),16)+3001));
+  const draft=await api('/cobalt/preparations','logistics_field_operator',{preparation_plan_id:plan.id,total_bags:2});
+  const path='/cobalt/preparations/'+draft.id,actor='logistics_field_operator';
+  await api(path+'/submit',actor,{version:draft.version});
+  const work=await api(path+'/work',actor),xlsx=require('xlsx'),wb=xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(wb,xlsx.utils.aoa_to_sheet([
+   ['COBALT PACKING LIST'],['Lot No: '+plan.batch_no],
+   ['No',"Product's Description",'Bags No','Seal No','Net  Weight (KG)','Gross  Weight (KG)','Sample check','Seal check'],
+   [1,'Cobalt Hydroxide','MUS-CO-251014-801','001701',647,650,true,true],
+   [2,'Cobalt Hydroxide','MUS-CO-251014-802','001702',648,651,false,true]
+  ]),'Sheet1');
+  const body={batch_version:work.work.version,file_base64:xlsx.write(wb,{type:'base64',bookType:'xlsx'})};
+  const preview=await api(path+'/work/sheet-preview',actor,body);
+  assert.equal(preview.items.length,2);
+  assert.equal(preview.items[0].seal_no,'001701');
+  await api(path+'/work/save',actor,body);
+  const updated=await api(path+'/work',actor);
+  const bag=updated.bags[0];assert.equal(bag.bag_no,'MUS-CO-251014-801');
+  assert.equal(bag.actual_net_kg,'647');assert.equal(bag.sampled,true);assert.equal(bag.seal_no,'001701');
+  await api(path+'/work/save',actor,{batch_version:updated.work.version,bags:[{bag_id:bag.bag_id,version:bag.version,bag_no:'MUS-CO-251014-903'}]});
+  assert.equal((await api(path+'/work',actor)).bags[0].bag_no,'MUS-CO-251014-903');
  });
  await check('native preparation preserves exact ARECOMS precision through same-account approved receipt',async()=>{
   intakePlan=await P.approved(planApi,co,sales.id,P.batch(co,Number.parseInt(salt.slice(0,6),16)+1000));
@@ -139,6 +178,7 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   const manualFields={...planFields,license_id:permit.id,invoice_no:'RC2-MANUAL-'+salt};
   const monthPath='/cobalt/preparation-plans/'+intakePlan.id,monthPlan=await api(monthPath,'export_supervisor');
   const input={version:monthPlan.version,month:'2099-06',reason:'Adjust cobalt preparation schedule'};
+  const monthTarget=await P.salesPlan(planApi,f,co,input.month);
   const pending=await api(monthPath+'/month-change/request','export_supervisor',input);
   const monthRequest=pending.monthChanges.find(change=>change.state==='PENDING').id;
   const manual=await api('/cobalt/loading/plans',role,manualFields);
@@ -150,7 +190,10 @@ test('native cobalt match independence, cancellation, rematch, formal outbound a
   const cancelled=await cancel(manual);
   const changedMonth=await api(monthPath+'/month-change/approve','logistics_manager',{request_id:monthRequest});
   assert.equal(changedMonth.shipment_month,input.month);
-  assert.equal(changedMonth.sales_shipment_month,sales.shipment_month);
+  assert.equal(changedMonth.sales_shipment_month,input.month);
+  assert.equal(changedMonth.sales_plan_id,monthTarget);
+  const undo=await api(monthPath+'/month-change/request','export_supervisor',{version:changedMonth.version,month:sales.shipment_month,reason:'Restore allocation for existing fixture'});
+  await api(monthPath+'/month-change/approve','logistics_manager',{request_id:undo.monthChanges.find(row=>row.state==='PENDING').id});
   assert.equal(cancelled.status,'CANCELLED');
   assert.equal(cancelled.cancel_reason,'Synthetic invoice reuse');
   const arrival=(await api('/cobalt/sales/arrivals?sales_plan_id='+sales.id)).items.find(row=>row.arrival_id===a.id);
