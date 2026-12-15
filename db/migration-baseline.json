@@ -1053,6 +1053,14 @@
     {
       "version": "263_v494_rejected_loading_correction.sql",
       "checksum": "9c9e5bb2aaa0979760a706ce192527fd69ce9b96fab1d1530feb9ad698569298"
+    },
+    {
+      "version": "264_v494_prepared_return_diagnostics.sql",
+      "checksum": "971a3fdaba87b7014f4ab349700281c518611ebcce6029aac84f6448959b25ea"
+    },
+    {
+      "version": "265_v494_reuse_verified_cancelled_preparation.sql",
+      "checksum": "aaf87f9b80ed5828c5d408116bca05f91319bae8fd2ab27ed1b54ce3f98e02af"
     }
   ]
 }

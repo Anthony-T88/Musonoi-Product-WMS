@@ -221,7 +221,8 @@ async function occupied(c,req){
    coalesce(w.workflow_state,w.status) state,CASE WHEN p.id IS NULL THEN 'HISTORICAL_WORK' ELSE 'WORK' END source
   FROM allocations w JOIN sales_plans sale ON sale.id=w.plan_id
   LEFT JOIN preparation_plans p ON p.allocation_id=w.id LEFT JOIN locations location ON location.id=w.planned_location_id
-  WHERE w.lot_no IS NOT NULL AND NOT copper_preparation_batch_reusable(w.workflow_state,w.status,w.cancellation_observation)`;
+  WHERE w.lot_no IS NOT NULL AND NOT copper_preparation_batch_reusable(w.workflow_state,w.status,w.cancellation_observation)
+   AND copper_reusable_cancelled_correction(w.id) IS NULL`;
  const {rows}=await c.query(`WITH lots AS (
    SELECT batch_no,customer_id,project_id,warehouse_id,shipment_month,state,'PLAN' source
    FROM preparation_plans WHERE product_code=$2 AND state<>'CANCELLED' AND allocation_id IS NULL AND co_preparation_id IS NULL
@@ -314,9 +315,11 @@ async function save(c,req,id=null,body=req.body,{preview=false,bulk=false}={}){
   if(!source||(co&&CoBatch.canonical(source.batch_no)===batch))throw B.error(409,'PREPARATION_REVERSAL_SOURCE_INVALID');
  }
  const match=co?CoBatch.aliasPattern(input):batch;
+ if(!co&&!preview)await c.query('SELECT copper_claim_cancelled_preparation_number($1,$2)',[req.user.id,match]);
  const used=await c.query(co?"SELECT 1 FROM co_preparations WHERE preparation_batch_no ~* $1 AND status<>'WITHDRAWN'":
-  'SELECT 1 FROM allocations WHERE lot_no=$1 AND NOT copper_preparation_batch_reusable(workflow_state,status,cancellation_observation)',[match]);
+  'SELECT 1 FROM allocations WHERE lot_no=$1 AND NOT copper_preparation_batch_reusable(workflow_state,status,cancellation_observation)'+(preview?' AND copper_reusable_cancelled_correction(id) IS NULL':''),[match]);
  if(used.rowCount||(await c.query(`SELECT 1 FROM preparation_plans WHERE product_code=$1 AND (${co?'batch_no ~* $2':'batch_no=$2'}) AND state<>'CANCELLED' AND id IS DISTINCT FROM $3
+    ${preview?"AND (product_code<>'CU_CATHODE' OR allocation_id IS NULL OR copper_reusable_cancelled_correction(allocation_id) IS NULL)":''}
   UNION ALL SELECT 1 FROM preparation_reversals WHERE product_code=$1 AND product_code='CO_HYDROXIDE'
     AND batch_no ~* $2 AND state='APPROVED'`,[req.productCode,match,id])).rowCount)
   throw B.error(409,'备货批次号已占用');

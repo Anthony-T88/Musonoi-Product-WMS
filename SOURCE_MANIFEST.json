@@ -17,7 +17,7 @@
     },
     {
       "path": "db/migration-baseline.json",
-      "sha256": "2a5a2794cd57bff3b8fadef378634cad1f1e14d41ded81169e70b670464b3f74"
+      "sha256": "442d4134b9fbb668d04f55373eef5997053d0d1766e73eaac91c3a0bff4d89ed"
     },
     {
       "path": "db/migration-guards/172-admin-permissions.json",
@@ -1889,7 +1889,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "9a33dc9ceeb6b13c1bd65b68dacfba07ebe3e60705c5425de0b24769f1b1ab9c"
+      "sha256": "36b12e12d83de8c4e53490d9099a5dcd98c140e34f2ae6650966486343f0bc3c"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2309,7 +2309,7 @@
     },
     {
       "path": "server/preparation-plans.cjs",
-      "sha256": "cd309bbe5d5fbffe45f030e8b56fe0f5907dd4f8323a4d923737c4a3f3dbd9a4"
+      "sha256": "4ba70c026ae53d0aa65f0ff00d278e8ad918be6aec9e059e99fe2f1596168966"
     },
     {
       "path": "server/preparation-tree.cjs",
@@ -2353,7 +2353,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "4fd606d71ea2448eb4947cbd56f4f748ad73eaa6bba1aa6702372b80e000b18d"
+      "sha256": "2977e9cec1317eefb50589ddcb8d72ae4cef9275fea56adf3e826b8090266f82"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2481,7 +2481,7 @@
     },
     {
       "path": "server/v27-errors.cjs",
-      "sha256": "c5a4d95359284fe50f56d793da6d24c60f3c944702e7db2a2796c7c6156e467b"
+      "sha256": "95c8c07b0831953538be595c299a0ca7f0f535a14531c1dd974f408d8ae08c66"
     },
     {
       "path": "server/v27-lifecycle.cjs",
@@ -2613,7 +2613,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "5fadacb052229ed42065af12ddff0d2b7b6a67cdf3233b3e159b377221057a66"
+      "sha256": "acc1abce475c157f0f031d5077f0b68c2ce352b25f1399936a3b0cd4b5eb1a6e"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -2669,7 +2669,7 @@
     },
     {
       "path": "tests/release/migrations.test.cjs",
-      "sha256": "f6f20ae2aa3b7fd55ce8a3f2b1a03616ce6180067753c973c1743b7ce2c55140"
+      "sha256": "fa41fcbfae9286aad522967aa9073fef1193dfd762cd882a6eef4322bd67a603"
     },
     {
       "path": "tests/release/pool-reliability.cjs",
@@ -3226,6 +3226,14 @@
     {
       "path": "db/migrations/263_v494_rejected_loading_correction.sql",
       "sha256": "9c9e5bb2aaa0979760a706ce192527fd69ce9b96fab1d1530feb9ad698569298"
+    },
+    {
+      "path": "db/migrations/264_v494_prepared_return_diagnostics.sql",
+      "sha256": "971a3fdaba87b7014f4ab349700281c518611ebcce6029aac84f6448959b25ea"
+    },
+    {
+      "path": "db/migrations/265_v494_reuse_verified_cancelled_preparation.sql",
+      "sha256": "aaf87f9b80ed5828c5d408116bca05f91319bae8fd2ab27ed1b54ce3f98e02af"
     }
   ]
 }

@@ -12,7 +12,42 @@ Object.assign(messages,{
  V27_RETURN_RECHECK_RESTORE_BLOCKED:['恢复时发现库存或销售计划约束冲突，请核对原备货单后重试。','A stock or sales plan constraint prevented restoration. Check the original preparation and retry.'],
  V27_RETURN_RECHECK_SCOPE:['该更正记录超出你的仓库或客户授权范围。','This correction is outside your warehouse or customer scope.']
 });
+const preparedReturnChecks={
+ "WEIGHT": [
+  "系统净重或原备货占用重量与装车时记录不一致。",
+  "The net weight or reserved weight differs from the loading record.",
+  "Le poids net ou réservé diffère du poids enregistré au chargement."
+ ],
+ "SEAL": [
+  "铅封与装车记录不一致，或检斤、铅封核验未完成。",
+  "The seal differs from the loading record, or final weighing or seal verification is incomplete.",
+  "Le scellé diffère du relevé de chargement, ou la pesée finale ou sa vérification reste incomplète."
+ ],
+ "LOCATION": [
+  "原备货货位已变更或停用。",
+  "The original preparation location has changed or is inactive.",
+  "L’emplacement de préparation d’origine a changé ou est désactivé."
+ ],
+ "PREPARATION": [
+  "请核对原备货单或销售计划的状态。",
+  "Check the status of the original preparation or sales plan.",
+  "Vérifiez le statut de la préparation d’origine ou du plan de vente."
+ ],
+ "OCCUPANCY": [
+  "原备货货位、批次或捆包的占用状态不符合退回条件。",
+  "The location, lot or bundle assignment does not allow return to prepared stock.",
+  "L’occupation de l’emplacement, du lot ou de la botte empêche le retour au stock préparé."
+ ]
+};
 module.exports=(e,req)=>{const code=Object.keys(messages).find(k=>String(e.message).includes(k));if(!code)return null;
  const language=req.user?.language_code,index=language==='fr'&&messages[code][2]?2:language==='en'?1:0;
+ const rawDetail=e.detail||e.cause?.detail;
+ if(code==='V27_RETURN_PREPARED_BLOCKED'&&rawDetail){
+  try{
+   const detail=JSON.parse(rawDetail),check=Object.hasOwn(preparedReturnChecks,detail.check)&&preparedReturnChecks[detail.check];
+   if(check&&typeof detail.bundle_no==='string'&&detail.bundle_no.length<=100)
+    return {code,error:detail.bundle_no+' · '+check[language==='fr'?2:index]};
+  }catch{}
+ }
  return {code,error:messages[code][index]};
 };

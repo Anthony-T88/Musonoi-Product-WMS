@@ -306,6 +306,22 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const oldUnload=await verifyCancel(secondUnlicensedLoad,{return_location_id:p5Return.id});
  assert.equal((await api('/v261/lots/'+lot.id)).workflow_state,'CANCELLED');
  assert.equal(oldUnload.preparation_recovery.state,'READY',JSON.stringify(oldUnload.preparation_recovery));
+ const reusable=async()=>(await c.query('SELECT copper_reusable_cancelled_correction($1) AS correction',[lot.id])).rows[0].correction;
+ assert.equal(await reusable(),null,'An active loading plan still reserves the cancelled lot');
+ const reuseActor=f.accounts.find(a=>a.role==='export_supervisor').id;
+ await c.query('BEGIN');
+ try{
+  await c.query("UPDATE loading_plan_documents SET cancelled_at=clock_timestamp(),cancelled_by=$2,cancel_reason='Synthetic verified release',version=version+1 WHERE id=$1",[missingLicense.id,supervisorForReuse()]);
+  assert.equal(await reusable(),oldUnload.id);
+  await c.query('SELECT copper_claim_cancelled_preparation_number($1,$2)',[reuseActor,lot.lot_no]);
+  const {rows:[history]}=await c.query("SELECT a.workflow_state,p.state,a.cancellation_observation->>'released_correction_id' correction FROM allocations a JOIN preparation_plans p ON p.allocation_id=a.id WHERE a.id=$1",[lot.id]);
+  assert.deepEqual(history,{workflow_state:'CANCELLED',state:'CANCELLED',correction:oldUnload.id});
+  const {rows:[replacement]}=await c.query(`INSERT INTO preparation_plans(product_code,project_id,customer_id,cu_sales_plan_id,batch_no,shipment_month,created_by)
+   SELECT product_code,project_id,customer_id,cu_sales_plan_id,batch_no,shipment_month,$2 FROM preparation_plans WHERE allocation_id=$1 RETURNING id,state`,[lot.id,reuseActor]);
+  assert.equal(replacement.state,'DRAFT');
+  assert.notEqual(replacement.id,approvedWork.id);
+ }finally{await c.query('ROLLBACK');}
+ function supervisorForReuse(){return f.accounts.find(account=>account.role==='site_supervisor').id;}
  const recoverOld='/v27/corrections/'+oldUnload.id+'/restore-preparation';
  await api(recoverOld,'admin',{version:oldUnload.version,reason:'Synthetic return without confirmation'},400);
  const oldRecovery=await api(recoverOld,'admin',{version:oldUnload.version,reason:'Synthetic verification of original slot and seals',confirm_prepared_return:true});
@@ -1581,7 +1597,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const competingWork=await P.approved(planApi,cu,plan.id,P.batch(cu,98));
  const competingLot=await api('/v261/lots','logistics_field_operator',{preparation_plan_id:competingWork.id,
   planned_location_id:returnSlot.id,items:[{bundle_id:other.id,sample_required:false}]});
- assert.equal((await stage(authorizedUnload,'verify-return','admin',409)).code,'V27_RETURN_PREPARED_BLOCKED');
+ const blockedUnload=await stage(authorizedUnload,'verify-return','admin',409);
+ assert.equal(blockedUnload.code,'V27_RETURN_PREPARED_BLOCKED');
+ assert.match(blockedUnload.error,/ · .*占用状态不符合退回条件/);
  assert.equal((await api(correctionBase+'/'+unloadRequest.id)).status,'AUTHORIZED');
  assert.deepEqual(await claims(),originalClaims);
  await api('/v261/lots/'+competingLot.id+'/cancel','admin',{version:competingLot.version,
