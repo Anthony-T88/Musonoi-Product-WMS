@@ -342,6 +342,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    const denied=await api('/v26/loads/'+repeatLoad.id+'/reject','site_supervisor',{version:repeatLoad.version,note:reason});
    assert.equal(denied.workflow_state,'REJECTED');
   }else if(release==='legacy-reject'){
+   const oldCorrection=await api('/v27/corrections','logistics_field_operator',{loading_id:repeatLoad.id,
+    version:repeatLoad.version,kind:'CANCEL_LOAD',reason,details:{return_target:'PREPARED',
+     physical_return_verified:true,physical_evidence:'Synthetic correction submitted before loading rejection'}});
    await c.query('SELECT v32_prior_load_action($1,$2,$3,$4,$5)',[supervisorId,repeatLoad.id,repeatLoad.version,'reject',{note:reason}]);
    await c.query('SELECT copper_resume_preparations_after_release($1)',[repeatLoad.id]);
    const apparentCancellation=await api('/loading-plans/unified/documents/'+repeatPlan.id);
@@ -354,6 +357,11 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    assert.equal(releasedRow.batch_no,lot.lot_no);
    assert.equal((await currentArrival()).arrival_state,'PLANNED');
    assert.equal((await api(releasedLotPath)).reopen_blocker,'ACTIVE_PLAN');
+   const action='/v27/corrections/'+oldCorrection.id;
+   await api(action+'/authorize','admin',{version:oldCorrection.version,reason},409);
+   const rejected=await api(action+'/reject','admin',{version:oldCorrection.version,reason});
+   assert.equal(rejected.status,'REJECTED');
+   assert((await api('/loading-plans/unified/documents/'+repeatPlan.id)).cancelled_at);
    await c.query('SELECT copper_close_rejected_loading_plan($1)',[repeatLoad.id]);
    await c.query('SELECT copper_close_rejected_loading_plan($1)',[repeatLoad.id]);
   }else if(release==='cancel'){
@@ -392,6 +400,18 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   assert.equal(arrivalAfterRelease.plan_document_id,null);
   assert.equal((await api(permitPath)).allocations.find(row=>row.plan_id===repeatPlan.id).state,'RELEASED');
   assert.equal((await api(releasedLotPath)).reopen_mode,'RETURNED');
+  if(release==='reject'){
+   const base='/v27/corrections';
+   const rejectedLoad=await api('/loads/'+repeatLoad.id);
+   assert.equal((await api('/outbound-workspace/orders/'+repeatLoad.id+'/corrections')).can_correct_rejected_load,true);
+   let correction=await api(base,'logistics_field_operator',{loading_id:repeatLoad.id,version:rejectedLoad.version,
+    kind:'CANCEL_LOAD',reason,details:{return_target:'PREPARED',physical_return_verified:true,physical_evidence:'Synthetic verified return after rejection'}});
+   for(const action of ['authorize','verify-return','apply']){
+    correction=await api(base+'/'+correction.id+'/'+action,'admin',{version:correction.version,reason});
+   }
+   assert.equal(correction.status,'APPLIED');
+   assert.equal((await api(releasedLotPath)).workflow_state,'PREPARED');
+  }
  }
  // Reproduce the state left by an older release and run the upgrade's repair.
  await c.query("UPDATE allocations SET workflow_state='PARTIAL' WHERE id=$1",[lot.id]);

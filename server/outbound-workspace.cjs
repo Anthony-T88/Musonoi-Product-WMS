@@ -29,7 +29,8 @@ async function register({app,pool,permitted,csrf}){if(!await enabled(pool))retur
     AND loc.active AND loc.map_usage='FORMAL' GROUP BY loc.id,loc.code ORDER BY loc.code`,[l.id]);
   const {rows:[lastPlan]}=await c.query(`SELECT h.document_id FROM loading_plan_match_history h WHERE h.loading_id=$1
    AND h.action='UNMATCH' ORDER BY h.id DESC LIMIT 1`,[l.id]);
-  return {items,prepared_locations,loading_plan_id:l.loading_plan?.id||lastPlan?.document_id||null};
+  const {rows:[eligibility]}=await c.query('SELECT copper_rejected_loading_releases_plan($1) eligible',[l.id]);
+  return {items,prepared_locations,can_correct_rejected_load:eligibility.eligible,loading_plan_id:l.loading_plan?.id||lastPlan?.document_id||null};
  }));
  app.get('/api/v1/cobalt/outbound-workspace/orders/:id/weight',{preHandler:permitted('load:read')},req=>C.readTransaction(pool,c=>weight(c,req,req.params.id)));
  const base='/api/v1/cobalt/outbound-workspace';

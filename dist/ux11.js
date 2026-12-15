@@ -41,11 +41,11 @@ window.LoadCorrections={
  t:UnifiedOutbound.t,
  async mount(id,load){
   const path=location.pathname;
-  const {items:records,prepared_locations:locations,loading_plan_id:plan}=await API.request('/outbound-workspace/orders/'+id+'/corrections');
+  const {items:records,prepared_locations:locations,loading_plan_id:plan,can_correct_rejected_load:canCorrectRejectedLoad}=await API.request('/outbound-workspace/orders/'+id+'/corrections');
   if(path!==location.pathname)return;
   const t=this.t,active=records.find(r=>['REQUESTED','AUTHORIZED','RETURN_VERIFIED'].includes(r.status));
   const returned=records.some(r=>r.kind!=='VEHICLE'&&r.status==='APPLIED');
-  const ended=returned||['CANCELLED','REVERSED'].includes(load.status);
+  const ended=returned||load.status==='REVERSED'||load.status==='CANCELLED'&&!canCorrectRejectedLoad;
   const kind=load.workflow_state==='OUTBOUND'?'RETURN_OUTBOUND':
    ['PENDING','READY','REJECTED','DEPARTED_PENDING','DEPARTED_CORRECTION'].includes(load.workflow_state)?'CANCEL_LOAD':null;
   const section=document.createElement('section');

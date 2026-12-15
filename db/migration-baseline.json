@@ -1049,6 +1049,10 @@
     {
       "version": "262_v494_cobalt_bag_number_correction.sql",
       "checksum": "3b0562506783dacd8fe678c3b5e4a5253c8bd0d3b0ec7f6969fbdb4314f7eb4c"
+    },
+    {
+      "version": "263_v494_rejected_loading_correction.sql",
+      "checksum": "9c9e5bb2aaa0979760a706ce192527fd69ce9b96fab1d1530feb9ad698569298"
     }
   ]
 }
