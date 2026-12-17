@@ -342,7 +342,7 @@ V4.7.6 增量覆盖见[版本验收报告](../v4.7.6/验收报告.md)。新增�
 | weight-settings | `/outbounds/weight-settings` | 铜、钴 | 管理员 | 骨架、表单 | 12 / 0 / 0 | — |
 | cu-loads | `/outbounds/loads` | 铜 | 管理员 | 骨架、筛选、表格、状态 | 6 / 0 / 0 | — |
 | cu-load-new | `/outbounds/loads/new` | 铜 | 管理员 | 骨架、表单 | 6 / 0 / 0 | — |
-| cu-load-detail | `/outbounds/loads/:id` | 铜 | 管理员 | 骨架、表格、状态 | 10 / 0 / 0 | 物流审批后，有标签打印权限时在当前办理显示产品标签入口。核对审批前、审批后、出库后和无权限。100 × 100 毫米预印纸仅套印数据和两种码，称重操作员与英文月份日期保持单行。 |
+| cu-load-detail | `/outbounds/loads/:id` | 铜 | 管理员、物流内勤、物流现场 | 骨架、表格、状态 | 10 / 0 / 0 | 已通过物流审批或已正式出库时，具备制单或历史标签打印授权的人员可在当前办理打印产品标签。核对旧出库记录、审批前、冲销和无权限。100 × 100 毫米预印纸仅套印数据和两种码。 |
 | cu-load-matching | `/outbounds/loads/:id/matching` | 铜 | 管理员 | 骨架、表格、反馈 | 6 / 0 / 0 | 现场逐捆、逐袋或匹配 |
 | cu-outbound-detail | `/outbounds/:id` | 铜 | 管理员 | 骨架 | 6 / 0 / 0 | — |
 | co-outbound-detail | `/outbounds/:id` | 钴 | 管理员 | 骨架、表单、表格、指标、反馈 | 10 / 0 / 0 | — |

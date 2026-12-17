@@ -543,6 +543,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const labelPreview=(role='admin')=>app.inject({method:'GET',url:'/labels/copper-loads/'+load.id,headers:sessions[role]});
  assert.equal((await labelPreview()).statusCode,409);
  assert.equal((await labelPreview('limited_viewer')).statusCode,403);
+ assert.equal((await api('/loads/'+load.id,'logistics_office_operator')).can_print_product_labels,false);
  const exportReviewer=f.accounts.find(account=>account.role==='export_supervisor'),permission='outbound:logistics-review';
  const reviewPathForExport='/v26/loads/'+load.id+'/logistics-approve',reviewVersion={version:load.version};
  await api(reviewPathForExport,exportReviewer.role,reviewVersion,403);
@@ -775,6 +776,18 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const invoiceBook=new(require('exceljs').Workbook)();await invoiceBook.xlsx.load(archive.rawPayload);
  const inv=invoiceBook.getWorksheet('INV');
  assert.equal((await labelPreview()).statusCode,200);
+ assert.equal((await api('/loads/'+load.id,'logistics_office_operator')).can_print_product_labels,true);
+ const officeLabel=await labelPreview('logistics_office_operator');
+ assert.equal(officeLabel.statusCode,200);
+ const officeSignature=officeLabel.body.match(/data-signature="([0-9a-f]{64})"/)[1];
+ assert.deepEqual(await api(printPath,'logistics_office_operator',{signature:officeSignature}),{count:1});
+ await api(printPath,'limited_viewer',{signature:officeSignature},403);
+ const withoutLogisticsFields={query:(sql,values)=>c.query(`WITH loading_orders AS (
+  SELECT id,status,workflow_state,manager_at,actual_departed_at,
+   NULL::timestamptz logistics_review_at,NULL::uuid logistics_review_by
+  FROM public.loading_orders WHERE id=$1
+ ) `+sql,values)};
+ assert.equal(await require('../../server/copper-product-labels.cjs').eligible(withoutLogisticsFields,load.id),true);
   for(const sheet of invoiceBook.worksheets)assert.equal(sheet.getCell('E7').value.toISOString().slice(0,10),today);
  assert.equal(inv.pageSetup.fitToPage,true);
  assert.equal(inv.pageSetup.fitToWidth,1);

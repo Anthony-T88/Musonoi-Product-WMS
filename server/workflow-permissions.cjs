@@ -67,7 +67,7 @@ const definitions={
  'outbound:production-approve':['正式出库终审','Final Stock Issue Approval'],
  'customs:bp':['编制、修订、下载及打印BP表，维护清关代理记录簿','Prepare, Revise, Download and Print BP Sheets and Maintain the Customs Agency Book'],
  'customs:bp-template':['BP表模板维护','Maintain BP Sheet Templates'],
- 'document:generate':['商业发票与装箱单办理草稿、生成及版本归档','Draft, Generate and Archive Commercial Invoices and Packing Lists'],
+ 'document:generate':['商业发票和装箱单制单归档、阴极铜产品标签打印','Draft, Generate and Archive Commercial Invoices and Packing Lists, and Print Copper Product Labels'],
  'packing-template:write':['装箱单模板维护','Maintain Packing List Templates'],
  'gate:read':['车辆出厂列表、出门证及历史查看','View Vehicle Gate Exit and Permit History'],
  'gate:issue':['最终出库审批后生成及修订出门证','Generate or Revise Permits after Final Stock Issue Approval'],

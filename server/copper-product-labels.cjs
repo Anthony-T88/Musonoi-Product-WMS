@@ -22,6 +22,18 @@ const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov',
 const endpoint='/api/v1/loads/:id/product-labels/print';
 const previewPath='/labels/copper-loads/:id';
 
+function permittedToPrint(req){
+ const permissions=req.user.permissions;
+ return permissions.includes('load:read')&&(permissions.includes('document:generate')||permissions.includes('label:print'));
+}
+
+async function eligible(c,id){
+ const {rowCount}=await c.query(`SELECT 1 FROM loading_orders l WHERE l.id=$1 AND ${Shipping.packingEligible}
+  AND NOT EXISTS (SELECT 1 FROM outbound_corrections WHERE loading_id=l.id
+   AND (status IN ('REQUESTED','AUTHORIZED','RETURN_VERIFIED') OR kind='RETURN_OUTBOUND' AND status='APPLIED'))`,[id]);
+ return rowCount>0;
+}
+
 function code39(value){
  const indexes=Array.from(value,char=>characters.indexOf(char));
  if(!indexes.length||indexes.includes(-1))throw Error('Invalid Code 39 payload');
@@ -67,17 +79,17 @@ function format(rows){
 
 async function source(c,req){
  const load=await Shipping.load(c,req,req.params.id,false);
- if(!load.packing_eligible||!load.logistics_review_by||!load.logistics_review_at||
-    (await c.query("SELECT 1 FROM outbound_corrections WHERE loading_id=$1 AND status IN ('REQUESTED','AUTHORIZED','RETURN_VERIFIED') LIMIT 1",[load.id])).rowCount)
-  throw C.error(409,'只有已通过物流审批且业务有效的阴极铜装车单可打印产品标签。');
- const {rows}=await c.query(`SELECT b.bundle_no,b.production_date::text,a.lot_no,i.sheets_snapshot sheets_per_bundle,
+ if(!await eligible(c,load.id))
+  throw C.error(409,'只有已通过物流审批或已正式出库且业务有效的阴极铜装车单可打印产品标签。');
+ const {rows}=await c.query(`SELECT b.bundle_no,b.production_date::text,a.lot_no,
+  CASE WHEN $2 THEN coalesce(i.sheets_snapshot,b.sheets_per_bundle) ELSE i.sheets_snapshot END sheets_per_bundle,
   coalesce(ai.gross_weight,b.gross_weight)::text gross_weight,i.original_weight::text net_weight,u.display_name operator
   FROM loading_items i JOIN bundles b ON b.id=i.bundle_id
   JOIN reservations r ON r.id=i.reservation_id JOIN allocations a ON a.id=r.allocation_id
   LEFT JOIN allocation_items ai ON ai.allocation_id=a.id AND ai.bundle_id=b.id
   LEFT JOIN lot_work_items w ON w.allocation_id=a.id AND w.bundle_id=b.id
   LEFT JOIN users u ON u.id=w.weighed_by
-  WHERE i.loading_id=$1 AND NOT i.plan_removed ORDER BY b.bundle_no`,[load.id]);
+  WHERE i.loading_id=$1 AND NOT i.plan_removed ORDER BY b.bundle_no`,[load.id,load.workflow_state===null]);
  const items=format(rows);
  const signature=createHash('sha256').update(JSON.stringify(items)).digest('hex');
  return {id:load.id,code:load.code,items,signature};
@@ -123,9 +135,13 @@ function page(req,d,content,environment,status=200){
 }
 
 module.exports={
- format,label,code39,
+ format,label,code39,eligible,permittedToPrint,
  register({app,pool,cfg,permitted,csrf}){
-  const access=[permitted('load:read'),permitted('label:print')];
+  const readLoad=permitted('load:read');
+  const access=async req=>{
+   await readLoad(req);
+   if(!permittedToPrint(req))throw C.error(403,'当前账号没有打印阴极铜产品标签的权限。');
+  };
   app.get(previewPath,{preHandler:access},async(req,reply)=>{
    try{
     const d=await C.read(pool,c=>source(c,req));
@@ -136,7 +152,7 @@ module.exports={
     return reply.code(409).type('text/html').send(page(req,null,error.message,cfg.environment,409));
    }
   });
-  app.post(endpoint,{preHandler:[...access,csrf]},req=>C.mutate(pool,req,async c=>{
+  app.post(endpoint,{preHandler:[access,csrf]},req=>C.mutate(pool,req,async c=>{
    const d=await source(c,req);
    if(req.body?.signature!==d.signature)throw C.error(409,'标签资料已变化，请重新打开预览。');
    await C.audit(c,req,'copper_product_label_print_requested','loading_orders',d.id,null,{count:d.items.length,signature:d.signature});

@@ -1629,8 +1629,8 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "1dc2af9985d31c33981a7d74fe0251a76cde816343c5e0ee3ff4aeaee6949b89",
-      "bytes": 15033
+      "sha256": "4b96203fb1f1411dbbe89fa98bb1336f9ba07ebb353ec48ee97ede772fa0898b",
+      "bytes": 15481
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1669,8 +1669,8 @@
     },
     {
       "path": "dist/loading-detail465.js",
-      "sha256": "c4d1b689fb77255611105b0e1909222a7a6455af95ae6aa3673623d764d3ec28",
-      "bytes": 9226
+      "sha256": "7cb9aa29d3160d3671ec65b9bac5826c2fba2f76d93f87723192c76a4a10dbd8",
+      "bytes": 9133
     },
     {
       "path": "dist/loading-filters469.css",
@@ -1914,8 +1914,8 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "8de3a55ec34d6cfb5fd4bf430317cf051b6a7f161f18bd5b2c82f79c05d46eb5",
-      "bytes": 568
+      "sha256": "c237e4597fef8b5fbdb8b09dd065310b46ae1b9a5ce69a7395a8d6e81768b442",
+      "bytes": 572
     },
     {
       "path": "dist/reports463.js",
@@ -1974,8 +1974,8 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "529ed0399cf98e907c87ab9434d5460ef7d41a1be21eae9a05f323fdca09f577",
-      "bytes": 3076
+      "sha256": "1c0d7c490621232c1b1d7a1ae7fd42a45425bebfad75c8633510c8e7afb6ecb4",
+      "bytes": 3080
     },
     {
       "path": "dist/system46-pages.js",
@@ -2579,8 +2579,8 @@
     },
     {
       "path": "docs/uiux/COVERAGE.md",
-      "sha256": "ce708534e09e7c65848d8e4d9a9fc75f294d1cf323d5efe1c1d3af19dc502f49",
-      "bytes": 51326
+      "sha256": "138623336f68d23f644b25376ea7b41250ee1415936564014732a4a99e875c06",
+      "bytes": 51356
     },
     {
       "path": "docs/uiux/DESIGN.md",
@@ -3159,8 +3159,8 @@
     },
     {
       "path": "docs/业务权限清单.md",
-      "sha256": "f49bdb443347794c978b9b87645ed06446a9defd5f21b4fbcc99d7337778d9b9",
-      "bytes": 12170
+      "sha256": "635d3cb3d2b865df5d1a9bbdb2ee30f3ead45102bc0a9c9e35eb3763cd09768c",
+      "bytes": 12176
     },
     {
       "path": "package.json",
@@ -3439,8 +3439,8 @@
     },
     {
       "path": "server/copper-product-labels.cjs",
-      "bytes": 9133,
-      "sha256": "3ea40694a527fe5fea30ad09ae8669806ae844369416df8a6bd6544ebc89bc82"
+      "bytes": 9764,
+      "sha256": "48e1e294a1be57e645a77985a119aba16d1ed181345f78a19163ccdf048b4387"
     },
     {
       "path": "server/copper-storage-label.cjs",
@@ -3614,8 +3614,8 @@
     },
     {
       "path": "server/loading.cjs",
-      "sha256": "5ed2b6b8c36a64b72143b423ae6cd4902327c94cb8cf07bf61d27e61e3c267a7",
-      "bytes": 5539
+      "sha256": "25af232e844c5ffe7bf3ac510d634a8b701dd66d9b4b664072539997fa8e6af5",
+      "bytes": 5743
     },
     {
       "path": "server/login-session.cjs",
@@ -3769,8 +3769,8 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "9d6bda0f701b09b4845442e498af4d93701b8a4bcf423cef1bb90e7be557100f",
-      "bytes": 223
+      "sha256": "5c70fdd27b16266505659f99473f6291d3210b0001ec7f99e9ebbe06594bc2b4",
+      "bytes": 227
     },
     {
       "path": "server/report-center-data.cjs",
@@ -3989,13 +3989,13 @@
     },
     {
       "path": "server/workflow-permissions.cjs",
-      "sha256": "53e8b097581de06ece739db2802d4ca40ca36d7f5b3d503605c99c933289bd6d",
-      "bytes": 13403
+      "sha256": "6fe04dfe0faa3289fc64a214a66e47aa42c81690b68614f3f6a4db436d8c077a",
+      "bytes": 13442
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "3cc01a25427d05b30a12a050390ba4962a570857a6a7c1b8180caf6efb7e1c75",
-      "bytes": 118741
+      "sha256": "ad38c87a615002f0923124e09ceca0b013f0deff925af783ea96abd8d8eb5149",
+      "bytes": 118745
     },
     {
       "path": "templates/cobalt-packing-list/FIELD_MAPPING.json",
@@ -4099,8 +4099,8 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "3168cf2abf5fc784e78d92bcbc0d289e56017f3a07071b5fbc9f78eefa7a377b",
-      "bytes": 157709
+      "sha256": "bc2057a528c8824c3840417e40e0e2cbd5347db6aef0f82d453da18230a1e134",
+      "bytes": 158695
     },
     {
       "path": "tests/release/bp-customer.test.cjs",

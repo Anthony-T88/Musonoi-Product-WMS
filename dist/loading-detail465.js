@@ -9,7 +9,7 @@ window.LoadingDetails465={
   const banner=P.el('section','p46-document-banner loading465-banner',shell,s),top=P.el('div','',banner,s),kicker=P.el('p','r5-document-kicker',top,s);kicker.textContent=t('装车单详情','Loading Order Details');const h=P.el('h2','',top,s);h.dataset.noI18n='';h.textContent=batch;const status=P.el('span','r5-document-status',top,s);status.innerHTML=co?CobaltExecutionUI.state(state):UI.status(state,'loading',V26.states[state]);const meta=P.el('p','loading465-subtitle',top,s);meta.dataset.noI18n='';meta.textContent=customer||'—';const original=P.el('p','loading465-reference',banner,s);original.textContent=t('装车单号：','Loading Order: ')+order.code;original.dataset.noI18n='';
   const {left}=P.grid(shell,s,false),facts=P.card(left,t('业务与车辆信息','Business and Vehicle Information'),s,'loading465-facts'),actions=P.card(left,t('当前办理','Current Actions'),s,'loading465-actions');
   const actionRow=P.el('div','business-toolbar loading465-action-row',actions,s);
-  if(!co&&['DEPARTED_PENDING','OUTBOUND'].includes(state)&&d.logistics_review_at&&CurrentUser.permissions.includes('label:print')){
+  if(!co&&d.can_print_product_labels){
    const label=P.el('a','button secondary',actionRow,s);
    label.href=API.link('/labels/copper-loads/'+id);
    label.target='_blank';label.rel='noopener';
