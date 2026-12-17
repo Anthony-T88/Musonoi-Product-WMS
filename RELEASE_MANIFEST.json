@@ -1,6 +1,6 @@
 {
   "keyIncluded": false,
-  "version": "4.9.4",
+  "version": "4.9.5",
   "files": [
     {
       "path": ".dockerignore",
@@ -1469,13 +1469,13 @@
     },
     {
       "path": "dist/copper-product-label.css",
-      "bytes": 3064,
-      "sha256": "a248c0b83eea1ab7291cde53f6f30b91bb62f431e5dad14c4d7cbe090c0788fa"
+      "bytes": 3292,
+      "sha256": "3d82be384236039e9f3cd7f279ac898166ab1885b5a8927233a34a9afd6495bb"
     },
     {
       "path": "dist/copper-product-label.js",
-      "bytes": 999,
-      "sha256": "ffc9d0235a4262b8baa70afe7ac07cb1a4265dc5281d6530fe6ee1acf1a6f0fd"
+      "bytes": 1395,
+      "sha256": "9a54773675c7c546b52ae9a7e77e6793cfe79d1d71dc7b107114aaa58cd9a444"
     },
     {
       "path": "dist/copper461.css",
@@ -1629,8 +1629,8 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "914c3a64a65abe6c5c5fd9940c65e517b740fad8f1a5d1d24cec385dea4c530c",
-      "bytes": 15481
+      "sha256": "1dc2af9985d31c33981a7d74fe0251a76cde816343c5e0ee3ff4aeaee6949b89",
+      "bytes": 15033
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1914,8 +1914,8 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "96f82bac8dbb2b8acbf542ee0345d593eeb811435a8ccb52e2f22897d65171b4",
-      "bytes": 572
+      "sha256": "8de3a55ec34d6cfb5fd4bf430317cf051b6a7f161f18bd5b2c82f79c05d46eb5",
+      "bytes": 568
     },
     {
       "path": "dist/reports463.js",
@@ -1974,8 +1974,8 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "23c432177284a32bbac3c43d9636ecbcdf787e8c470540f59311867dd5727899",
-      "bytes": 3080
+      "sha256": "529ed0399cf98e907c87ab9434d5460ef7d41a1be21eae9a05f323fdca09f577",
+      "bytes": 3076
     },
     {
       "path": "dist/system46-pages.js",
@@ -2579,8 +2579,8 @@
     },
     {
       "path": "docs/uiux/COVERAGE.md",
-      "sha256": "274283a5b971509f0760946cba7071e594cf156dc04a81834a9ad9d0044403ee",
-      "bytes": 51309
+      "sha256": "ce708534e09e7c65848d8e4d9a9fc75f294d1cf323d5efe1c1d3af19dc502f49",
+      "bytes": 51326
     },
     {
       "path": "docs/uiux/DESIGN.md",
@@ -3164,7 +3164,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "5d8b5ce636b5da6940ae48cf18b8ed2ff463d75ddef64b865728bd33e27f7ffd",
+      "sha256": "d64418ede6938e7c181a6bec3f71f41ac195a7c45e4c3dbcf32ce0a4cbaa1553",
       "bytes": 1616
     },
     {
@@ -3179,8 +3179,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "36b12e12d83de8c4e53490d9099a5dcd98c140e34f2ae6650966486343f0bc3c",
-      "bytes": 33709
+      "sha256": "44bc4c4f6382b1b1b0b393120e07bbbe521625a79d3045b14eba1f431faa204f",
+      "bytes": 34088
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -3439,8 +3439,8 @@
     },
     {
       "path": "server/copper-product-labels.cjs",
-      "bytes": 8804,
-      "sha256": "77e17d3bd5513eb15ddf10ce034ed50fdce71c8a3cdfba0f3d2228788cedfd75"
+      "bytes": 9133,
+      "sha256": "3ea40694a527fe5fea30ad09ae8669806ae844369416df8a6bd6544ebc89bc82"
     },
     {
       "path": "server/copper-storage-label.cjs",
@@ -3769,8 +3769,8 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "ffa758cff9960e4978ce351521569f644ecb466f64f1a7fa1bcaf2f5e649ca17",
-      "bytes": 227
+      "sha256": "9d6bda0f701b09b4845442e498af4d93701b8a4bcf423cef1bb90e7be557100f",
+      "bytes": 223
     },
     {
       "path": "server/report-center-data.cjs",
@@ -3994,8 +3994,8 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "d41f55fb96f080e020d9b8760ff25d5e16d0f7ed38e252a6030cfbc576b89fde",
-      "bytes": 118745
+      "sha256": "3cc01a25427d05b30a12a050390ba4962a570857a6a7c1b8180caf6efb7e1c75",
+      "bytes": 118741
     },
     {
       "path": "templates/cobalt-packing-list/FIELD_MAPPING.json",
@@ -4099,8 +4099,8 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "a8de67cc5b379d9217ff6196c45b9db0c64d8ff13d7ad80e5770c92bdef37ca4",
-      "bytes": 157472
+      "sha256": "3168cf2abf5fc784e78d92bcbc0d289e56017f3a07071b5fbc9f78eefa7a377b",
+      "bytes": 157709
     },
     {
       "path": "tests/release/bp-customer.test.cjs",

@@ -18,6 +18,7 @@ const patterns=[
 const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const producer='RUASHI MINING SAS';
 const producerLine=producer+'(MUSONOI PROJECT)';
+const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const endpoint='/api/v1/loads/:id/product-labels/print';
 const previewPath='/labels/copper-loads/:id';
 
@@ -45,18 +46,20 @@ function format(rows){
  if(!rows.length)throw C.error(409,'装车单没有可打印的捆包。');
  const seen=new Set();
  return rows.map(row=>{
-  const {bundle_no,lot_no,production_date,sheets_per_bundle,gross_weight,net_weight}=row;
+  const {bundle_no,lot_no,production_date,operator,sheets_per_bundle,gross_weight,net_weight}=row;
   const match=/^MUS-(\d{4})-(\d{1,3})-(\d+[A-Z]*)$/.exec(bundle_no);
   if(!match)throw C.error(409,'捆包编号无法按产品标签模板编码：'+bundle_no);
-  if(!lot_no?.trim()||!production_date||!Number.isInteger(sheets_per_bundle)||sheets_per_bundle<=0||gross_weight==null||net_weight==null)
-   throw C.error(409,'捆包 '+bundle_no+' 缺少备货批次、片数、生产日期或装车重量，请核对原始记录。');
+  if(!lot_no?.trim()||!production_date||!operator?.trim()||!Number.isInteger(sheets_per_bundle)||sheets_per_bundle<=0||gross_weight==null||net_weight==null)
+   throw C.error(409,'捆包 '+bundle_no+' 缺少备货批次、片数、生产日期、称重操作员或装车重量，请核对原始记录。');
+  const [year,month,day]=C.date(production_date).split('-');
   const compact=match.slice(1).join('');
   if(seen.has(compact))throw C.error(409,'装车单包含重复的标签编码：'+bundle_no);
   seen.add(compact);
   const kilograms=value=>(Number(T.scaled(value,5))/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   if(T.scaled(net_weight,6)<=0n||T.scaled(gross_weight,6)<T.scaled(net_weight,6))
    throw C.error(409,'捆包 '+bundle_no+' 的装车重量异常，请核对原始记录。');
-  return {bundle_no,lot_no,production_date:production_date.split('-').reverse().join('/'),
+  return {bundle_no,lot_no,production_date:day+' '+months[Number(month)-1]+' '+year,
+   operator:operator.trim().replace(/\s+/g,' '),
    sheets_per_bundle,gross_kg:kilograms(gross_weight),net_kg:kilograms(net_weight),
    barcode:'MUS-'+compact,qr:compact};
  });
@@ -68,10 +71,12 @@ async function source(c,req){
     (await c.query("SELECT 1 FROM outbound_corrections WHERE loading_id=$1 AND status IN ('REQUESTED','AUTHORIZED','RETURN_VERIFIED') LIMIT 1",[load.id])).rowCount)
   throw C.error(409,'只有已通过物流审批且业务有效的阴极铜装车单可打印产品标签。');
  const {rows}=await c.query(`SELECT b.bundle_no,b.production_date::text,a.lot_no,i.sheets_snapshot sheets_per_bundle,
-  coalesce(ai.gross_weight,b.gross_weight)::text gross_weight,i.original_weight::text net_weight
+  coalesce(ai.gross_weight,b.gross_weight)::text gross_weight,i.original_weight::text net_weight,u.display_name operator
   FROM loading_items i JOIN bundles b ON b.id=i.bundle_id
   JOIN reservations r ON r.id=i.reservation_id JOIN allocations a ON a.id=r.allocation_id
   LEFT JOIN allocation_items ai ON ai.allocation_id=a.id AND ai.bundle_id=b.id
+  LEFT JOIN lot_work_items w ON w.allocation_id=a.id AND w.bundle_id=b.id
+  LEFT JOIN users u ON u.id=w.weighed_by
   WHERE i.loading_id=$1 AND NOT i.plan_removed ORDER BY b.bundle_no`,[load.id]);
  const items=format(rows);
  const signature=createHash('sha256').update(JSON.stringify(items)).digest('hex');
@@ -90,9 +95,9 @@ async function label(item){
    <tr><th scope="row">PRODUCER</th><td colspan="3" class="producer-line">${producerLine}</td></tr>
    <tr><th scope="row">LOT NO.</th><td colspan="3">${escape(item.lot_no)}</td></tr>
    <tr><th scope="row">BUNDLE NO.</th><td colspan="3">${escape(item.bundle_no)}</td></tr>
-   <tr><th>PIECE</th><td>${item.sheets_per_bundle}</td><th>PRODUCTION<br>DATE</th><td>${escape(item.production_date)}</td></tr>
+   <tr><th>PIECE</th><td>${item.sheets_per_bundle}</td><th>PRODUCTION<br>DATE</th><td class="production-date">${escape(item.production_date)}</td></tr>
    <tr><th>GROSS<br>WEIGHT(KG)</th><td>${item.gross_kg}</td><th>NET<br>WEIGHT(KG)</th><td>${item.net_kg}</td></tr>
-   <tr><th scope="row">OPERATOR</th><td colspan="3" class="preprinted-operator"></td></tr>
+   <tr><th scope="row">OPERATOR</th><td colspan="3" class="operator"><span>${escape(item.operator)}</span></td></tr>
   </tbody></table>
   <div class="label-codes"><div class="barcode">${code39(item.barcode)}<span>${escape(item.barcode)}</span></div>
    <img class="qr" src="${qr}" alt="QR ${escape(item.qr)}"></div>
@@ -106,7 +111,7 @@ function page(req,d,content,environment,status=200){
  const rev='?rev='+release.frontendRevision;
  const button=d?`<button type="button" id="print-product-labels" disabled class="button primary" data-order="${d.id}" data-signature="${d.signature}">${text('打开打印窗口','Open Print Dialog','Ouvrir la boîte d’impression')}</button>`:'';
  const info=d?`<p>${escape(d.code)} · ${d.items.length} ${text('张','labels','étiquettes')} · 100 × 100 mm ${environment==='test'?'· TEST':''}</p>
-  <p>${text('适用操作员姓名已预印的标签纸。打印时仅套印空白栏位、条码和二维码。','Use stock with the operator name already printed. Only blank fields and barcodes are overprinted.','Utilisez un support où le nom de l’opérateur est déjà imprimé. Seuls les champs vides et les codes sont imprimés.')}</p>
+  <p>${text('套印数据（含称重操作员姓名）、条码和二维码。','Prints field values, including the weighing operator, and both barcodes.','Imprime les données, dont le nom de l’opérateur de pesée, et les deux codes.')}</p>
   <p>${text('选择 GoDEX ZX430 的 100 × 100 mm 纸型，缩放设为 100%，关闭页眉和页脚。','On the GoDEX ZX430, select 100 × 100 mm stock, use 100% scale and disable headers and footers.','Sur la GoDEX ZX430, sélectionnez le format 100 × 100 mm, une échelle de 100 % et désactivez les en-têtes et pieds de page.')}</p>`:'';
  return `<!doctype html><html lang="${french?'fr':english?'en':'zh-CN'}"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
