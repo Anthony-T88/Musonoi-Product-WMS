@@ -187,7 +187,7 @@ function pages(ids){
  add('weight-settings','/outbounds/weight-settings',BOTH);
  add('cu-loads','/outbounds/loads',[CU]);
  add('cu-load-new','/outbounds/loads/new',[CU]);
- add('cu-load-detail','/outbounds/loads/:id',[CU],{example:'cuLoad',screenshot:true,state:'delegated copper logistics review, posted stock issue with vehicle and driver correction, controlled physical return and A4 vehicle archive'});
+ add('cu-load-detail','/outbounds/loads/:id',[CU],{example:'cuLoad',screenshot:true,state:'delegated copper logistics review, posted stock issue with vehicle and driver correction, controlled physical return and A4 vehicle archive, product label action after logistics approval'});
  add('cu-load-matching','/outbounds/loads/:id/matching',[CU],{example:'cuLoadPending',state:'pending'});
  add('cu-outbound-detail','/outbounds/:id',[CU],{example:'cuOutbound',state:'stock issue detail and A4 archive'});
  add('co-outbound-detail','/outbounds/:id',[CO],{example:'coLoad',screenshot:true,state:'posted stock issue, date and transport corrections, and archived paged approvals'});

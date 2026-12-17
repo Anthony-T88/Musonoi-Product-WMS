@@ -1,7 +1,7 @@
 {
   "version": "4.9.4",
   "auditRevision": "v488",
-  "revision": "4.9.4-ui6",
+  "revision": "4.9.4-ui7",
   "files": [
     {
       "path": ".dockerignore",
@@ -1156,6 +1156,14 @@
       "sha256": "0b339d2763dbb85988db98c9c18cede956dbfca713ec080e83c59402b1717e22"
     },
     {
+      "path": "dist/copper-product-label.css",
+      "sha256": "e5ea8cefc26166f944028ef2d817264f8228ab2f1acbf196a4950045a4833971"
+    },
+    {
+      "path": "dist/copper-product-label.js",
+      "sha256": "ffc9d0235a4262b8baa70afe7ac07cb1a4265dc5281d6530fe6ee1acf1a6f0fd"
+    },
+    {
       "path": "dist/copper461.css",
       "sha256": "c004a16c5f7ca96126603f0d44ae97daa2878d6e835befb4c3f5f39052641ea7"
     },
@@ -1277,7 +1285,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "87278c590cb78dcf33deccc19e8d6e616fe7e06f55398ca51c7f5f44e2a94982"
+      "sha256": "123634f8d381f0788ed379848d42cc168fede1c1a18445182dda62258133bb9f"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1309,7 +1317,7 @@
     },
     {
       "path": "dist/loading-detail465.js",
-      "sha256": "8adde7b59f7af4a9fbb2305972fb7dc4277ed878a62361b879cd061dbda00fa5"
+      "sha256": "c4d1b689fb77255611105b0e1909222a7a6455af95ae6aa3673623d764d3ec28"
     },
     {
       "path": "dist/loading-filters469.css",
@@ -1505,7 +1513,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "a5f08fa9a5a67f6b1c83855aa4e9f21f602decc4344dc1356bee022145991106"
+      "sha256": "5682100d92ae80302309db6114f283eb5c763d232cf5b11aa0208d407a319edd"
     },
     {
       "path": "dist/reports463.js",
@@ -1553,7 +1561,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "a2f5b489a09b476d7f7a74998bd64cda0b4805c190ee060c40627b55af6de623"
+      "sha256": "883bf58b677f6383579e7e3b6a956cf9613f9be66da368df874db8a6535793a1"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1961,7 +1969,7 @@
     },
     {
       "path": "server/app.cjs",
-      "sha256": "8e7a526e2efb7feaa5c0675158902d1a819646ee93e4ad85598ce4736205c9b6"
+      "sha256": "e6d895bf98be739c4267619ebdcdf9ec4ee5fd4c56a3cea87e2f06e64fe2a4cd"
     },
     {
       "path": "server/approval-presentation.cjs",
@@ -2090,6 +2098,10 @@
     {
       "path": "server/control-common.cjs",
       "sha256": "813040d18c33b8d1b54d34bcdd53cb0c2a8e33580acda5d1b829b7c4f477ed63"
+    },
+    {
+      "path": "server/copper-product-labels.cjs",
+      "sha256": "1eb288e593eecc1f15aeada1521163fa8de3867d73a8d03c6c33b3015a3b3bbe"
     },
     {
       "path": "server/copper-storage-label.cjs",
@@ -2353,7 +2365,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "cfd107605ddc76fcd2a5274762978e224cde4ac7583919061be2db79617ea3f5"
+      "sha256": "f0557553281bf1e906e285c8933e16317be1957f57b158fe4f9a24992da7d2b3"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2613,7 +2625,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "050d691a032323d480d51e65aa7ef8b7ee8f7b734c2d20314e512fb578c1fcc2"
+      "sha256": "33ff040652056831c92247cac8cc720b14eedeef7563407c044e6bbe2b1abd83"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -2769,7 +2781,7 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "2c91533ea383a3fa94ebd86eea6cf43e6695cb9eb8f3c9ff4bcd1884e911583c"
+      "sha256": "a89f5b0de97f2ca69056a7184a263d0c1fb970b96d4c2468d163b4a51f2015b6"
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -2781,7 +2793,7 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "e4439dec905f542514be804e6d08b7dc9c8553b2e39f7fbc521552108d4d7d18"
+      "sha256": "46eaf2a3970ed4d975b317d455a7f4a3ced0506c351614035cd3627ea4f3ed17"
     },
     {
       "path": "tests/release/uiux-verify.cjs",

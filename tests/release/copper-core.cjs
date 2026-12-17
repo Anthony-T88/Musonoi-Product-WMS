@@ -540,6 +540,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const waitingForLogistics=await workspace();
  assert.equal(waitingForLogistics.workflow_state,'DEPARTED_PENDING');
  assert.equal(waitingForLogistics.logistics_review_by,null);
+ const labelPreview=(role='admin')=>app.inject({method:'GET',url:'/labels/copper-loads/'+load.id,headers:sessions[role]});
+ assert.equal((await labelPreview()).statusCode,409);
+ assert.equal((await labelPreview('limited_viewer')).statusCode,403);
  const exportReviewer=f.accounts.find(account=>account.role==='export_supervisor'),permission='outbound:logistics-review';
  const reviewPathForExport='/v26/loads/'+load.id+'/logistics-approve',reviewVersion={version:load.version};
  await api(reviewPathForExport,exportReviewer.role,reviewVersion,403);
@@ -554,6 +557,16 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const waitingForProduction=await workspace();
  assert.equal(waitingForProduction.workflow_state,'DEPARTED_PENDING');
  assert.equal(waitingForProduction.logistics_review_by,exportReviewer.id);
+ const labelResponse=await labelPreview('logistics_field_operator');
+ assert.equal(labelResponse.statusCode,200,labelResponse.body.slice(0,500));
+ assert.match(labelResponse.body,/COPPER CATHODE/);
+ assert.match(labelResponse.body,/Audit logistics_field_operator/);
+ assert.match(labelResponse.body,/2,032\.50/);
+ assert.equal((labelResponse.body.match(/<article class="product-label"/g)||[]).length,1);
+ const signature=labelResponse.body.match(/data-signature="([0-9a-f]{64})"/)[1];
+ const printPath='/loads/'+load.id+'/product-labels/print';
+ await api(printPath,'logistics_field_operator',{signature:'stale'},409);
+ assert.deepEqual(await api(printPath,'logistics_field_operator',{signature}),{count:1});
  const bpPath='/customs/bp',bpIds=[load.id];
  const initialTemplate=await api(bpPath+'/template');
  const templateFields={...initialTemplate.fields,rccm:'SYNTHETIC-RCCM',id_nat:'SYNTHETIC-ID',nif:'SYNTHETIC-NIF',contact:'Synthetic contact'};
@@ -759,6 +772,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(archive.statusCode,200);
  const invoiceBook=new(require('exceljs').Workbook)();await invoiceBook.xlsx.load(archive.rawPayload);
  const inv=invoiceBook.getWorksheet('INV');
+ assert.equal((await labelPreview()).statusCode,200);
   for(const sheet of invoiceBook.worksheets)assert.equal(sheet.getCell('E7').value.toISOString().slice(0,10),today);
  assert.equal(inv.pageSetup.fitToPage,true);
  assert.equal(inv.pageSetup.fitToWidth,1);

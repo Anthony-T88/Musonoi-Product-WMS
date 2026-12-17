@@ -247,6 +247,7 @@ async function build(options={}){
  if((await pool.query("SELECT to_regclass('public.gate_permits') IS NOT NULL ok")).rows[0].ok){await require('./gate-permits.cjs').register({app,pool,permitted,csrf});}
  if(cobaltPackingEnabled)await require('./cobalt-overview.cjs').register({app,pool,permitted,auth});
  await require('./labels.cjs')({app,pool,cfg,permitted,csrf});
+ require('./copper-product-labels.cjs').register({app,pool,cfg,permitted,csrf});
  await require('./stock-map.cjs')({app,pool,cfg,permitted,csrf});
  await require('./v27-map.cjs')({app,pool,permitted});
  if(await require('./unified-loading-plans.cjs').enabled(pool))await require('./unified-loading-plans.cjs').register({app,pool,permitted,csrf});

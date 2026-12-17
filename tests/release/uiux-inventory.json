@@ -1062,7 +1062,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "delegated copper logistics review, posted stock issue with vehicle and driver correction, controlled physical return and A4 vehicle archive",
+      "state": "delegated copper logistics review, posted stock issue with vehicle and driver correction, controlled physical return and A4 vehicle archive, product label action after logistics approval",
       "template": "/outbounds/loads/:id"
     },
     {
