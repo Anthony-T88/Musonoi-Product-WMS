@@ -23,7 +23,7 @@ const deps={
  'stocktake:write':['stocktake:read','inventory:read','master:read'],'stocktake:review':['stocktake:read','inventory:read','master:read'],
  'adjust:write':['adjust:read','stocktake:read','inventory:read','master:read'],'adjust:approve':['adjust:read','stocktake:read','inventory:read','master:read'],
  'move:write':['inventory:read','master:read'],'exception:write':['exception:read','inventory:read','master:read'],'exception:review':['exception:read','inventory:read','master:read'],'exception:configure':['exception:read'],
- 'label:print':['inventory:read'], 'report:read':['master:read']
+ 'load:label-print':['load:read'],'label:print':['inventory:read'], 'report:read':['master:read']
 };
 function expand(values){const out=new Set(values);let changed=true;while(changed){changed=false;for(const p of [...out])for(const d of deps[p]||[])if(!out.has(d)){out.add(d);changed=true;}}return [...out].sort();}
 const base=['dashboard:read','master:read','inventory:read'];
@@ -32,7 +32,7 @@ const defaults={
  production_manager:[...base,'receipt:read','receipt:review','load:read','outbound:production-approve','report:read'],
  logistics_field_operator:[...base,'inventory:export','label:print','customer:read','plan:read','allocation:write','lot:revoke','load:execute','vehicle-arrival:write','loading-plan:read','move:write','stocktake:write'],
  logistics_office_operator:[...base,'inventory:export','customer:read','plan:read','allocation:read','load:write','loading-plan:match','vehicle-arrival:read','dispatch:read','document:generate','report:read','stocktake:read','co:metal-read'],
- site_supervisor:[...base,'inventory:export','customer:read','plan:read','allocation:review','lot:revoke','load:review','vehicle-arrival:read','loading-plan:read','stocktake:write','stocktake:review','adjust:write','exception:write','report:read'],
+ site_supervisor:[...base,'inventory:export','customer:read','plan:read','allocation:review','lot:revoke','load:review','load:label-print','vehicle-arrival:read','loading-plan:read','stocktake:write','stocktake:review','adjust:write','exception:write','report:read'],
  logistics_manager:[...base,'inventory:export','customer:write','plan:write','dispatch:write','allocation:review','preparation-plan:review','lot:revoke','lot:cancel-approve','load:review','loading-plan:write','vehicle-arrival:read','outbound:logistics-review','co:metal-read','document:generate','packing-template:write','stocktake:write','stocktake:review','adjust:approve','exception:review','report:read'],
  export_supervisor:[...base,'customer:read','plan:read','preparation-plan:write','dispatch:write','loading-plan:write','vehicle-arrival:read','document:generate','packing-template:write','report:read']
 };for(const r of Object.keys(defaults))defaults[r]=expand(defaults[r]);

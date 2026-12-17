@@ -1061,6 +1061,10 @@
     {
       "version": "265_v494_reuse_verified_cancelled_preparation.sql",
       "checksum": "aaf87f9b80ed5828c5d408116bca05f91319bae8fd2ab27ed1b54ce3f98e02af"
+    },
+    {
+      "version": "266_v495_copper_label_print_permission.sql",
+      "checksum": "767032e2798b7527decf4dea1b210e2a712e67eb85f2a34db2394b63837d2f45"
     }
   ]
 }

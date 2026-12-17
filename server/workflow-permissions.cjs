@@ -61,6 +61,7 @@ const definitions={
  'load:read':['铜钴装车单、审批记录及装箱单查看','View Loading Orders, Approval Records and Packing Lists'],
  'load:write':['铜装车单维护／钴装车完工提交','Maintain Copper Loads or Submit Cobalt Loading'],
  'load:review':['铜装车审核／钴装车完工审核','Review Copper Loads or Cobalt Loading'],
+ 'load:label-print':['阴极铜产品标签打印','Print Copper Product Labels'],
  'load:execute':['装车后出库日期申报（车辆实际出厂另行确认）','Declare Stock Issue Date after Loading'],
  'outbound:read':['铜钴出库进度及正式出库记录查看','View Stock Issue Progress and Posted Records'],
  'outbound:logistics-review':['装车离场申报的物流审核','Logistics Review of the Stock Issue Declaration'],
@@ -87,6 +88,7 @@ const definitions={
 };
 // These recommendations describe typical duties and do not limit grants.
 const recommendedRoles={
+ 'load:label-print':['site_supervisor'],
  'customs:bp':['logistics_office_operator'],
  'customs:bp-template':['logistics_manager','export_supervisor'],
  'lot:reverse-request':['site_supervisor'],'lot:reverse-review':['logistics_manager'],
@@ -98,7 +100,7 @@ const recommendedRoles={
  'co:completion-review':['site_supervisor'],'co:amend-review':['site_supervisor'],'co:loading-review':['site_supervisor'],
  'gate:exit':['sales_operator','sales_manager']
 };
-const copperOnly=new Set(['inventory:correct-request','inventory:correct-review','inventory:correct-number-review','receipt:read','receipt:write','receipt:review','allocation:read','allocation:write','allocation:review','lot:revoke','lot:cancel-approve','move:write','adjust:read','adjust:write','adjust:approve']);
+const copperOnly=new Set(['load:label-print','inventory:correct-request','inventory:correct-review','inventory:correct-number-review','receipt:read','receipt:write','receipt:review','allocation:read','allocation:write','allocation:review','lot:revoke','lot:cancel-approve','move:write','adjust:read','adjust:write','adjust:approve']);
 const catalog=Object.fromEntries(Object.entries(definitions).map(([code,[zh,en]])=>[code,{zh,en,products:code.startsWith('co:')?['CO_HYDROXIDE']:copperOnly.has(code)?['CU_CATHODE']:['CU_CATHODE','CO_HYDROXIDE'],...(recommendedRoles[code]?{roles:recommendedRoles[code]}:{})}]));
 const modules={"preparation-plan":["preparation-plans","备货计划","Preparation Plans"],customs:["customs","清关单据管理","Customs Document Management"],"dashboard":["overview","信息总览","Overview"],"plan":["sales","销售计划及审批","Sales Plans and Approvals"],"dispatch":["dispatch","客户派车管理","Customer Dispatch"],"customer":["customers","客户与合同","Customers and Contracts"],"receipt":["copper-intake","阴极铜入库","Copper Receipts"],"allocation":["copper-preparation","阴极铜备货","Copper Preparation"],"lot":["copper-preparation","阴极铜备货","Copper Preparation"],"co":["cobalt-preparation","氢氧化钴入库与备货","Cobalt Intake and Preparation"],"vehicle-arrival":["arrivals","车辆到厂登记","Vehicle Arrival"],"export-license":["export-licenses","出口许可证管理","Export License Management"],"loading-plan":["loading-plans","装车计划与匹配","Loading Plans and Matching"],"load":["loading-orders","装车单及装车作业","Loading Orders and Operations"],"outbound":["outbound","出库审批与归档","Stock Issue Approvals and Records"],"gate":["gate","车辆出厂与出门证","Gate Exit and Permits"],"document":["customs","清关单据管理","Customs Document Management"],"packing-template":["customs","清关单据管理","Customs Document Management"],"inventory":["inventory","库存查询与导出","Stock Queries and Export"],"move":["placement","实际货位调整","Physical Stock Placement"],"stocktake":["stocktaking","库存盘点","Inventory Count"],"adjust":["adjustment","库存调整","Stock Adjustments"],"master":["master-data","项目仓库与基础资料","Master Data"],"users":["accounts","账户与注册审批","Accounts and Registration"],"roles":["roles","岗位与权限","Roles and Permissions"],"system":["system","系统设置与预警","System and Alerts"],"audit":["audit","操作日志","Audit Log"],"report":["reports","统计报表","Reports"]};for(const [code,entry]of Object.entries(catalog)){const [module,module_zh,module_en]=code.startsWith('lot:reverse-')?['preparation-reversal','整批撤销备货','Whole-Batch Preparation Reversal']:code.startsWith('co:')&&['co:locate','co:location-manage','co:temp-locate'].includes(code)?['cobalt-placement','氢氧化钴货位与地图','Cobalt Locations and Map']:code.startsWith('co:metal-')?['cobalt-metal','钴金属量管理','Cobalt Metal Management']:modules[code.split(':')[0]];Object.assign(entry,{module,module_zh,module_en,protected_admin:['users:manage','roles:manage'].includes(code)});}
 catalog['load:review'].product_roles={CO_HYDROXIDE:['site_supervisor','admin']};catalog['outbound:production-approve'].product_roles={CO_HYDROXIDE:['production_manager','admin']};

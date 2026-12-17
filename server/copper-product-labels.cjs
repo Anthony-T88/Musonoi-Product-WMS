@@ -24,7 +24,7 @@ const previewPath='/labels/copper-loads/:id';
 
 function permittedToPrint(req){
  const permissions=req.user.permissions;
- return permissions.includes('load:read')&&(permissions.includes('document:generate')||permissions.includes('label:print'));
+ return permissions.includes('load:read')&&['load:label-print','document:generate','label:print'].some(code=>permissions.includes(code));
 }
 
 async function eligible(c,id){
