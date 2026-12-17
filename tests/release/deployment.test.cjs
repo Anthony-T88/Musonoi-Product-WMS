@@ -63,3 +63,17 @@ test('database startup reports a deadline and fails fast on security or schema e
 });
 test('maintenance apply requires an explicit database confirmation',()=>{const M=require('../../scripts/maintenance-connection.cjs'),cfg={db:{name:'explicit'}};assert.equal(M.authorize([],cfg),false);assert.throws(()=>M.authorize(['--apply'],cfg),{code:'MAINTENANCE_CONFIRMATION_REQUIRED'});assert.throws(()=>M.authorize(['--apply','--confirm-database','other'],cfg),{code:'MAINTENANCE_CONFIRMATION_REQUIRED'});assert.equal(M.authorize(['--apply','--confirm-database','explicit'],cfg),true);});
 test('Fastify fix is installed and accepts streaming responses',async()=>{assert.equal(require('fastify/package.json').version,'5.12.8');const app=require('fastify')({handlerTimeout:15});try{const {PassThrough}=require('node:stream');app.get('/stream',async()=>{const stream=new PassThrough();stream.write('start');setTimeout(()=>stream.end('done'),40);return stream;});app.get('/alive',async()=>({ok:true}));await assert.rejects(app.inject('/stream'),{code:'FST_ERR_HANDLER_TIMEOUT'});assert.equal((await app.inject('/alive')).statusCode,200);}finally{await app.close();}});
+test('browser entry, service worker and API share the same release revision',()=>{
+ const {version,frontendRevision}=require('../../server/release.cjs');
+ const read=name=>fs.readFileSync(path.join(root,'dist',name),'utf8');
+ const browser={};require('node:vm').runInNewContext(read('release.js'),browser);
+ assert.equal(browser.ClientRelease.version,version);
+ assert.equal(browser.ClientRelease.revision,frontendRevision);
+ const references=Array.from(read('index.html').matchAll(/(?:src|href)="([^"]+?rev=[^"]+)"/g),match=>new URL(match[1],'https://wms.example'));
+ assert(references.some(url=>url.pathname==='/release.js'));
+ for(const url of references){
+  const revision=url.searchParams.get('rev');
+  assert(revision===frontendRevision||revision.startsWith(frontendRevision+'-'),url.pathname+' has stale revision '+revision);
+ }
+ assert(read('sw.js').includes("importScripts('/release.js?rev="+frontendRevision+"');"));
+});

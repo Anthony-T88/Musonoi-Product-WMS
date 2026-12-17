@@ -1,7 +1,7 @@
 {
   "version": "4.9.4",
   "auditRevision": "v488",
-  "revision": "4.9.4-ui5",
+  "revision": "4.9.4-ui6",
   "files": [
     {
       "path": ".dockerignore",
@@ -1277,7 +1277,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "b5d160aa9164df2a2578c9156d47d013318291f70e26b98cd1555a6af7a15fae"
+      "sha256": "87278c590cb78dcf33deccc19e8d6e616fe7e06f55398ca51c7f5f44e2a94982"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1505,7 +1505,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "0579eacf94934b59114d5c9d4aad899bf5928a75afed4d83458c43c0d1f7626d"
+      "sha256": "a5f08fa9a5a67f6b1c83855aa4e9f21f602decc4344dc1356bee022145991106"
     },
     {
       "path": "dist/reports463.js",
@@ -1553,7 +1553,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "6a676aa24816fa2fd72ab87737ff66070712eb680046123e4b134b49826ed333"
+      "sha256": "a2f5b489a09b476d7f7a74998bd64cda0b4805c190ee060c40627b55af6de623"
     },
     {
       "path": "dist/system46-pages.js",
@@ -2353,7 +2353,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "65bb331c5d8086c6d9a9b61c0f3feedfe68d42393f113fe2d096db0b3dab3e4c"
+      "sha256": "cfd107605ddc76fcd2a5274762978e224cde4ac7583919061be2db79617ea3f5"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2633,7 +2633,7 @@
     },
     {
       "path": "tests/release/deployment.test.cjs",
-      "sha256": "f152d4552dda306901954ba3bafeaf29b5ea06602cc271bf07734f03ce995445"
+      "sha256": "d84f9e6220d241bac24e1a12394d9411ce7ce7e2bee27205e5fb08e1a042791b"
     },
     {
       "path": "tests/release/docker-acceptance.cjs",
