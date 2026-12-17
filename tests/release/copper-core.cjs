@@ -766,7 +766,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(invoiceBook.getWorksheet('PL').pageSetup.fitToHeight,0);
  assert.equal(invoiceBook.getWorksheet('PL').getCell('E24').value,'N/A');
  assert.equal(inv.getCell('D30').numFmt,'#,##0.000');
- assert.equal(inv.getCell('D30').result,2.0325);
+ assert.equal(inv.getCell('D30').result,2.033);
+ assert.equal(inv.getCell('E30').numFmt,'#,##0.000');
+ assert.equal(inv.getCell('E30').result,2.035);
  assert.equal(inv.getCell('E14').alignment.shrinkToFit,true);
  assert.equal(inv.getCell('A42').text,'Bank Name: Synthetic offshore bank');
  assert.equal(inv.getCell('A43').text,'Account Name: Synthetic offshore holder');
@@ -798,9 +800,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  steps.push('customer master changes cannot rewrite issued copper packing or commercial invoice bytes');
  assert.equal(inv.getCell('F30').value,1234.56);
  assert.equal(inv.getCell('F31').value,50);
- assert.equal(inv.getCell('G30').result,2509.24);
+ assert.equal(inv.getCell('G30').result,2509.86);
  assert.equal(inv.getCell('G31').result,101.75);
- assert.equal(inv.getCell('G33').result,2610.99);
+ assert.equal(inv.getCell('G33').result,2611.61);
  const salesPath='/sales-workflow/plans/'+plan.id,postedBatch=(await api(salesPath)).posted_batches.find(row=>row.loading_id===load.id);
  assert.equal(postedBatch.batch_id,lot.id);
  assert.equal(postedBatch.confirmed_at,null);

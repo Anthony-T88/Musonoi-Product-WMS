@@ -3409,8 +3409,8 @@
     },
     {
       "path": "server/commercial-invoice.cjs",
-      "sha256": "78ead0472f568314646857e67dbe1a9c126011657b1e278505a46404f9237133",
-      "bytes": 8027
+      "sha256": "6088a06d1afb2a5eadc4f555ecce839aa7a962ac055ae94c0a7a00f9676c5a73",
+      "bytes": 7959
     },
     {
       "path": "server/config.cjs",
@@ -3669,8 +3669,8 @@
     },
     {
       "path": "server/packing-list.cjs",
-      "sha256": "bbecb5f50fec4cd46d86c0a3eae6570870c72824f39fa4b9e2c96aa4ce9971f9",
-      "bytes": 15263
+      "sha256": "a205bd1a8d6adbba8bf25ffb38c57f7b7ad710c0886095e2b504ce2c357b35fe",
+      "bytes": 15391
     },
     {
       "path": "server/packing-templates.cjs",
@@ -3754,7 +3754,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "2977e9cec1317eefb50589ddcb8d72ae4cef9275fea56adf3e826b8090266f82",
+      "sha256": "65bb331c5d8086c6d9a9b61c0f3feedfe68d42393f113fe2d096db0b3dab3e4c",
       "bytes": 227
     },
     {
@@ -3979,7 +3979,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "24240eed6e5ea389cd0397a64169c44754e8709e264e668fb2c9d85763f25739",
+      "sha256": "444c9cd5ca925d54e7077e3c1c6279cafdbc9eda6a13c1663887bf7297b35018",
       "bytes": 118314
     },
     {
@@ -4084,8 +4084,8 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "acc1abce475c157f0f031d5077f0b68c2ce352b25f1399936a3b0cd4b5eb1a6e",
-      "bytes": 156282
+      "sha256": "050d691a032323d480d51e65aa7ef8b7ee8f7b734c2d20314e512fb578c1fcc2",
+      "bytes": 156383
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -4624,8 +4624,8 @@
     },
     {
       "path": "tests/release/shipping-evidence.test.cjs",
-      "sha256": "72219d5d6a3a99206f98169830d5c76a4807c4bfc6db2afd1ad40680cba2bb67",
-      "bytes": 8936
+      "sha256": "f4712d5fdcf9c0b1a8953013e2c2388a82b4081f40d6652da606980907ab1557",
+      "bytes": 10377
     },
     {
       "path": "db/migrations/215_v490_report_mail_transport.sql",

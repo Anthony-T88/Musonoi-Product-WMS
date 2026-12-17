@@ -9,6 +9,31 @@ const Management=require('../../server/management.cjs');
 const Cobalt=require('../../server/cobalt-reports.cjs');
 const History=require('../../server/historical-backfill.cjs');
 
+test('commercial invoice calculates with the three-decimal weights shown on the invoice', async()=>{
+ const PL=require('../../server/packing-list.cjs');
+ const snapshot={
+  document_no:'TEST-PL',document_date:'2026-12-15',transport:{},lots:['TEST-LOT'],contracts:[],
+  bundle_count:1,items:[{bundle_no:'TEST-BUNDLE',net_weight:'30.5425',gross_weight:'30.5805'}],
+  total_net_weight:'30.5425',total_gross_weight:'30.5805',include_invoice:true,
+  commercial_invoice:{unit_price_usd:'12149.40'}
+ };
+ const {buffer}=await PL.render(snapshot);
+ const workbook=new(require('exceljs').Workbook)();
+ await workbook.xlsx.load(buffer);
+ const invoice=workbook.getWorksheet('INV'),packing=workbook.getWorksheet('PL');
+ assert.deepEqual(invoice.getCell('D30').value,{formula:'ROUND(PL!F31/1000,3)',result:30.543});
+ assert.deepEqual(invoice.getCell('E30').value,{formula:'ROUND(PL!G31/1000,3)',result:30.581});
+ assert.deepEqual(invoice.getCell('G30').value,{formula:'ROUND(D30*F30,2)',result:371079.12});
+ assert.deepEqual(invoice.getCell('G31').value,{formula:'ROUND(E31*F31,2)',result:1529.05});
+ assert.equal(invoice.getCell('G33').result,372608.17);
+ assert.equal(packing.getCell('F31').result,30542.5);
+ assert.equal(packing.getCell('G31').result,30580.5);
+ const preview=await PL.preview(buffer,'INV');
+ const cells=preview.rows.find(row=>row.number===30).cells;
+ assert.equal(cells[3].text,'30.543');
+ assert.equal(cells[4].text,'30.581');
+});
+
 function workbook(fields,invoiceFields=[]){
  const header=Array.from({length:29},()=>[]);
  header[0][0]='Packing List';

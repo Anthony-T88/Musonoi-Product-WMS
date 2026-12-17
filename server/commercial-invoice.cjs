@@ -6,7 +6,7 @@ function unitPrice(value){
  if(typeof value!=='string'||!/^\d{1,9}(?:\.\d{1,2})?$/.test(value)||T.scaled(value,2)<=0n)throw require('./control-common.cjs').error(400,'商业发票单价须大于零，最多两位小数');
  return T.fixed(T.scaled(value,2),2);
 }
-function amountCents(weight,price){return (T.scaled(weight,6)*T.scaled(price,2)+500000n)/1000000n;}
+function amountCents(weightInKg,price){return (weightInKg*T.scaled(price,2)+500n)/1000n;}
 
 async function bankDetails(c,loadingPlan){
  if(!loadingPlan)return {};
@@ -36,7 +36,9 @@ if(!invoice.model.merges.includes(forwarderRange)){
  body=body.replace(/<mergeCells count="(\d+)">/,(_,count)=>'<mergeCells count="'+(Number(count)+1)+'">')
   .replace('</mergeCells>','<mergeCell ref="'+forwarderRange+'"/></mergeCells>');
 }
-const f=snapshot.transport,total=30+snapshot.items.length,date=snapshot.document_date||snapshot.outbound_date,serial=(Date.parse(date+'T00:00:00Z')-Date.UTC(1899,11,30))/86400000,net=Number(snapshot.total_net_weight),gross=Number(snapshot.total_gross_weight),fields={E3:snapshot.loading_plan?.invoice_no||'',E4:f.shipment_batch_no||snapshot.lots.join(' / '),E5:snapshot.contracts.join(' / '),E6:f.eb_license||'',E7:serial,E14:f.forwarder||'',E15:f.destination||'',A22:snapshot.customer_name,A24:f.buyer_information||'',E22:f.vehicle_no||snapshot.vehicle_no,E23:f.trailer_one||'',E24:f.trailer_two||'',E25:f.driver_name||'',E26:f.passport_no||'',E27:f.container_no||''};
+const netKg=T.scaled(snapshot.total_net_weight,3),grossKg=T.scaled(snapshot.total_gross_weight,3);
+const net=Number(netKg)/1000,gross=Number(grossKg)/1000;
+const f=snapshot.transport,total=30+snapshot.items.length,date=snapshot.document_date||snapshot.outbound_date,serial=(Date.parse(date+'T00:00:00Z')-Date.UTC(1899,11,30))/86400000,fields={E3:snapshot.loading_plan?.invoice_no||'',E4:f.shipment_batch_no||snapshot.lots.join(' / '),E5:snapshot.contracts.join(' / '),E6:f.eb_license||'',E7:serial,E14:f.forwarder||'',E15:f.destination||'',A22:snapshot.customer_name,A24:f.buyer_information||'',E22:f.vehicle_no||snapshot.vehicle_no,E23:f.trailer_one||'',E24:f.trailer_two||'',E25:f.driver_name||'',E26:f.passport_no||'',E27:f.container_no||''};
 for(const key of ['A13','A14','A16','A17','A18','A19','E8','E9'])fields[key]=packing.getCell(key).text;
 fields.E14=singleLine(f.forwarder);
 const banks=snapshot.invoice_bank_details||{};
@@ -48,24 +50,24 @@ for(const [first,prefix] of [[42,'offshore_bank'],[48,'issuing_bank']]){
 }
 for(const [key,value] of Object.entries(fields))body=PL.cell(body,key,value);
 const price=snapshot.commercial_invoice?.unit_price_usd,freight=snapshot.commercial_invoice?.freight_price_usd||freightPrice,
- goods=price?amountCents(snapshot.total_net_weight,price):0n,transport=amountCents(snapshot.total_gross_weight,freight);
+ goods=price?amountCents(netKg,price):0n,transport=amountCents(grossKg,freight);
  body=PL.cell(body,'F30',price?Number(price):'');
  body=PL.cell(body,'F31',Number(freight));
  body=PL.cell(body,'G30',price?Number(goods)/100:'',price?'ROUND(D30*F30,2)':undefined);
  body=PL.cell(body,'G31',Number(transport)/100,'ROUND(E31*F31,2)');
  body=PL.cell(body,'G33',Number(goods+transport)/100,'SUM(G30:G32)');
-body=PL.cell(body,'D30',net,'PL!F'+total+'/1000');body=PL.cell(body,'E30',gross,'PL!G'+total+'/1000');body=PL.cell(body,'D31',net,'D30');body=PL.cell(body,'E31',gross,'E30');body=PL.cell(body,'D33',net,'SUM(D30)');body=PL.cell(body,'E33',gross,'SUM(E30)');
+body=PL.cell(body,'D30',net,'ROUND(PL!F'+total+'/1000,3)');body=PL.cell(body,'E30',gross,'ROUND(PL!G'+total+'/1000,3)');body=PL.cell(body,'D31',net,'D30');body=PL.cell(body,'E31',gross,'E30');body=PL.cell(body,'D33',net,'SUM(D30)');body=PL.cell(body,'E33',gross,'SUM(E30)');
 let styles=await zip.file('xl/styles.xml').async('string');
 const format=Math.max(163,...[...styles.matchAll(/numFmtId="(\d+)"/g)].map(m=>Number(m[1])))+1;
-styles=styles.replace(/<numFmts count="(\d+)">/,(_,n)=>'<numFmts count="'+(Number(n)+2)+'">'+[3,4].map((p,i)=>'<numFmt numFmtId="'+(format+i)+'" formatCode="#,##0.'+'0'.repeat(p)+'"/>').join(''));
+styles=styles.replace(/<numFmts count="(\d+)">/,(_,n)=>'<numFmts count="'+(Number(n)+1)+'"><numFmt numFmtId="'+format+'" formatCode="#,##0.000"/>');
 const xfs=styles.match(/<cellXfs count="\d+">([\s\S]*?)<\/cellXfs>/)[1].match(/<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g);
 const mapped=new Map();
 body=body.replace(/<c\b[^>]*\br="([DE](?:14|30|31|33))"[^>]*>/g,(tag,address)=>{
- const id=Number(tag.match(/\bs="(\d+)"/)?.[1]||0),forwarder=address.endsWith('14'),key=id+':'+(forwarder?'forwarder':address[0]);
+ const id=Number(tag.match(/\bs="(\d+)"/)?.[1]||0),forwarder=address.endsWith('14'),key=id+':'+forwarder;
  if(!mapped.has(key)){
   let xf=xfs[id];
   if(forwarder)xf=xf.replace(/<alignment\b[^>]*\/>/,a=>a.replace(/\s(?:wrapText|shrinkToFit)="[^"]*"/g,'').replace('/>',' wrapText="0" shrinkToFit="1"/>'));
-  else xf=xf.replace(/numFmtId="\d+"/,'numFmtId="'+(netWeightCell.test(address)?format:format+1)+'"');
+  else xf=xf.replace(/numFmtId="\d+"/,'numFmtId="'+format+'"');
   mapped.set(key,xfs.length);
   xfs.push(xf);
  }
