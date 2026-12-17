@@ -1469,8 +1469,8 @@
     },
     {
       "path": "dist/copper-product-label.css",
-      "bytes": 2244,
-      "sha256": "e5ea8cefc26166f944028ef2d817264f8228ab2f1acbf196a4950045a4833971"
+      "bytes": 3064,
+      "sha256": "a248c0b83eea1ab7291cde53f6f30b91bb62f431e5dad14c4d7cbe090c0788fa"
     },
     {
       "path": "dist/copper-product-label.js",
@@ -1629,7 +1629,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "123634f8d381f0788ed379848d42cc168fede1c1a18445182dda62258133bb9f",
+      "sha256": "914c3a64a65abe6c5c5fd9940c65e517b740fad8f1a5d1d24cec385dea4c530c",
       "bytes": 15481
     },
     {
@@ -1914,7 +1914,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "5682100d92ae80302309db6114f283eb5c763d232cf5b11aa0208d407a319edd",
+      "sha256": "96f82bac8dbb2b8acbf542ee0345d593eeb811435a8ccb52e2f22897d65171b4",
       "bytes": 572
     },
     {
@@ -1974,7 +1974,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "883bf58b677f6383579e7e3b6a956cf9613f9be66da368df874db8a6535793a1",
+      "sha256": "23c432177284a32bbac3c43d9636ecbcdf787e8c470540f59311867dd5727899",
       "bytes": 3080
     },
     {
@@ -2579,8 +2579,8 @@
     },
     {
       "path": "docs/uiux/COVERAGE.md",
-      "sha256": "98464d177022c29ca300ca31acffa3bc6213b59abdc08ccdf61721f31d227b5c",
-      "bytes": 51219
+      "sha256": "274283a5b971509f0760946cba7071e594cf156dc04a81834a9ad9d0044403ee",
+      "bytes": 51309
     },
     {
       "path": "docs/uiux/DESIGN.md",
@@ -3439,8 +3439,8 @@
     },
     {
       "path": "server/copper-product-labels.cjs",
-      "bytes": 8282,
-      "sha256": "1eb288e593eecc1f15aeada1521163fa8de3867d73a8d03c6c33b3015a3b3bbe"
+      "bytes": 8804,
+      "sha256": "77e17d3bd5513eb15ddf10ce034ed50fdce71c8a3cdfba0f3d2228788cedfd75"
     },
     {
       "path": "server/copper-storage-label.cjs",
@@ -3769,7 +3769,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "f0557553281bf1e906e285c8933e16317be1957f57b158fe4f9a24992da7d2b3",
+      "sha256": "ffa758cff9960e4978ce351521569f644ecb466f64f1a7fa1bcaf2f5e649ca17",
       "bytes": 227
     },
     {
@@ -3994,7 +3994,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "2e65e6eeab2c1dfc2a2ea1f8e9b1a2d221dd1cc54a07570bed78a727e47c6b48",
+      "sha256": "d41f55fb96f080e020d9b8760ff25d5e16d0f7ed38e252a6030cfbc576b89fde",
       "bytes": 118745
     },
     {
@@ -4099,8 +4099,8 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "33ff040652056831c92247cac8cc720b14eedeef7563407c044e6bbe2b1abd83",
-      "bytes": 157393
+      "sha256": "a8de67cc5b379d9217ff6196c45b9db0c64d8ff13d7ad80e5770c92bdef37ca4",
+      "bytes": 157472
     },
     {
       "path": "tests/release/bp-customer.test.cjs",

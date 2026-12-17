@@ -560,7 +560,8 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const labelResponse=await labelPreview('logistics_field_operator');
  assert.equal(labelResponse.statusCode,200,labelResponse.body.slice(0,500));
  assert.match(labelResponse.body,/COPPER CATHODE/);
- assert.match(labelResponse.body,/Audit logistics_field_operator/);
+ assert.doesNotMatch(labelResponse.body,/Audit logistics_field_operator/);
+ assert.match(labelResponse.body,/class="preprinted-operator"><\/td>/);
  assert.match(labelResponse.body,/2,032\.50/);
  assert.equal((labelResponse.body.match(/<article class="product-label"/g)||[]).length,1);
  const signature=labelResponse.body.match(/data-signature="([0-9a-f]{64})"/)[1];

@@ -1,7 +1,7 @@
 {
   "version": "4.9.4",
   "auditRevision": "v488",
-  "revision": "4.9.4-ui7",
+  "revision": "4.9.4-ui8",
   "files": [
     {
       "path": ".dockerignore",
@@ -1157,7 +1157,7 @@
     },
     {
       "path": "dist/copper-product-label.css",
-      "sha256": "e5ea8cefc26166f944028ef2d817264f8228ab2f1acbf196a4950045a4833971"
+      "sha256": "a248c0b83eea1ab7291cde53f6f30b91bb62f431e5dad14c4d7cbe090c0788fa"
     },
     {
       "path": "dist/copper-product-label.js",
@@ -1285,7 +1285,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "123634f8d381f0788ed379848d42cc168fede1c1a18445182dda62258133bb9f"
+      "sha256": "914c3a64a65abe6c5c5fd9940c65e517b740fad8f1a5d1d24cec385dea4c530c"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1513,7 +1513,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "5682100d92ae80302309db6114f283eb5c763d232cf5b11aa0208d407a319edd"
+      "sha256": "96f82bac8dbb2b8acbf542ee0345d593eeb811435a8ccb52e2f22897d65171b4"
     },
     {
       "path": "dist/reports463.js",
@@ -1561,7 +1561,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "883bf58b677f6383579e7e3b6a956cf9613f9be66da368df874db8a6535793a1"
+      "sha256": "23c432177284a32bbac3c43d9636ecbcdf787e8c470540f59311867dd5727899"
     },
     {
       "path": "dist/system46-pages.js",
@@ -2101,7 +2101,7 @@
     },
     {
       "path": "server/copper-product-labels.cjs",
-      "sha256": "1eb288e593eecc1f15aeada1521163fa8de3867d73a8d03c6c33b3015a3b3bbe"
+      "sha256": "77e17d3bd5513eb15ddf10ce034ed50fdce71c8a3cdfba0f3d2228788cedfd75"
     },
     {
       "path": "server/copper-storage-label.cjs",
@@ -2365,7 +2365,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "f0557553281bf1e906e285c8933e16317be1957f57b158fe4f9a24992da7d2b3"
+      "sha256": "ffa758cff9960e4978ce351521569f644ecb466f64f1a7fa1bcaf2f5e649ca17"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2625,7 +2625,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "33ff040652056831c92247cac8cc720b14eedeef7563407c044e6bbe2b1abd83"
+      "sha256": "a8de67cc5b379d9217ff6196c45b9db0c64d8ff13d7ad80e5770c92bdef37ca4"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
