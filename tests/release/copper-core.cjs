@@ -779,13 +779,18 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal((await api('/loads/'+load.id,'logistics_office_operator')).can_print_product_labels,true);
  const officeLabel=await labelPreview('logistics_office_operator');
  assert.equal(officeLabel.statusCode,200);
+ assert.match(officeLabel.body,/class="operator"><span>Audit logistics_office_operator<\/span>/);
  const supervisorRole=(await api('/security/roles')).items.find(row=>row.code==='site_supervisor');
  assert(supervisorRole.permissions.includes('load:label-print'));
  assert.equal((await api('/loads/'+load.id,'site_supervisor')).can_print_product_labels,true);
- assert.equal((await labelPreview('site_supervisor')).statusCode,200);
+ const supervisorLabel=await labelPreview('site_supervisor');
+ assert.equal(supervisorLabel.statusCode,200);
+ assert.match(supervisorLabel.body,/class="operator"><span>Audit site_supervisor<\/span>/);
  const officeSignature=officeLabel.body.match(/data-signature="([0-9a-f]{64})"/)[1];
+ const supervisorSignature=supervisorLabel.body.match(/data-signature="([0-9a-f]{64})"/)[1];
  assert.deepEqual(await api(printPath,'logistics_office_operator',{signature:officeSignature}),{count:1});
- assert.deepEqual(await api(printPath,'site_supervisor',{signature:officeSignature}),{count:1});
+ await api(printPath,'site_supervisor',{signature:officeSignature},409);
+ assert.deepEqual(await api(printPath,'site_supervisor',{signature:supervisorSignature}),{count:1});
  await api(printPath,'limited_viewer',{signature:officeSignature},403);
  const withoutLogisticsFields={query:(sql,values)=>c.query(`WITH loading_orders AS (
   SELECT id,status,workflow_state,manager_at,actual_departed_at,

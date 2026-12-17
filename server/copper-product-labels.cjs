@@ -54,15 +54,15 @@ function code39(value){
  return '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+escape(value)+'" viewBox="0 0 '+(x-2+quiet)+' 40" preserveAspectRatio="none">'+bars.join('')+'</svg>';
 }
 
-function format(rows){
+function format(rows,operator){
  if(!rows.length)throw C.error(409,'装车单没有可打印的捆包。');
  const seen=new Set();
  return rows.map(row=>{
-  const {bundle_no,lot_no,production_date,operator,sheets_per_bundle,gross_weight,net_weight}=row;
+  const {bundle_no,lot_no,production_date,sheets_per_bundle,gross_weight,net_weight}=row;
   const match=/^MUS-(\d{4})-(\d{1,3})-(\d+[A-Z]*)$/.exec(bundle_no);
   if(!match)throw C.error(409,'捆包编号无法按产品标签模板编码：'+bundle_no);
-  if(!lot_no?.trim()||!production_date||!operator?.trim()||!Number.isInteger(sheets_per_bundle)||sheets_per_bundle<=0||gross_weight==null||net_weight==null)
-   throw C.error(409,'捆包 '+bundle_no+' 缺少备货批次、片数、生产日期、称重操作员或装车重量，请核对原始记录。');
+  if(!lot_no?.trim()||!production_date||!Number.isInteger(sheets_per_bundle)||sheets_per_bundle<=0||gross_weight==null||net_weight==null)
+   throw C.error(409,'捆包 '+bundle_no+' 缺少备货批次、片数、生产日期或装车重量，请核对原始记录。');
   const [year,month,day]=C.date(production_date).split('-');
   const compact=match.slice(1).join('');
   if(seen.has(compact))throw C.error(409,'装车单包含重复的标签编码：'+bundle_no);
@@ -71,7 +71,7 @@ function format(rows){
   if(T.scaled(net_weight,6)<=0n||T.scaled(gross_weight,6)<T.scaled(net_weight,6))
    throw C.error(409,'捆包 '+bundle_no+' 的装车重量异常，请核对原始记录。');
   return {bundle_no,lot_no,production_date:day+' '+months[Number(month)-1]+' '+year,
-   operator:operator.trim().replace(/\s+/g,' '),
+   operator,
    sheets_per_bundle,gross_kg:kilograms(gross_weight),net_kg:kilograms(net_weight),
    barcode:'MUS-'+compact,qr:compact};
  });
@@ -81,18 +81,18 @@ async function source(c,req){
  const load=await Shipping.load(c,req,req.params.id,false);
  if(!await eligible(c,load.id))
   throw C.error(409,'只有已通过物流审批或已正式出库且业务有效的阴极铜装车单可打印产品标签。');
+ const operator=req.user.display_name?.trim().replace(/\s+/g,' ');
+ if(!operator)throw C.error(409,'当前账号未登记姓名，请补全账号姓名后再打印产品标签。');
  const {rows}=await c.query(`SELECT b.bundle_no,b.production_date::text,a.lot_no,
   CASE WHEN $2 THEN coalesce(i.sheets_snapshot,b.sheets_per_bundle) ELSE i.sheets_snapshot END sheets_per_bundle,
-  coalesce(ai.gross_weight,b.gross_weight)::text gross_weight,i.original_weight::text net_weight,u.display_name operator
+  coalesce(ai.gross_weight,b.gross_weight)::text gross_weight,i.original_weight::text net_weight
   FROM loading_items i JOIN bundles b ON b.id=i.bundle_id
   JOIN reservations r ON r.id=i.reservation_id JOIN allocations a ON a.id=r.allocation_id
   LEFT JOIN allocation_items ai ON ai.allocation_id=a.id AND ai.bundle_id=b.id
-  LEFT JOIN lot_work_items w ON w.allocation_id=a.id AND w.bundle_id=b.id
-  LEFT JOIN users u ON u.id=w.weighed_by
   WHERE i.loading_id=$1 AND NOT i.plan_removed ORDER BY b.bundle_no`,[load.id,load.workflow_state===null]);
- const items=format(rows);
- const signature=createHash('sha256').update(JSON.stringify(items)).digest('hex');
- return {id:load.id,code:load.code,items,signature};
+ const items=format(rows,operator);
+ const signature=createHash('sha256').update(JSON.stringify([req.user.id,items])).digest('hex');
+ return {id:load.id,code:load.code,items,operator,signature};
 }
 
 async function label(item){
@@ -123,7 +123,7 @@ function page(req,d,content,environment,status=200){
  const rev='?rev='+release.frontendRevision;
  const button=d?`<button type="button" id="print-product-labels" disabled class="button primary" data-order="${d.id}" data-signature="${d.signature}">${text('打开打印窗口','Open Print Dialog','Ouvrir la boîte d’impression')}</button>`:'';
  const info=d?`<p>${escape(d.code)} · ${d.items.length} ${text('张','labels','étiquettes')} · 100 × 100 mm ${environment==='test'?'· TEST':''}</p>
-  <p>${text('套印数据（含称重操作员姓名）、条码和二维码。','Prints field values, including the weighing operator, and both barcodes.','Imprime les données, dont le nom de l’opérateur de pesée, et les deux codes.')}</p>
+  <p>${text('套印数据（含当前登录用户姓名）、条码和二维码。','Prints field values, including the signed-in user’s name, and both barcodes.','Imprime les données, dont le nom de l’utilisateur connecté, et les deux codes.')}</p>
   <p>${text('选择 GoDEX ZX430 的 100 × 100 mm 纸型，缩放设为 100%，关闭页眉和页脚。','On the GoDEX ZX430, select 100 × 100 mm stock, use 100% scale and disable headers and footers.','Sur la GoDEX ZX430, sélectionnez le format 100 × 100 mm, une échelle de 100 % et désactivez les en-têtes et pieds de page.')}</p>`:'';
  return `<!doctype html><html lang="${french?'fr':english?'en':'zh-CN'}"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -155,7 +155,7 @@ module.exports={
   app.post(endpoint,{preHandler:[access,csrf]},req=>C.mutate(pool,req,async c=>{
    const d=await source(c,req);
    if(req.body?.signature!==d.signature)throw C.error(409,'标签资料已变化，请重新打开预览。');
-   await C.audit(c,req,'copper_product_label_print_requested','loading_orders',d.id,null,{count:d.items.length,signature:d.signature});
+   await C.audit(c,req,'copper_product_label_print_requested','loading_orders',d.id,null,{count:d.items.length,operator:d.operator,signature:d.signature});
    return {count:d.items.length};
   }));
  }
