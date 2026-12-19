@@ -904,10 +904,30 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   shipments:[...repairApply.shipments,{...repairApply.shipments[0],plan:crypto.randomUUID()}]}),
  {code:'LICENSE_REPAIR_SHIPMENT_EVIDENCE_MISMATCH'});
  assert.equal(Number((await api(permitPath)).used),0);
- assert.equal((await repair.reconcile(c,repairApply)).shipments[0].action,'SETTLED');
+ const {load:repairLoad,plan:repairPlan,invoice:repairInvoice,net:repairNet}=reconcileOptions.shipments[0];
+ const repairDigest=value=>crypto.createHash('sha256').update(value).digest('hex');
+ const fingerprint=repairDigest([repairPlan,repairLoad,reconcileOptions.license,repairInvoice,repairNet].join('|'));
+ await c.query('BEGIN');
+ try{
+  const migration=require('../../scripts/migration-chain.cjs').load().at(-1);
+  await c.query(migration.sql);
+  await c.query('TRUNCATE pg_temp.copper_license_repair_267');
+  await c.query('INSERT INTO pg_temp.copper_license_repair_267 VALUES (1,$1,$2,$3)',
+   [repairDigest(repairPlan),repairDigest(repairLoad),fingerprint]);
+  await c.query('SAVEPOINT incomplete_repair_scope');
+  await c.query('INSERT INTO pg_temp.copper_license_repair_267 VALUES (2,$1,$2,$3)',
+   [repairDigest(crypto.randomUUID()),repairDigest(crypto.randomUUID()),fingerprint]);
+  await assert.rejects(repair.reconcileMigration267(c),{code:'LICENSE_REPAIR_267_TARGET_EVIDENCE_MISMATCH'});
+  await c.query('ROLLBACK TO SAVEPOINT incomplete_repair_scope');
+  await repair.reconcileMigration267(c);
+  await repair.reconcileMigration267(c);
+  await c.query('COMMIT');
+ }catch(error){await c.query('ROLLBACK');throw error;}
  assert.equal((await repair.reconcile(c,repairApply)).shipments[0].action,'ALREADY_SETTLED');
  assert.equal(Number((await api(permitPath)).used),2.0325);
- assert.equal((await c.query("SELECT count(*)::int n FROM audit_logs WHERE entity_id=$1 AND action='export_license_gate_usage_reconciled'",[document.id])).rows[0].n,1);
+ assert.equal((await c.query(`SELECT count(*)::int n FROM audit_logs
+  WHERE entity_id=$1 AND action='export_license_gate_usage_reconciled'
+    AND after_data->>'migration'='267_v495_reconcile_copper_license_usage'`,[document.id])).rows[0].n,1);
  const closed=await licenseAction('CLOSE',{closed_on:today,reference:'Synthetic closure'});
  assert.equal(closed.status,'CLOSED');
  await api(reuse,'admin',{...arrivalBody,version:arrivals[1].version});

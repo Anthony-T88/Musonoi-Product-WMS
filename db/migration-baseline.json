@@ -1065,6 +1065,10 @@
     {
       "version": "266_v495_copper_label_print_permission.sql",
       "checksum": "767032e2798b7527decf4dea1b210e2a712e67eb85f2a34db2394b63837d2f45"
+    },
+    {
+      "version": "267_v495_reconcile_copper_license_usage.sql",
+      "checksum": "b093b1ccb0bb62bfee6ac7475e4c14036820b4eef156eb0fdecb00e023ce3eb7"
     }
   ]
 }

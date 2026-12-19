@@ -39,8 +39,8 @@
     },
     {
       "path": "db/migration-baseline.json",
-      "sha256": "223232418cc6861accd1b142f5651d6f6dabdfed9a6d8297b95a22a672c1e461",
-      "bytes": 40233
+      "sha256": "84b36cdb305f1bfa529169df2bcf3dd787bbd2a776db0e2a13db0dd3a04975ae",
+      "bytes": 40395
     },
     {
       "path": "db/migration-guards/172-admin-permissions.json",
@@ -3204,8 +3204,8 @@
     },
     {
       "path": "scripts/migration-chain.cjs",
-      "sha256": "d8e696aefe1926f1e8a9aa9ab6414775677956a9cda4f235f3b07524dc683316",
-      "bytes": 5627
+      "sha256": "482bd23283955f7df6da312060c99e52ef7ecb2c5bb37af106f74c6a358ced3c",
+      "bytes": 5772
     },
     {
       "path": "scripts/preproduction-db.cjs",
@@ -3769,8 +3769,8 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "47c3bb106f0f211063757e73617c60ffd295a4994dddbde8a40999524c64bb03",
-      "bytes": 220
+      "sha256": "de4c5c99024eac8fd7c7916cb7b938c4909de8906263bba2245747978d15f59e",
+      "bytes": 221
     },
     {
       "path": "server/report-center-data.cjs",
@@ -3994,8 +3994,8 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "ded8065cc73790b063bd7c2a3641cc612bb89f7f45b4937975914bdde424d737",
-      "bytes": 119065
+      "sha256": "cffaf65abc74adb9e0c352bd13685182955eeaf9903ace6d9edc1a81299ac4ac",
+      "bytes": 119236
     },
     {
       "path": "templates/cobalt-packing-list/FIELD_MAPPING.json",
@@ -4099,8 +4099,8 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "9c49c2d934db401278b51572d528b646dda6cbe25ad5ad473957d3cf71290f48",
-      "bytes": 161409
+      "sha256": "8949ca076cf4105f7f5e7d0a1cb455683f03e978e052162c5802a2b52255fbd1",
+      "bytes": 162633
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -4169,8 +4169,8 @@
     },
     {
       "path": "tests/release/migrations.test.cjs",
-      "sha256": "9393f4ed4ce941a4161dec753ccd2673dc7fd63678387434803b81a8a67f6a80",
-      "bytes": 3366
+      "sha256": "887bfdbd8e7c5eb15821fc14e7bb28535e0d1be225585b08672b63b7b217b274",
+      "bytes": 3367
     },
     {
       "path": "tests/release/pool-reliability.cjs",
@@ -4939,13 +4939,18 @@
     },
     {
       "path": "scripts/reconcile-copper-license.cjs",
-      "sha256": "9102f04c86cb27914a5efe8fa2795146cbbb60152684a7b0944b8d1756dd04d0",
-      "bytes": 7118
+      "sha256": "397f6e2f389cb8ecdeb59d7fc4bc84633133ea692dbf7eaf07f83822827eb4aa",
+      "bytes": 8645
     },
     {
       "path": "docs/copper-license-reconciliation.md",
-      "sha256": "d8126047911d90740b424ddd247708ea3efbc35003c9c69e3578b8b6c1305cdb",
-      "bytes": 1978
+      "sha256": "c4e79fc2c1650f75323f15a7cc5c0a732d6846038f4563a368ed273bbabe829a",
+      "bytes": 2708
+    },
+    {
+      "path": "db/migrations/267_v495_reconcile_copper_license_usage.sql",
+      "sha256": "b093b1ccb0bb62bfee6ac7475e4c14036820b4eef156eb0fdecb00e023ce3eb7",
+      "bytes": 857
     }
   ],
   "sourceFiles": 806,

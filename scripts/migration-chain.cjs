@@ -57,6 +57,7 @@ async function execute(client,entry){
  if(guarded)await guard172(client,'before');
  await client.query(entry.sql);
  if(entry.version==='192_v481_license_register.sql')await require('../server/historical-backfill.cjs').indexExistingLicenseSources(client);
+ if(entry.version==='267_v495_reconcile_copper_license_usage.sql')await require('./reconcile-copper-license.cjs').reconcileMigration267(client);
  if(guarded)await guard172(client,'after');
  await client.query('INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)',[entry.version,entry.checksum]);
 }
