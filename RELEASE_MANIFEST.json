@@ -1214,8 +1214,8 @@
     },
     {
       "path": "deploy/Dockerfile",
-      "sha256": "11aad4c6bbec8994bd577200547cc0514fdfaabe6cff7757cbd1f1793147ef0c",
-      "bytes": 1788
+      "sha256": "e463b1df31f0f11ba8f4b77ddfc8f31d19f31985327c5dd1a3bd1f3f49ecacd8",
+      "bytes": 1825
     },
     {
       "path": "deploy/environment.example",
@@ -3994,8 +3994,8 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "cf05bfc339f351b42f324af9f9dd5772bab0f16a97e377f20dff98efd7a54457",
-      "bytes": 118915
+      "sha256": "de49e192edb875f370db2f707a64f89ba24acf3970ea1ecef8aca6fbb3331287",
+      "bytes": 119065
     },
     {
       "path": "templates/cobalt-packing-list/FIELD_MAPPING.json",
@@ -4099,8 +4099,8 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "cf732070e3867a75a98b7ecefbf6f8caa3c3f63b0fccccec8013d2fde924b44a",
-      "bytes": 159522
+      "sha256": "9c49c2d934db401278b51572d528b646dda6cbe25ad5ad473957d3cf71290f48",
+      "bytes": 161409
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -4936,9 +4936,19 @@
       "path": "db/migrations/266_v495_copper_label_print_permission.sql",
       "sha256": "767032e2798b7527decf4dea1b210e2a712e67eb85f2a34db2394b63837d2f45",
       "bytes": 982
+    },
+    {
+      "path": "scripts/reconcile-copper-license.cjs",
+      "sha256": "9102f04c86cb27914a5efe8fa2795146cbbb60152684a7b0944b8d1756dd04d0",
+      "bytes": 7118
+    },
+    {
+      "path": "docs/copper-license-reconciliation.md",
+      "sha256": "d8126047911d90740b424ddd247708ea3efbc35003c9c69e3578b8b6c1305cdb",
+      "bytes": 1978
     }
   ],
-  "sourceFiles": 805,
+  "sourceFiles": 806,
   "runtimeRequiredMigrations": 262,
   "format": 2,
   "status": "V4.9.5-ui3"

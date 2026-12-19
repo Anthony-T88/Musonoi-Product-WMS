@@ -953,7 +953,7 @@
     },
     {
       "path": "deploy/Dockerfile",
-      "sha256": "11aad4c6bbec8994bd577200547cc0514fdfaabe6cff7757cbd1f1793147ef0c"
+      "sha256": "e463b1df31f0f11ba8f4b77ddfc8f31d19f31985327c5dd1a3bd1f3f49ecacd8"
     },
     {
       "path": "deploy/environment.example",
@@ -2625,7 +2625,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "cf732070e3867a75a98b7ecefbf6f8caa3c3f63b0fccccec8013d2fde924b44a"
+      "sha256": "9c49c2d934db401278b51572d528b646dda6cbe25ad5ad473957d3cf71290f48"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -3250,6 +3250,10 @@
     {
       "path": "db/migrations/266_v495_copper_label_print_permission.sql",
       "sha256": "767032e2798b7527decf4dea1b210e2a712e67eb85f2a34db2394b63837d2f45"
+    },
+    {
+      "path": "scripts/reconcile-copper-license.cjs",
+      "sha256": "9102f04c86cb27914a5efe8fa2795146cbbb60152684a7b0944b8d1756dd04d0"
     }
   ]
 }

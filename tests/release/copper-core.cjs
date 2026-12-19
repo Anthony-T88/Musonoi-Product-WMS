@@ -859,6 +859,10 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const reuse='/loading-plans/arrivals/'+arrivalVehicles[1].id;
  await api(reuse,'admin',{...arrivalBody,version:arrivals[1].version},409);
  const gate=await api('/gate-permits/from/'+load.id,'admin',{});
+ const repair=require('../../scripts/reconcile-copper-license.cjs');
+ const reconcileOptions={license:document.export_license_no,reason:'Synthetic allocation recovery test',
+  shipments:[{plan:document.id,load:load.id,invoice:document.invoice_no,net:'2.0325'}]};
+ await assert.rejects(repair.reconcile(c,reconcileOptions),{code:'LICENSE_REPAIR_SHIPMENT_EVIDENCE_MISMATCH'});
  const gatePath='/gate-permits/'+gate.permit_id,issued=await api(gatePath);
  await api(gatePath+'/print','admin',{version:issued.permit.version,business_date:'2026-02-30'},400);
  const usualJob=await api(gatePath+'/print','admin',{version:issued.permit.version});
@@ -887,6 +891,23 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal(Number(quota.remaining),7497.9675);
  assert.equal(Number(quota.available),7497.9675);
  assert(quota.allocations.find(a=>a.plan_id===document.id).actual_exit_at);
+ assert.equal((await repair.reconcile(c,reconcileOptions)).shipments[0].action,'ALREADY_SETTLED');
+ // Model an older shipment saved without a quota allocation, after its gate confirmation.
+ assert.equal((await c.query('DELETE FROM export_license_allocations WHERE cu_plan_id=$1',[document.id])).rowCount,1);
+ await assert.rejects(repair.reconcile(c,{...reconcileOptions,apply:true}),{code:'LICENSE_REPAIR_VERIFIED_BACKUP_REQUIRED'});
+ await assert.rejects(repair.reconcile(c,{...reconcileOptions,
+  shipments:[{...reconcileOptions.shipments[0],net:'2.0326'}]}),{code:'LICENSE_REPAIR_SHIPMENT_EVIDENCE_MISMATCH'});
+ assert.equal((await repair.reconcile(c,reconcileOptions)).shipments[0].action,'WOULD_SETTLE');
+ assert.equal(Number((await api(permitPath)).used),0);
+ const repairApply={...reconcileOptions,apply:true,backupVerified:true};
+ await assert.rejects(repair.reconcile(c,{...repairApply,
+  shipments:[...repairApply.shipments,{...repairApply.shipments[0],plan:crypto.randomUUID()}]}),
+ {code:'LICENSE_REPAIR_SHIPMENT_EVIDENCE_MISMATCH'});
+ assert.equal(Number((await api(permitPath)).used),0);
+ assert.equal((await repair.reconcile(c,repairApply)).shipments[0].action,'SETTLED');
+ assert.equal((await repair.reconcile(c,repairApply)).shipments[0].action,'ALREADY_SETTLED');
+ assert.equal(Number((await api(permitPath)).used),2.0325);
+ assert.equal((await c.query("SELECT count(*)::int n FROM audit_logs WHERE entity_id=$1 AND action='export_license_gate_usage_reconciled'",[document.id])).rows[0].n,1);
  const closed=await licenseAction('CLOSE',{closed_on:today,reference:'Synthetic closure'});
  assert.equal(closed.status,'CLOSED');
  await api(reuse,'admin',{...arrivalBody,version:arrivals[1].version});
