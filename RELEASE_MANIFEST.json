@@ -4,8 +4,8 @@
   "files": [
     {
       "path": ".dockerignore",
-      "sha256": "3d3a2e16f1f3b1831c9c437e646cd91445e32d1ed28b6f62e948fa235583a234",
-      "bytes": 1175
+      "sha256": "a6d4fbe57b6202a3ff423fa7eb469b293f8f6277c772690e3dc139455a5a0693",
+      "bytes": 1213
     },
     {
       "path": ".env.example",
@@ -3994,7 +3994,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "de49e192edb875f370db2f707a64f89ba24acf3970ea1ecef8aca6fbb3331287",
+      "sha256": "ded8065cc73790b063bd7c2a3641cc612bb89f7f45b4937975914bdde424d737",
       "bytes": 119065
     },
     {

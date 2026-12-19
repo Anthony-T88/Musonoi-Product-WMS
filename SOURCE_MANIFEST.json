@@ -5,7 +5,7 @@
   "files": [
     {
       "path": ".dockerignore",
-      "sha256": "3d3a2e16f1f3b1831c9c437e646cd91445e32d1ed28b6f62e948fa235583a234"
+      "sha256": "a6d4fbe57b6202a3ff423fa7eb469b293f8f6277c772690e3dc139455a5a0693"
     },
     {
       "path": ".env.example",
