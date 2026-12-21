@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
+const { createInterface } = require('node:readline');
 const { Pool } = require('pg');
 const DB = require('../server/database-connection.cjs');
 const Lease = require('../server/authorization-lease.cjs');
@@ -80,23 +81,48 @@ function curlSend(config, recipient, payload, netrcFile) {
     '--ssl-reqd', '--tlsv1.2', '--connect-timeout', '8', '--max-time', '25',
     '--url', config.smtp.url, '--mail-from', config.smtp.from, '--mail-rcpt', recipient, '--upload-file', '-'
   ];
-  if (netrcFile) options.push('--netrc', '--netrc-file', netrcFile);
+  if (netrcFile) options.push('--netrc', '--netrc-file', netrcFile, '--verbose');
+  else options.push('--no-netrc');
   if (config.caFile) options.push('--cacert', config.caFile);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(path|systemroot|windir|systemdrive|tmp|temp)$/i.test(name)));
   return new Promise((resolve, reject) => {
     const child = spawn(process.platform === 'win32' ? 'curl.exe' : 'curl', options,
-      { env, windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+      { env, windowsHide: true, stdio: ['pipe', 'ignore', netrcFile ? 'pipe' : 'ignore'] });
     const failed = code => reject(Object.assign(Error(code), { code }));
+    let authenticated = false;
     child.once('error', error => failed(error.code === 'ENOENT' ? 'REPORT_MAIL_CURL_MISSING' : 'REPORT_MAIL_SMTP_FAILED'));
-    child.once('close', code => code === 0 ? resolve() : failed('REPORT_MAIL_SMTP_FAILED'));
+    child.once('close', code => code === 0 && (!netrcFile || authenticated) ? resolve() : failed('REPORT_MAIL_SMTP_FAILED'));
     // A rejected SMTP transaction may close its input before curl reports its exit status.
     child.stdin.on('error', () => {});
-    child.stdin.end(payload);
+    if (!netrcFile) child.stdin.end(payload);
+    else {
+      // curl can proceed without AUTH if the server does not advertise it. Withhold
+      // report data until AUTH receives a success response. Never log the exchange.
+      let authCommand = false;
+      createInterface({ input: child.stderr }).on('line', line => {
+        if (authenticated) return;
+        if (/^> AUTH /i.test(line)) authCommand = true;
+        if (authCommand && /^< 235(?: |$)/.test(line)) {
+          authenticated = true;
+          child.stdin.end(payload);
+        } else if (/^> MAIL FROM:/i.test(line)) {
+          failed('REPORT_MAIL_SMTP_AUTH_NOT_NEGOTIATED');
+          child.kill();
+        }
+      });
+    }
   });
 }
 
 async function send(config, recipient, payload) {
-  if (!config.transport?.version) return curlSend(config, recipient, payload, config.netrcFile);
+  if (config.smtp.mode === 'ip_relay') return curlSend(config, recipient, payload);
+  if (!config.transport?.version) {
+    await Transport.checkNetrc(config.netrcFile, config.smtp.url);
+    return curlSend(config, recipient, payload, config.netrcFile);
+  }
+  if (!Transport.credential(config.transport.username, 254) || !config.transport.sealedPassword) {
+    DB.fail('REPORT_MAIL_AUTH_CREDENTIALS_REQUIRED');
+  }
   const key = await Transport.readKey(config.keyEnvironment);
   try {
     const password = Transport.open(config.transport.sealedPassword, config.transport, key);
@@ -240,6 +266,7 @@ async function dueJobs(config, due, pool, now, {
         }
         return files;
       });
+      if (config.transport) await c.query('SELECT pg_advisory_xact_lock_shared($1)', [Transport.changeLock]);
       for (const recipient of pending) {
         try {
           Lease.healthy(req);
@@ -276,6 +303,36 @@ async function dueJobs(config, due, pool, now, {
   return failures;
 }
 
+async function runConfigured(config, pool, now, { verify = async () => {}, keyEnvironment, ...jobs } = {}) {
+  const report = jobs.report ?? writeStatus;
+  let policy, transport, due, smtp;
+  const client = await pool.connect();
+  try {
+    await verify(client);
+    const { rows: [system] } = await client.query('SELECT environment FROM system_info WHERE singleton');
+    if (system?.environment !== config.environment) DB.fail('REPORT_MAIL_DATABASE_MISMATCH');
+    policy = await Policy.readPolicy(client);
+    const schedules = selectedSchedules(config, policy);
+    if (!schedules.length) { report({ status: 'DISABLED' }); return 0; }
+    due = schedules.map(schedule => ({ schedule, period: duePeriod(schedule, now) })).filter(job => job.period);
+    if (!due.length) { report({ status: 'NO_REPORT_DUE' }); return 0; }
+    transport = await Transport.readTransport(client);
+    const { url, from, mode } = transport.version ? transport : config.smtp;
+    if (!Transport.validMode(mode) || (transport.version && !Transport.approvedSender(config, url, from))) {
+      DB.fail('REPORT_MAIL_TRANSPORT_NOT_APPROVED');
+    }
+    smtp = { url, from, mode };
+    if (mode === 'auth' && transport.version) {
+      Object.assign(transport, await Transport.readAuth(client, transport.version, { delivery: true }));
+      if (!Transport.credential(transport.username, 254) || !transport.sealedPassword) {
+        DB.fail('REPORT_MAIL_AUTH_CREDENTIALS_REQUIRED');
+      }
+    }
+    if (mode === 'auth' && !transport.version) await Transport.checkNetrc(config.netrcFile, url);
+  } finally { client.release(); }
+  return await dueJobs({ ...config, smtp, policyVersion: policy.version, transport, keyEnvironment }, due, pool, now, jobs) ? 1 : 0;
+}
+
 async function main(env = process.env, now = new Date()) {
   const config = await settings(env);
   if (!config) { writeStatus({ status: 'DISABLED' }); return 0; }
@@ -285,35 +342,16 @@ async function main(env = process.env, now = new Date()) {
   await DB.network(cfg, options);
   const pool = new Pool({ ...options, max: 2, application_name: 'musonoi-report-mail' });
   try {
-    let policy, transport;
-    const client = await pool.connect();
-    try {
-      await DB.verify(client, cfg, 'app');
-      const { rows: [system] } = await client.query('SELECT environment FROM system_info WHERE singleton');
-      if (system?.environment !== config.environment) DB.fail('REPORT_MAIL_DATABASE_MISMATCH');
-      policy = await Policy.readPolicy(client);
-      transport = await Transport.readTransport(client);
-    } finally { client.release(); }
-    const schedules = selectedSchedules(config, policy);
-    if (!schedules.length) { writeStatus({ status: 'DISABLED' }); return 0; }
-    const due = schedules.map(schedule => ({ schedule, period: duePeriod(schedule, now) })).filter(job => job.period);
-    if (!due.length) { writeStatus({ status: 'NO_REPORT_DUE' }); return 0; }
-    if (transport.version) {
-      if (!Transport.approvedSender(config, transport.url, transport.from) || !Transport.credential(transport.username, 254)) {
-        DB.fail('REPORT_MAIL_TRANSPORT_NOT_APPROVED');
-      }
-      config.smtp = { url: transport.url, from: transport.from };
-    } else if (config.environment === 'production' || config.netrcFile) {
-      await Transport.checkedPath(config.netrcFile, false, 0o077);
-    }
-    const keyEnvironment = { WMS_REPORT_MAIL_KEY_FILE: env.WMS_REPORT_MAIL_KEY_FILE };
-    return await dueJobs({ ...config, policyVersion: policy.version, transport, keyEnvironment }, due, pool, now) ? 1 : 0;
+    return await runConfigured(config, pool, now, {
+      verify: client => DB.verify(client, cfg, 'app'),
+      keyEnvironment: { WMS_REPORT_MAIL_KEY_FILE: env.WMS_REPORT_MAIL_KEY_FILE }
+    });
   } finally {
     await pool.end();
   }
 }
 
-module.exports = { validate, selectedSchedules, scheduledRecipients, duePeriod, settings, message, send, deliverOnce, dueJobs, readReport, main };
+module.exports = { validate, selectedSchedules, scheduledRecipients, duePeriod, settings, message, send, deliverOnce, dueJobs, readReport, runConfigured, main };
 if (require.main === module) main().then(code => { process.exitCode = code; }).catch(error => {
   console.error(JSON.stringify(DB.safeError(error)));
   process.exitCode = 1;

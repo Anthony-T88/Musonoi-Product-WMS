@@ -6,6 +6,9 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
+const { spawnSync } = require('node:child_process');
+const net = require('node:net');
+const tls = require('node:tls');
 const ExcelJS = require('exceljs');
 const Mail = require('../../scripts/report-mail.cjs');
 const Reports = require('../../server/report-center.cjs');
@@ -52,6 +55,9 @@ test('report mail is disabled without configuration and TEST refuses external de
   assert.equal(await Mail.settings({ APP_ENV: 'production' }), null);
   const config = sample();
   assert.equal(Mail.validate(config, 'test').smtp.url, 'smtps://127.0.0.1:2465');
+  assert.equal(Mail.validate(config, 'test').smtp.mode, 'auth');
+  assert.throws(() => Transport.validateHost({ ...config, smtp: { ...config.smtp, mode: 'auto' } }, 'production'),
+    { code: 'REPORT_MAIL_CONFIG_INVALID' });
   config.smtp.url = 'smtps://smtp.company.example:2465';
   assert.throws(() => Mail.validate(config, 'test'), { code: 'REPORT_MAIL_TEST_DESTINATION_FORBIDDEN' });
   assert.equal(Mail.validate(config, 'production').schedules.length, 1);
@@ -259,10 +265,17 @@ test('only administrators with valid CSRF can configure mail and the credential 
         return { rows: [{ id: 'operator-admin', role_code: 'admin', csrf_hash: digest('csrf') }] };
       }
       if (sql.includes('FROM role_permissions')) return { rows: [{ permission_code: 'system:manage' }] };
-      if (sql.includes('FROM report_mail_transport')) return { rows: [row] };
+      if (sql.includes('FROM report_mail_transport')) {
+        if (sql.includes('login_name')) {
+          assert.equal(row.mode, 'auth', 'relay must not query login or password');
+          return { rows: [{ username: row.username, hasPassword: !!row.sealedPassword }] };
+        }
+        const { version, mode, url, from } = row;
+        return { rows: [{ version, mode, url, from }] };
+      }
       if (sql.startsWith('UPDATE report_mail_transport')) {
-        const [url, from, username, sealedPassword] = args;
-        row = { version: row.version + 1, url, from, username, sealedPassword };
+        const [url, from, username, sealedPassword, mode] = args;
+        row = { version: row.version + 1, url, from, username, sealedPassword, mode };
         writes.push(args);
         return { rows: [row] };
       }
@@ -306,6 +319,18 @@ test('only administrators with valid CSRF can configure mail and the credential 
   assert.equal((await configure(body)).statusCode, 409);
   assert.equal((await configure({ ...fields, url: 'smtp://127.0.0.1:2587', version: 1 })).statusCode, 400);
   assert.equal((await configure({ ...fields, version: 1 })).json().version, 1);
+  const relay = { version: 1, ...host.smtp, mode: 'ip_relay' };
+  await fs.unlink(env.WMS_REPORT_MAIL_KEY_FILE);
+  assert.equal((await configure({ ...relay, password })).statusCode, 400);
+  assert.equal((await configure({ ...relay, username: fields.username })).statusCode, 400);
+  const switched = await configure(relay);
+  assert.equal(switched.statusCode, 200);
+  assert.deepEqual([switched.json().mode, switched.json().hasPassword, row.username, row.sealedPassword],
+    ['ip_relay', false, null, null]);
+  assert.equal((await configure({ ...fields, version: 2 })).statusCode, 503);
+  await fs.writeFile(env.WMS_REPORT_MAIL_KEY_FILE, 'a7'.repeat(32), { mode: 0o600 });
+  assert.equal((await configure({ ...fields, version: 2 })).statusCode, 400);
+  assert.equal((await configure({ ...body, version: 2 })).json().mode, 'auth');
 });
 test('dispatched date ranges use completed Lubumbashi days and months', () => {
   const schedule = sample().schedules[0];
@@ -416,4 +441,173 @@ test('an ambiguous or concurrently claimed delivery is never automatically retri
   await failed;
   await assert.rejects(Mail.deliverOnce(config, schedule, period, recipient, () => assert.fail('duplicate delivery')),
     { code: 'REPORT_MAIL_DELIVERY_REVIEW_REQUIRED' });
+});
+
+async function smtpListener(t, mode, { requireAuth = false, advertiseAuth = true } = {}) {
+  const credentials = require('./fixtures/report-mail-loopback-tls.cjs');
+  const secureContext = tls.createSecureContext({ ...credentials, minVersion: 'TLSv1.2' });
+  const commands = [], received = [], sockets = new Set();
+  const serve = (socket, encrypted, greet) => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    socket.once('close', () => sockets.delete(socket));
+    let buffer = '', data = null, authenticated = false, awaitingAuth = false;
+    const send = line => socket.write(line + '\r\n');
+    if (greet) send('220 loopback.test ESMTP');
+    const collect = chunk => {
+      buffer += chunk.toString('ascii');
+      while (buffer.includes('\r\n')) {
+        const end = buffer.indexOf('\r\n');
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (data && line === '.') { received.push(data.join('\r\n')); data = null; send('250 stored'); }
+        else if (data) data.push(line);
+        else if (awaitingAuth) {
+          awaitingAuth = false; authenticated = true; send('235 authenticated');
+        } else {
+          commands.push({ line, encrypted });
+          if (/^EHLO /i.test(line)) {
+            send('250-loopback.test');
+            if (encrypted && advertiseAuth) send('250 AUTH PLAIN');
+            else send(!encrypted && mode === 'starttls' ? '250 STARTTLS' : '250 SIZE 1000000');
+          } else if (line === 'STARTTLS' && !encrypted && mode === 'starttls') {
+            send('220 start TLS');
+            socket.removeListener('data', collect);
+            serve(new tls.TLSSocket(socket, { isServer: true, secureContext }), true, false);
+            return;
+          } else if (/^AUTH PLAIN/i.test(line) && encrypted) {
+            if (line.split(' ').length === 2) { awaitingAuth = true; send('334'); }
+            else { authenticated = true; send('235 authenticated'); }
+          } else if (!encrypted || (requireAuth && !authenticated)) send('530 TLS and required authorization first');
+          else if (line === 'DATA') { data = []; send('354 send data'); }
+          else if (line === 'QUIT') socket.end('221 bye\r\n');
+          else send('250 ok');
+        }
+      }
+    };
+    socket.on('data', collect);
+  };
+  const server = mode === 'implicit'
+    ? tls.createServer({ ...credentials, minVersion: 'TLSv1.2' }, socket => serve(socket, true, true))
+    : net.createServer(socket => serve(socket, false, true));
+  server.on('connection', socket => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  });
+  server.on('tlsClientError', () => {});
+  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
+  t.after(async () => {
+    for (const socket of sockets) socket.destroy();
+    await new Promise(resolve => server.close(resolve));
+  });
+  const url = (mode === 'implicit' ? 'smtps' : 'smtp') + '://127.0.0.1:' + server.address().port;
+  return { url, commands, received, ca: credentials.ca };
+}
+
+async function productionJob(t, smtp, { hostMode, savedMode, auth, ca = true, netrc } = {}) {
+  const stateDir = await isolated(t);
+  const state = { version: savedMode ? 4 : 0, mode: savedMode ?? 'auth' };
+  const env = {
+    APP_ENV: 'production', WMS_REPORT_MAIL_STATE_DIR: stateDir,
+    WMS_REPORT_MAIL_CONFIG_FILE: path.join(stateDir, 'config.json'),
+    WMS_REPORT_MAIL_NETRC_FILE: path.join(stateDir, 'smtp.netrc')
+  };
+  const sender = 'pwms.reports@musonoi.com';
+  const host = { ...sample(), smtp: { url: smtp.url, from: sender, ...(hostMode ? { mode: hostMode } : {}) } };
+  await fs.writeFile(env.WMS_REPORT_MAIL_CONFIG_FILE, JSON.stringify(host));
+  if (ca) {
+    env.WMS_REPORT_MAIL_CA_FILE = path.join(stateDir, 'ca.pem');
+    await fs.writeFile(env.WMS_REPORT_MAIL_CA_FILE, smtp.ca);
+  }
+  if (netrc) await fs.writeFile(env.WMS_REPORT_MAIL_NETRC_FILE, netrc, { mode: 0o600 });
+  const config = await Mail.settings(env);
+  const pool = fakePool(['report:read', 'inventory:export']);
+  const c = await pool.connect();
+  const fallback = c.query;
+  c.query = async (sql, args) => {
+    if (sql.includes('FROM system_info')) return { rows: [{ environment: 'production' }] };
+    if (sql.includes('FROM report_mail_settings')) return { rows: [{ version: 0 }] };
+    if (sql.includes('FROM report_mail_transport')) {
+      if (sql.includes('login_name')) {
+        assert.ok(auth, 'a relay job must not query saved credentials');
+        assert.equal(args[0], state.version);
+        return { rows: [auth] };
+      }
+      return { rows: [{ ...state, url: smtp.url, from: sender }] };
+    }
+    return fallback(sql, args);
+  };
+  const records = [];
+  return { records, run: () => Mail.runConfigured(config, pool, new Date('2026-11-27T05:00:00Z'), {
+    keyEnvironment: { WMS_REPORT_MAIL_KEY_FILE: auth?.keyFile },
+    render: async () => ({ name: 'synthetic.xlsx', data: Buffer.from('synthetic report') }),
+    report: entry => records.push(entry)
+  }) };
+}
+
+const windowsSmtpFixtureSkip = process.platform === 'win32' &&
+  /Schannel/i.test(spawnSync('curl.exe', ['-V'], { encoding: 'utf8', windowsHide: true }).stdout ?? '')
+  ? 'Loopback CA has no revocation service. Use a curl build with OpenSSL or LibreSSL on PATH.' : false;
+
+for (const mode of ['starttls', 'implicit']) {
+  test('production scheduled IP relay delivers over ' + mode + ' without SMTP AUTH', { skip: windowsSmtpFixtureSkip }, async t => {
+    const smtp = await smtpListener(t, mode);
+    const job = await productionJob(t, smtp, mode === 'starttls' ? { hostMode: 'ip_relay' } : {
+      hostMode: 'auth', savedMode: 'ip_relay', netrc: 'machine 127.0.0.1 login stale password stale\n'
+    });
+    assert.equal(await job.run(), 0);
+    assert.equal(await job.run(), 0);
+    assert.deepEqual(job.records.map(row => row.status), ['ACCEPTED', 'ALREADY_ACCEPTED']);
+    assert.equal(smtp.received.length, 1);
+    assert.match(smtp.received[0], /^From: pwms\.reports@musonoi\.com\r?$/m);
+    assert.doesNotMatch(smtp.received[0], /^Reply-To:/mi);
+    assert.doesNotMatch(smtp.received[0], /Return-Path:/i);
+    assert.ok(smtp.commands.some(command => command.encrypted && /^MAIL FROM:<pwms\.reports@musonoi\.com>/i.test(command.line)));
+    assert.equal(smtp.commands.some(command => /^STARTTLS$/i.test(command.line)), mode === 'starttls');
+    assert.ok(smtp.commands.every(command => !/^AUTH\b/i.test(command.line)));
+  });
+}
+
+test('production IP relay never sends on missing STARTTLS or an untrusted certificate', async t => {
+  const plain = await smtpListener(t, 'plain');
+  const untrusted = await smtpListener(t, 'starttls');
+  for (const smtp of [plain, untrusted]) {
+    const job = await productionJob(t, smtp, { hostMode: 'ip_relay', ca: false });
+    assert.equal(await job.run(), 1);
+    assert.equal(job.records[0].code, 'REPORT_MAIL_SMTP_FAILED');
+    assert.equal(await job.run(), 1);
+    assert.equal(job.records[1].code, 'REPORT_MAIL_DELIVERY_REVIEW_REQUIRED');
+    assert.equal(smtp.received.length, 0);
+    assert.ok(smtp.commands.every(command => !/^(AUTH|MAIL FROM|RCPT TO|DATA)\b/i.test(command.line)));
+  }
+});
+
+test('production scheduled SMTP authentication requires credentials and supports netrc and saved credentials',
+ { skip: windowsSmtpFixtureSkip }, async t => {
+  const smtp = await smtpListener(t, 'implicit', { requireAuth: true });
+  const empty = await productionJob(t, smtp);
+  await assert.rejects(empty.run(), { code: 'REPORT_MAIL_AUTH_CREDENTIALS_REQUIRED' });
+  const wrongHost = await productionJob(t, smtp, { netrc: 'machine wrong.test login synthetic password synthetic\n' });
+  await assert.rejects(wrongHost.run(), { code: 'REPORT_MAIL_AUTH_CREDENTIALS_REQUIRED' });
+  assert.equal(smtp.commands.length, 0);
+  const legacy = await productionJob(t, smtp, { netrc: 'machine 127.0.0.1 login synthetic password synthetic\n' });
+  assert.equal(await legacy.run(), 0);
+  const key = Buffer.alloc(32, 10), dir = await isolated(t);
+  const keyFile = path.join(dir, 'mail.key');
+  await fs.writeFile(keyFile, key.toString('hex'), { mode: 0o600 });
+  const saved = { url: smtp.url, from: 'pwms.reports@musonoi.com', username: 'synthetic-saved' };
+  const auth = { keyFile, username: saved.username, sealedPassword: Transport.seal('synthetic-password', saved, key) };
+  const stored = await productionJob(t, smtp, { hostMode: 'ip_relay', savedMode: 'auth', auth });
+  assert.equal(await stored.run(), 0);
+  assert.equal(smtp.received.length, 2);
+  assert.equal(smtp.commands.filter(command => command.encrypted && /^AUTH PLAIN/i.test(command.line)).length, 2);
+});
+
+test('production SMTP authentication stops if the relay would accept mail without AUTH',
+ { skip: windowsSmtpFixtureSkip }, async t => {
+  const smtp = await smtpListener(t, 'implicit', { advertiseAuth: false });
+  const job = await productionJob(t, smtp, { netrc: 'machine 127.0.0.1 login synthetic password synthetic\n' });
+  assert.equal(await job.run(), 1);
+  assert.equal(job.records[0].code, 'REPORT_MAIL_SMTP_AUTH_NOT_NEGOTIATED');
+  assert.equal(smtp.received.length, 0);
 });

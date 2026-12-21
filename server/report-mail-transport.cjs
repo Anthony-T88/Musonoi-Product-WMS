@@ -5,6 +5,8 @@ const path = require('node:path');
 const { createCipheriv, createDecipheriv, randomBytes } = require('node:crypto');
 const DB = require('./database-connection.cjs');
 const Policy = require('./report-mail-policy.cjs');
+const validMode = mode => ['auth', 'ip_relay'].includes(mode);
+const changeLock = 21007;
 
 function smtpUrl(value) {
   if (typeof value !== 'string' || value.length > 512 || /[\s\u0000-\u001f\u007f]/.test(value)) {
@@ -23,7 +25,9 @@ function validateHost(value, environment) {
   if (!['test', 'production'].includes(environment)) DB.fail('REPORT_MAIL_INVALID_ENVIRONMENT');
   const optional = new Set(['schedules', 'allowedSmtpUrls', 'senderAllowlist', 'recipientDomains']);
   if (!value || !Policy.hasKeys(value, ['smtp', 'recipientAllowlist', ...Object.keys(value).filter(key => optional.has(key))]) ||
-      !Policy.hasKeys(value.smtp, ['url', 'from']) || !Policy.mailbox(value.smtp.from)) DB.fail('REPORT_MAIL_CONFIG_INVALID');
+      !Policy.hasKeys(value.smtp, Object.hasOwn(value.smtp ?? {}, 'mode') ? ['url', 'from', 'mode'] : ['url', 'from']) ||
+      !Policy.mailbox(value.smtp.from) ||
+      (Object.hasOwn(value.smtp, 'mode') && !validMode(value.smtp.mode))) DB.fail('REPORT_MAIL_CONFIG_INVALID');
 
   const { recipientAllowlist, recipientDomains = [], senderAllowlist = [value.smtp.from],
     allowedSmtpUrls = [value.smtp.url] } = value;
@@ -47,7 +51,7 @@ function validateHost(value, environment) {
 
   return {
     ...value, environment,
-    smtp: { from: value.smtp.from, url: defaultRelay.key },
+    smtp: { from: value.smtp.from, url: defaultRelay.key, mode: value.smtp.mode ?? 'auth' },
     allowedSmtpUrls: approvedRelays.map(relay => relay.key),
     senderAllowlist, recipientDomains
   };
@@ -99,6 +103,30 @@ async function readKey(env) {
 const credential = (value, max) => typeof value === 'string' &&
   value.length >= 1 && value.length <= max && /^[\x20-\x7e]+$/.test(value) && value.trim() === value;
 
+async function checkNetrc(file, url) {
+  const stat = await checkedPath(file, false, 0o077).catch(() => null);
+  if (!stat || stat.size > 65_536) DB.fail('REPORT_MAIL_AUTH_CREDENTIALS_REQUIRED');
+  const input = await fs.readFile(file, 'utf8');
+  const host = smtpUrl(url).host.toLowerCase();
+  const tokens = input.replace(/^\s*macdef[^\r\n]*\r?\n[\s\S]*?(?:\r?\n\r?\n|$)/gm, '')
+    .replace(/^[ \t]*#[^\r\n]*/gm, '').match(/"(?:[^"\\]|\\.)*"|[^\s]+/g) ?? [];
+  const entries = [];
+  let entry;
+  for (let i = 0; i < tokens.length;) {
+    const field = tokens[i++];
+    if (field === 'machine' || field === 'default') {
+      entry = { host: field === 'default' ? null : tokens[i++]?.toLowerCase() };
+      entries.push(entry);
+    } else if (entry && ['login', 'password', 'account'].includes(field)) {
+      entry[field] = tokens[i++];
+    }
+  }
+  const match = entries.find(item => item.host === host || item.host === null);
+  if (!match || !['login', 'password'].every(field => match[field] && match[field] !== '""')) {
+    DB.fail('REPORT_MAIL_AUTH_CREDENTIALS_REQUIRED');
+  }
+}
+
 function additionalData({ url, from, username }) {
   return Buffer.from(JSON.stringify(['musonoi-report-mail-v1', url, from, username]));
 }
@@ -131,15 +159,26 @@ function open(encrypted, transport, key) {
   }
 }
 
-async function readTransport(c) {
+async function readTransport(c, { lock = false } = {}) {
   const { rows: [row] } = await c.query(
-    'SELECT version,smtp_url AS url,sender AS "from",login_name AS username,sealed_password AS "sealedPassword" FROM report_mail_transport WHERE singleton'
+    'SELECT version,mode,smtp_url AS url,sender AS "from" FROM report_mail_transport WHERE singleton' +
+    (lock ? ' FOR UPDATE' : '')
   );
   if (!row) DB.fail('REPORT_MAIL_TRANSPORT_MISSING');
   return row;
 }
 
+async function readAuth(c, version, { delivery = false } = {}) {
+  const { rows: [row] } = await c.query(
+    'SELECT login_name AS username,' +
+    (delivery ? 'sealed_password AS "sealedPassword"' : 'sealed_password IS NOT NULL AS "hasPassword"') +
+    " FROM report_mail_transport WHERE singleton AND mode='auth' AND version=$1", [version]
+  );
+  if (!row) DB.fail('REPORT_MAIL_TRANSPORT_CHANGED');
+  return row;
+}
+
 module.exports = {
   smtpUrl, validateHost, approvedRecipient, approvedSender, checkedPath, readHost,
-  readKey, credential, seal, open, readTransport
+  readKey, credential, seal, open, readTransport, readAuth, validMode, checkNetrc, changeLock
 };

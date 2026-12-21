@@ -1,0 +1,11 @@
+# Administrator settings for an IP-allowlisted relay. Use instead of the SMTP-auth overlay.
+services:
+  app:
+    environment:
+      WMS_REPORT_MAIL_CONFIG_FILE: /run/wms-mail/reports.json
+    volumes:
+      - type: bind
+        source: "${WMS_REPORT_SECRET_DIR:-/etc/musonoi/report-mail}/reports.json"
+        target: /run/wms-mail/reports.json
+        read_only: true
+        bind: {create_host_path: false}

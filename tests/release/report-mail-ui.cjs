@@ -109,6 +109,12 @@ test('report email tabs use persisted WMS settings and preserve existing recipie
   assert(!JSON.stringify(refreshed).includes(credential));
   const {rows:[{sealed_password}]}=await c.query('SELECT sealed_password FROM report_mail_transport WHERE singleton');
   assert(sealed_password&&!sealed_password.includes(credential));
+  await smtp.locator('[name=mode]').selectOption('ip_relay');
+  assert.equal(await smtp.locator('[name=username]').isVisible(),false);
+  assert.equal(await smtp.locator('[name=password]').isEnabled(),false);
+  await save(page,()=>smtp.getByRole('button',{name:'保存邮箱'}).click(),'/transport');
+  assert.deepEqual((await c.query('SELECT mode,login_name,sealed_password FROM report_mail_transport WHERE singleton')).rows,
+   [{mode:'ip_relay',login_name:null,sealed_password:null}]);
   await desktop.context.close();
 
   await c.query("UPDATE users SET language_code='en' WHERE id=$1",[admin.id]);
@@ -126,7 +132,12 @@ test('report email tabs use persisted WMS settings and preserve existing recipie
   assert.equal(await existingRecipient.locator('..').evaluate(row=>getComputedStyle(row).flexDirection),'row');
   assert(await fits(narrow));
   await narrow.getByRole('tab',{name:'Server Mailbox'}).click();
-  await narrow.locator('#report-mail-transport-form').waitFor();
+  const narrowSmtp=narrow.locator('#report-mail-transport-form');
+  await narrowSmtp.waitFor();
+  assert.equal(await narrowSmtp.locator('[name=mode]').inputValue(),'ip_relay');
+  assert.equal(await narrowSmtp.locator('[name=password]').isVisible(),false);
+  await narrowSmtp.locator('[name=mode]').selectOption('auth');
+  assert.equal(await narrowSmtp.locator('[name=password]').getAttribute('required'),'');
   assert(await fits(narrow));
   await mobile.context.close();
 

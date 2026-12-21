@@ -909,7 +909,8 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const fingerprint=repairDigest([repairPlan,repairLoad,reconcileOptions.license,repairInvoice,repairNet].join('|'));
  await c.query('BEGIN');
  try{
-  const migration=require('../../scripts/migration-chain.cjs').load().at(-1);
+  const migration=require('../../scripts/migration-chain.cjs').load()
+   .find(entry=>entry.version==='267_v495_reconcile_copper_license_usage.sql');
   await c.query(migration.sql);
   await c.query('TRUNCATE pg_temp.copper_license_repair_267');
   await c.query('INSERT INTO pg_temp.copper_license_repair_267 VALUES (1,$1,$2,$3)',

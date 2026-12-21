@@ -85,8 +85,37 @@ journalctl -u musonoi-maintenance@database.service -u musonoi-maintenance@logs.s
 ```
 
 - `recipientAllowlist` 批准单个地址。可在 `recipientDomains` 批准已登记邮箱所属的精确域名，域名规则只适用于收件账号。旧计划中的固定地址仍须列在 `recipientAllowlist`。可另设 `allowedSmtpUrls` 和 `senderAllowlist` 数组，向管理员提供经过主机批准的中继和发件地址选项，其中须包含 `smtp` 对应的默认值。
-- 在同目录生成独立的 `mail.key`，内容为 32 字节随机密钥的 64 位十六进制表示，权限 0600，所有者为容器任务用户 UID 1000。使用现有 Compose 文件组合加上 `deploy/compose.report-mail.yaml`，重建应用服务容器以挂载同一份策略和密钥。之后可由系统管理员在页面保存 SMTP 凭据。保护并单独备份密钥，数据库恢复后需要与密文对应的原密钥才能继续发信。
-- 生产环境未在页面保存 SMTP 凭据时，沿用权限 0600 的 `smtp.netrc`，格式为 `machine <SMTP主机> login <邮箱账号> password <SMTP凭据>`。页面保存的凭据加密存储。邮件任务在私有临时目录内解封凭据，并在连接结束后清理，容器临时目录使用内存挂载。始终验证 SMTP TLS 证书。使用企业自签 CA 时，在私有任务环境文件设置 `WMS_REPORT_MAIL_CA_FILE=/run/wms-mail/smtp-ca.pem`。
+- 省略 `smtp.mode` 时沿用 SMTP 认证模式，也可显式填 `auth`。使用 `deploy/compose.report-mail.yaml` 并在策略目录生成独立的 `mail.key` 后，系统管理员可在页面保存 SMTP 凭据。密钥为 32 字节随机值的 64 位十六进制表示，权限 0600，所有者为容器任务用户 UID 1000。数据库恢复时，已保存的密文需要对应的原密钥。
+- 认证模式未在页面保存 SMTP 传输设置时，沿用权限 0600 的 `smtp.netrc`，格式为 `machine <SMTP主机> login <邮箱账号> password <SMTP凭据>`。缺少当前中继的凭据会报告 `REPORT_MAIL_AUTH_CREDENTIALS_REQUIRED`。认证未协商成功时任务不会提交报表内容。页面保存的凭据加密存储，任务在私有临时目录内解封并在连接结束后清理。
+- 始终验证 SMTP 服务器证书，最低 TLS 1.2。`smtp://主机:端口` 要求升级到 STARTTLS，`smtps://主机:端口` 从连接开始即使用 TLS。协商或证书校验失败会停止投递。受信的企业 CA 可通过私有任务环境文件的 `WMS_REPORT_MAIL_CA_FILE=/run/wms-mail/smtp-ca.pem` 配置。
 - `hour` 使用卢本巴希时间。日报读取上一个完整日，月报在每月 1 日读取上一个完整月。报表标识为 `shipping`、`movement`、`stocktake`、`balance`、`sales`。产品值为 `CU_CATHODE` 或 `CO_HYDROXIDE`。
 - 私有 `WMS_REPORT_JOB_ENV_FILE` 使用现有 WMS 应用账户的数据库连接配置。生产环境还需将数据库 CA 放入邮件配置目录，并在环境文件中设置容器内路径。新建 0700 的持久化 `WMS_REPORT_STATE_DIR`，由容器用户 UID 1000 写入。
 - 构建 `report-mail` 服务后，安装且启用 `musonoi-report-mail.timer`。该任务每小时检查是否到达指定发送时段。TEST 邮件限制为回环 SMTP 与 `.test` 邮箱。
+
+### IP 白名单 SMTP 中继
+
+先应用数据库迁移 268 并更新应用和 `report-mail` 任务镜像。使用现有 Compose 文件组合加上 `deploy/compose.report-mail-ip-relay.yaml` 挂载策略。该配置只需要 `reports.json`。下例中的主机、端口、TLS 模式和收件地址是占位值，部署时换成 Securicom 为该租户提供的实际参数和已批准收件人。
+
+```json
+{
+  "smtp": {
+    "mode": "ip_relay",
+    "url": "smtp://relay.example.invalid:587",
+    "from": "pwms.reports@musonoi.com"
+  },
+  "allowedSmtpUrls": ["smtp://relay.example.invalid:587"],
+  "senderAllowlist": ["pwms.reports@musonoi.com"],
+  "recipientAllowlist": ["acceptance-recipient@example.invalid"]
+}
+```
+
+`smtp.mode` 是主机默认值。已在系统管理的「报表邮件 → 服务器邮箱」保存的设置优先。切换既有设置时，在该页面选择「IP 白名单中继」，确认批准的服务器、连接方式和发件地址并保存。保存会清除数据库中的 SMTP 登录名和密文；切回 SMTP 认证需重新配置密钥并输入凭据。IP 中继任务不读取密钥、数据库凭据或 netrc，也不发出 SMTP AUTH。
+
+发件人 `From` 和 SMTP 信封 `MAIL FROM` 都是 `pwms.reports@musonoi.com`。邮件没有独立的 `Reply-To`，普通回复按 `From` 返回。下游退信通常发往信封发件地址；如中继重写退信地址，收件端的 `Return-Path` 是实际投递所用地址。IT 应确认此地址或中继重写后的地址由谁接收与监控。PWMS 只发信，无需邮箱读取权限。任务的 `ACCEPTED` 表示 SMTP 中继接受，最终投递由收件检查及退信确认。
+
+#### IT 上线验收
+
+1. 向 Securicom 核准租户中继 FQDN、端口、TLS 模式、证书信任链、认可的信封发件人与邮件头发件人、外部投递权限、退信路由，以及实际对外发信的 SPF 和 DKIM 签名配置。
+2. 在生产 VM 分别走主用和备用出口。由 IT 核实中继看到的公网源 IP 与白名单一致，并在两个出口分别通过定时任务发送给 IT 批准的外部测试收件人。使用不同的验收计划 ID 或不同报告周期触发两次测试，保留持久化发送状态目录。同一计划、周期和地址的重复运行应报告已处理。
+3. 核对外部收件和 XLSX 附件，查看邮件原始头的 `From`、`Reply-To`、`Return-Path` 和收件端生成的 `Authentication-Results`。记录 SPF、DKIM、DMARC 是否通过，核对信封域和 DKIM 签名域与 `From` 域的对齐。
+4. 由 IT 执行一封获批的回复和可控退信测试，确认分别进入预期处理路径。在两个出口的中继日志记录接收时间、源 IP 和投递结果。

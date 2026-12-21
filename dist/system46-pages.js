@@ -61,10 +61,12 @@ Object.assign(System46,{
   const relayList=transport.relays.map(relayInfo);
   const mailboxBadge=()=>{
    if(!transport.canConfigure)return badge(false,'由主机维护','Managed on Host');
+   if(transport.mode==='ip_relay')return badge(true,'IP 白名单中继','IP-Allowlisted Relay');
    return transport.hasPassword?badge(true,'凭据已保存','Credential Saved'):badge(false,'可配置','Ready to Configure');
   };
   const smtpSummary=()=>'<dl class="report-mail-facts">'+
    entry('发件地址','Sender Address','<span data-no-i18n>'+esc(transport.from||'—')+'</span>')+
+   entry('发送模式','Delivery Mode',transport.mode==='ip_relay'?L('IP 白名单中继','IP-Allowlisted Relay'):L('SMTP 认证','SMTP Authentication'))+
    entry('连接方式','Connection','<span data-no-i18n>'+esc(transport.url?relayInfo(transport.url).connection:'—')+'</span>')+'</dl>';
   const credentialHint=()=>transport.hasPassword?
    L('凭据已加密保存。邮箱设置相同时可留空。','The credential is encrypted. Leave it blank to keep identical mailbox settings.'):
@@ -77,7 +79,10 @@ Object.assign(System46,{
     relayList.filter(relay=>relay.host===current?.host).map(relay=>option(relay.url,relay.connection,current?.url)).join('')+'</select>';
    const sender='<select name="from" required>'+choose(transport.from)+
     transport.senders.map(from=>option(from,from,transport.from)).join('')+'</select>';
-   return '<div class="form-grid wms-field-grid">'+field('邮件服务器','Mail Server',hosts)+field('连接方式','Connection',connection)+
+   const mode='<select name="mode">'+option('auth','SMTP 认证',transport.mode,'SMTP Authentication')+
+    option('ip_relay','IP 白名单中继',transport.mode,'IP-Allowlisted Relay')+'</select>';
+   return '<div class="form-grid wms-field-grid">'+field('发送模式','Delivery Mode',mode)+
+    field('邮件服务器','Mail Server',hosts)+field('连接方式','Connection',connection)+
     field('发件地址','Sender Address',sender)+field('认证账号','SMTP Login',
      '<input name="username" required maxlength="254" autocomplete="off" spellcheck="false" value="'+esc(transport.username)+'">')+
     field('更新凭据','Update Credential','<input name="password" type="password" autocomplete="new-password" maxlength="512" aria-describedby="report-mail-credential-help">')+
@@ -108,8 +113,8 @@ Object.assign(System46,{
     '<div class="report-mail-layout"><section class="s46-card report-mail-panel">'+panelHead('服务器邮箱','Server Mailbox',
      '<div id="report-mail-mailbox-state">'+mailboxBadge()+'</div>')+
      (transport.canConfigure?'<form id="report-mail-transport-form" class="user-form" data-wms-validation>'+smtpFields()+'</form>':
-      '<p class="report-mail-empty">'+L('请联系运维配置批准的邮件服务器、发件与收件规则，以及加密密钥。',
-       'Ask your server administrator to provision approved mail servers, sender and recipient rules, and the encryption key.')+'</p>')+
+      '<p class="report-mail-empty">'+L('请联系运维配置批准的邮件服务器和发件、收件规则。',
+       'Ask your server administrator to provision approved mail servers and sender and recipient rules.')+'</p>')+
     '</section><section class="s46-card report-mail-panel">'+panelHead('收件规则','Recipient Rules')+
      '<p class="report-mail-empty">'+L('选择已登记邮箱的账户。发送时读取账户当前邮箱。','Choose accounts with registered email. Delivery uses the current account address.')+'</p>'+
      [recipients[0],unavailable[0]].filter(Boolean).map(account=>'<div class="report-mail-example"><strong data-no-i18n>'+
@@ -144,10 +149,19 @@ Object.assign(System46,{
   if(smtpForm){
    const fields=smtpForm.elements,status=smtpForm.querySelector('[role=status]');
    const reflectPassword=()=>{
-    const same=fields.url.value===transport.url&&fields.from.value===transport.from&&fields.username.value===transport.username;
-    fields.password.required=!same||!transport.hasPassword;
-    find('#report-mail-credential-help').innerHTML=fields.password.required?
-     L('请输入 SMTP 密码或应用专用密码。','Enter the SMTP password or app password.'):credentialHint();
+    const relay=fields.mode.value==='ip_relay';
+    for(const input of [fields.username,fields.password]){
+     input.disabled=relay;
+     input.closest('label').hidden=relay;
+     if(relay)input.value='';
+    }
+    const same=transport.mode==='auth'&&fields.url.value===transport.url&&
+     fields.from.value===transport.from&&fields.username.value===transport.username;
+    fields.username.required=!relay;
+    fields.password.required=!relay&&(!same||!transport.hasPassword);
+    find('#report-mail-credential-help').innerHTML=relay?
+     L('通过主机公网出口 IP 认证。保存后清除已保存的 SMTP 凭据。','The relay authorizes the server’s public egress IP. Saving clears any stored SMTP credential.'):
+     fields.password.required?L('请输入 SMTP 密码或应用专用密码。','Enter the SMTP password or app password.'):credentialHint();
    };
    fields.host.onchange=()=>{
     const relays=relayList.filter(relay=>relay.host===fields.host.value),current=relays.length===1?relays[0].url:'';
@@ -158,8 +172,11 @@ Object.assign(System46,{
    reflectPassword();
    smtpForm.onsubmit=event=>UI46Pages.submit(event,async()=>{
     status.textContent='';
-    const body={version:transport.version,url:fields.url.value,from:fields.from.value,username:fields.username.value};
-    if(fields.password.value)body.password=fields.password.value;
+    const body={version:transport.version,url:fields.url.value,from:fields.from.value,mode:fields.mode.value};
+    if(body.mode==='auth'){
+     body.username=fields.username.value;
+     if(fields.password.value)body.password=fields.password.value;
+    }
     try{
      Object.assign(transport,await API.request('/system/report-mail/transport',{method:'PUT',body}));
      fields.password.value='';
@@ -170,7 +187,8 @@ Object.assign(System46,{
      status.innerHTML=L('服务器邮箱已保存','Server mailbox saved');
     }catch(error){
      if(error.statusCode===409)throw Error(t('服务器邮箱已更新，请重新打开页面核对。','The mailbox changed. Reopen this page to review it.'));
-     if(I18n.usesEnglish&&error.statusCode===400)throw Error('Check the login, credential, and approved server and sender.');
+     if(I18n.usesEnglish&&error.statusCode===400)throw Error(body.mode==='auth'?
+      'Check the login, credential, and approved server and sender.':'Check the approved mail server and sender.');
      if(I18n.usesEnglish&&error.statusCode===503)throw Error('The server mail policy or encryption key is unavailable.');
      throw error;
     }

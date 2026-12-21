@@ -61,16 +61,17 @@ function eligibleRecipient(host, environment, account) {
     (!host || Transport.approvedRecipient(host, account.email));
 }
 
-function publicTransport(row, host, canConfigure) {
+function publicTransport(row, host, auth = {}) {
   return {
     version: row.version,
+    mode: row.version ? row.mode : host?.smtp.mode ?? 'auth',
     url: row.url || host?.smtp.url || '',
     from: row.from || host?.smtp.from || '',
-    username: row.username || '',
-    hasPassword: !!row.sealedPassword,
+    username: auth.username || '',
+    hasPassword: !!auth.hasPassword,
     relays: host?.allowedSmtpUrls || [],
     senders: host?.senderAllowlist || [],
-    canConfigure
+    canConfigure: !!host
   };
 }
 
@@ -79,15 +80,20 @@ async function transportKey(env) {
 }
 
 function validateTransport(body, host) {
-  const required = ['version', 'url', 'from', 'username'];
+  const explicitMode = body && Object.hasOwn(body, 'mode');
+  const mode = explicitMode ? body.mode : 'auth';
+  const required = ['version', 'url', 'from'];
+  if (explicitMode) required.push('mode');
   const hasPassword = body && Object.hasOwn(body, 'password');
-  if (!Policy.hasKeys(body, hasPassword ? [...required, 'password'] : required) ||
+  if (mode === 'auth') required.push('username', ...(hasPassword ? ['password'] : []));
+  if (!Transport.validMode(mode) || !Policy.hasKeys(body, required) ||
       !Number.isInteger(body.version) || body.version < 0 || !host.allowedSmtpUrls.includes(body.url) ||
-      !Transport.approvedSender(host, body.url, body.from) || !Transport.credential(body.username, 254) ||
-      (hasPassword && !Transport.credential(body.password, 512))) {
+      !Transport.approvedSender(host, body.url, body.from) ||
+      (mode === 'auth' && (!Transport.credential(body.username, 254) ||
+        (hasPassword && !Transport.credential(body.password, 512))))) {
     throw Business.error(400, '请选择已批准的邮件服务器和发件邮箱，并核对登录账号及邮箱凭据');
   }
-  return body;
+  return { ...body, mode };
 }
 
 function register({ app, pool, cfg, permitted, csrf, env = process.env, now = () => new Date() }) {
@@ -97,9 +103,10 @@ function register({ app, pool, cfg, permitted, csrf, env = process.env, now = ()
     return Security.read(pool, req, permission, async (c, actor) => {
       Security.systemAdministrator(actor);
       const host = await Transport.readHost(env, cfg.environment).catch(() => null);
-      const key = host ? await transportKey(env) : null;
-      if (key) key.fill(0);
-      const transport = publicTransport(await Transport.readTransport(c), host, !!key);
+      await c.query('SELECT pg_advisory_xact_lock_shared($1)', [Transport.changeLock]);
+      const row = await Transport.readTransport(c);
+      const auth = row.version && row.mode === 'auth' ? await Transport.readAuth(c, row.version) : undefined;
+      const transport = publicTransport(row, host, auth);
       const configured = await Policy.readPolicy(c);
       let policy = configured;
       try { policy = Policy.effectivePolicy(host, configured); }
@@ -161,8 +168,8 @@ function register({ app, pool, cfg, permitted, csrf, env = process.env, now = ()
     const host = await Transport.readHost(env, cfg.environment).catch(() => null);
     if (!host) throw Business.error(503, '邮件服务器尚未完成主机配置，请联系运维');
     const next = validateTransport(req.body, host);
-    const key = await transportKey(env);
-    if (!key) throw Business.error(503, '邮件加密密钥尚未配置，请联系运维');
+    const key = next.mode === 'auth' ? await transportKey(env) : null;
+    if (next.mode === 'auth' && !key) throw Business.error(503, '邮件加密密钥尚未配置，请联系运维');
     let c;
     try {
       c = await pool.connect();
@@ -170,35 +177,34 @@ function register({ app, pool, cfg, permitted, csrf, env = process.env, now = ()
       await Lease.lockBusiness(c, req);
       const actor = await Security.actor(c, req, permission);
       Security.systemAdministrator(actor);
-      const { rows: [old] } = await c.query(
-        'SELECT version,smtp_url AS url,sender AS "from",login_name AS username,sealed_password AS "sealedPassword" ' +
-        'FROM report_mail_transport WHERE singleton FOR UPDATE'
-      );
-      if (!old || old.version !== next.version) throw Business.error(409, '邮件服务器设置已更新，请重新打开页面核对');
-      if (!next.password) {
-        if (!old.sealedPassword || old.url !== next.url || old.from !== next.from || old.username !== next.username) {
+      await c.query('SELECT pg_advisory_xact_lock($1)', [Transport.changeLock]);
+      const old = await Transport.readTransport(c, { lock: true });
+      if (old.version !== next.version) throw Business.error(409, '邮件服务器设置已更新，请重新打开页面核对');
+      if (next.mode === 'auth' && !next.password) {
+        const auth = old.version && old.mode === 'auth' ? await Transport.readAuth(c, old.version) : {};
+        if (!auth.hasPassword || old.url !== next.url || old.from !== next.from || auth.username !== next.username) {
           throw Business.error(400, '首次配置或更改邮件服务器、发件邮箱、登录账号时，请输入邮箱凭据');
         }
         await c.query('COMMIT');
-        return publicTransport(old, host, true);
+        return publicTransport(old, host, auth);
       }
-      const sealedPassword = Transport.seal(next.password, next, key);
+      const sealedPassword = key ? Transport.seal(next.password, next, key) : null;
       const { rows: [saved] } = await c.query(
-        'UPDATE report_mail_transport SET smtp_url=$1,sender=$2,login_name=$3,sealed_password=$4,' +
-        'version=version+1,updated_by=$5,updated_at=clock_timestamp() WHERE singleton ' +
-        'RETURNING version,smtp_url AS url,sender AS "from",login_name AS username,sealed_password AS "sealedPassword"',
-        [next.url, next.from, next.username, sealedPassword, actor.id]
+        'UPDATE report_mail_transport SET smtp_url=$1,sender=$2,login_name=$3,sealed_password=$4,mode=$5,' +
+        'version=version+1,updated_by=$6,updated_at=clock_timestamp() WHERE singleton ' +
+        'RETURNING version,mode,smtp_url AS url,sender AS "from"',
+        [next.url, next.from, next.username ?? null, sealedPassword, next.mode, actor.id]
       );
       await Business.audit(c, req, 'report_mail_transport_updated', 'settings', 'report_mail',
-        { version: old.version }, { version: saved.version });
+        { version: old.version, mode: old.mode }, { version: saved.version, mode: saved.mode });
       Lease.healthy(req);
       await c.query('COMMIT');
-      return publicTransport(saved, host, true);
+      return publicTransport(saved, host, { username: next.username, hasPassword: !!sealedPassword });
     } catch (error) {
       if (c) await c.query('ROLLBACK');
       throw error;
     } finally {
-      key.fill(0);
+      key?.fill(0);
       if (c) c.release();
     }
   });

@@ -1503,7 +1503,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "administrator plan and SMTP tabs, registered recipients, schedule status and next planned delivery",
+      "state": "administrator plan and SMTP tabs, authentication and IP relay modes, registered recipients and next planned delivery",
       "template": "/workbench/report-mail"
     },
     {

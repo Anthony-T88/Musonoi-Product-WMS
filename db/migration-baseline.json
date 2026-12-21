@@ -1069,6 +1069,10 @@
     {
       "version": "267_v495_reconcile_copper_license_usage.sql",
       "checksum": "b093b1ccb0bb62bfee6ac7475e4c14036820b4eef156eb0fdecb00e023ce3eb7"
+    },
+    {
+      "version": "268_v495_report_mail_ip_relay.sql",
+      "checksum": "f71a49df23449c8d2f5078c52a6943ace7560310b9b68a153ff4ffd51d18a9ef"
     }
   ]
 }

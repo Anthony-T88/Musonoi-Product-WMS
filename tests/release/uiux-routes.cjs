@@ -233,7 +233,7 @@ function pages(ids){
  add('accounts','/workbench/accounts',BOTH,{screenshot:true});
  add('permissions','/workbench/permissions',BOTH,{screenshot:true,roles:['limited_role_manager','production_operator'],state:'all business permissions shown, including role-restricted copper bundle number review'});
  add('diagnostics','/workbench/diagnostics',BOTH);
- add('report-mail','/workbench/report-mail',BOTH,{screenshot:true,roles:['production_operator'],state:'administrator plan and SMTP tabs, registered recipients, schedule status and next planned delivery'});
+ add('report-mail','/workbench/report-mail',BOTH,{screenshot:true,roles:['production_operator'],state:'administrator plan and SMTP tabs, authentication and IP relay modes, registered recipients and next planned delivery'});
  add('former-design-entry','/workbench/design',BOTH);
  add('audit','/audit',BOTH,{screenshot:true,roles:['production_operator']});
  return cases;
