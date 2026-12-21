@@ -13,6 +13,14 @@ test('business-role recommendations do not filter active permissions or their de
  const R=require('../../server/role-catalog.cjs');
  assert.deepEqual(R.expand(['preparation-plan:write','preparation-plan:review']),['plan:read','preparation-plan:review','preparation-plan:write']);
  assert.deepEqual(R.expand(['lot:reverse-request','lot:reverse-review']),['allocation:read','co:read','lot:reverse-request','lot:reverse-review']);
+ const correction='outbound:approve';
+ assert(!P.retired.includes(correction));
+ assert.deepEqual(P.catalog[correction].products,['CU_CATHODE']);
+ assert.equal(P.catalog[correction].module,'outbound');
+ assert.deepEqual(P.present({caps:[correction],permissions:[correction]}).permissions,[correction]);
+ assert.deepEqual(R.expand([correction]),['load:read',correction]);
+ for(const entry of ['load:write','load:execute','outbound:logistics-review','outbound:production-approve'])
+  assert.match(P.catalog[entry].zh,/车辆及司机/);
 });
 test('cancelled request cannot retain an authorization lease',async()=>{
  let returned=0;const client={query:async()=>({rows:[]}),release:()=>returned++};

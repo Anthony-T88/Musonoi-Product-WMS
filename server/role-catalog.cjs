@@ -1,6 +1,6 @@
 'use strict';
 const builtins=['admin','export_supervisor','logistics_manager','site_supervisor','logistics_office_operator','logistics_field_operator','production_operator','production_manager','sales_operator','sales_manager','commerce_manager'];
-const legacy=['allocation:release','sample:read','sample:write','weigh:read','weigh:write','outbound:approve','outbound:packing','outbound:commerce','outbound:gate','outbound:depart','outbound:supervise'];
+const legacy=['allocation:release','sample:read','sample:write','weigh:read','weigh:write','outbound:packing','outbound:commerce','outbound:gate','outbound:depart','outbound:supervise'];
 const deps={
  'plan:approve':['plan:read','customer:read','master:read'],'plan:commerce-approve':['plan:read','customer:read','master:read'],
  'preparation-plan:write':['plan:read'],'preparation-plan:review':['plan:read'],
@@ -20,6 +20,7 @@ const deps={
  'loading-plan:write':['loading-plan:read','plan:read','customer:read','master:read'],'loading-plan:match':['loading-plan:read','load:write'],
  'vehicle-arrival:write':['vehicle-arrival:read','master:read'],'document:generate':['load:read','inventory:export','master:read'],
  'packing-template:write':['load:read','master:read'],'outbound:logistics-review':['load:read','master:read'],'outbound:production-approve':['load:read','outbound:read','outbound:approve','master:read'],
+ 'outbound:approve':['load:read'],
  'stocktake:write':['stocktake:read','inventory:read','master:read'],'stocktake:review':['stocktake:read','inventory:read','master:read'],
  'adjust:write':['adjust:read','stocktake:read','inventory:read','master:read'],'adjust:approve':['adjust:read','stocktake:read','inventory:read','master:read'],
  'move:write':['inventory:read','master:read'],'exception:write':['exception:read','inventory:read','master:read'],'exception:review':['exception:read','inventory:read','master:read'],'exception:configure':['exception:read'],

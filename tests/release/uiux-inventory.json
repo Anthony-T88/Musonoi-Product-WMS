@@ -1485,7 +1485,7 @@
         "CU_CATHODE",
         "CO_HYDROXIDE"
       ],
-      "state": "all business permissions shown, including role-restricted copper bundle number review",
+      "state": "business permissions include copper bundle number review and stock issue and transport corrections",
       "template": "/workbench/permissions"
     },
     {

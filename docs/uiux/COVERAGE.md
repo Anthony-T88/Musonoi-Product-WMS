@@ -367,7 +367,7 @@ V4.7.6 增量覆盖见[版本验收报告](../v4.7.6/验收报告.md)。新增�
 | reports-monthly | `/reports` | 铜、钴 | 管理员 | 筛选、表格 | 12 / 0 / 0 | — |
 | workbench | `/workbench` | 铜、钴 | 管理员 | 骨架 | 12 / 0 / 0 | — |
 | accounts | `/workbench/accounts` | 铜、钴 | 管理员 | 骨架、筛选、表格 | 20 / 0 / 0 | — |
-| permissions | `/workbench/permissions` | 铜、钴 | 管理员、生产操作员、限权角色管理 | 骨架、表格、反馈 | 24 / 4 / 0 | 权限矩阵 |
+| permissions | `/workbench/permissions` | 铜、钴 | 管理员、生产操作员、限权角色管理 | 骨架、表格、反馈 | 24 / 4 / 0 | 权限矩阵包含本单更正、车辆与司机资料更正的申请、核验和审批权限。 |
 | diagnostics | `/workbench/diagnostics` | 铜、钴 | 管理员 | 骨架、表格 | 12 / 0 / 0 | — |
 | former-design-entry | `/workbench/design` | 铜、钴 | 管理员 | 骨架 | 12 / 0 / 0 | — |
 | audit | `/audit` | 铜、钴 | 管理员、生产操作员 | 骨架、筛选、表格、反馈 | 20 / 4 / 0 | — |

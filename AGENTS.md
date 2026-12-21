@@ -7,6 +7,11 @@
 - Add new page and state examples to `tests/release/uiux-routes.cjs`. Run the static UI gate, affected browser checks and business regression before handoff. Record uncovered roles or states explicitly.
 - Keep permission checks, approval actions, calculation units, statutory warnings and historical data intact when making UI changes. Review dependency and permission behavior before removing a business control.
 
+## GitHub 推送前检查
+
+- [ ] 在 `README.md` 的「版本更新」中找到对应版本，补充本次推送的主要改动、数据库迁移编号及升级注意事项。没有新增数据库迁移时，明确写明「本次无新增数据库迁移」。
+- [ ] 对照待推送的提交和迁移文件，确认 README 内容准确，并将 README 更新随本次代码或文档改动一并推送。
+
 ## 本地开发工具复用
 
 - Windows 本机开发使用工作区固定目录 `../.musonoi-toolchain/`。兼容锁文件的独立版本、工作树和验收副本通过该目录下的 `node_modules` 目录联接复用现有依赖。版本更新和修复前先核对锁文件和现有工具，再决定是否安装缺少的依赖。
