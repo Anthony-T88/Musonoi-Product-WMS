@@ -33,7 +33,7 @@ async function reconcileInTransaction(client,{apply=true,license,reason,shipment
  await client.query('SELECT pg_advisory_xact_lock(477189)');
  const results=[];
  for(const shipment of shipments){
-  const {plan,load,invoice,net}=shipment;
+  const {plan,load,invoice,net,invoiceAlias=invoice}=shipment;
   const {rows}=await client.query(`
    SELECT d.code plan_code,l.code load_code,k.id license_id,a.id batch_id,d.created_by,
           p.id permit_id,e.confirmed_at,d.invoice_no
@@ -77,8 +77,8 @@ async function reconcileInTransaction(client,{apply=true,license,reason,shipment
      AND gate_exit_permit_id=$5 AND state='SETTLED' AND used_quantity=$6::numeric) exact
    FROM export_license_allocations
    WHERE cu_plan_id=$1 OR gate_exit_permit_id=$5
-     OR (lower(invoice_no)=lower($4) AND state IN ('RESERVED','SETTLED'))
-   FOR UPDATE`,[plan,source.license_id,source.batch_id,invoice,source.permit_id,net]);
+     OR (lower(invoice_no) IN (lower($4),lower($7)) AND state IN ('RESERVED','SETTLED'))
+   FOR UPDATE`,[plan,source.license_id,source.batch_id,invoice,source.permit_id,net,invoiceAlias]);
   const result={plan:source.plan_code,load:source.load_code,invoice,net};
   if(existing.length){
    if(existing.length!==1||!existing[0].exact)DB.fail('LICENSE_REPAIR_EXISTING_ALLOCATION_CONFLICT');
@@ -87,8 +87,8 @@ async function reconcileInTransaction(client,{apply=true,license,reason,shipment
   }
   if((await client.query(`
    SELECT 1 FROM export_license_historical_usage
-   WHERE lower(coalesce(invoice_no,regexp_replace(document_no,'-?PL$','','i')))=lower($1) LIMIT 1
-  `,[invoice])).rowCount)DB.fail('LICENSE_REPAIR_HISTORICAL_USAGE_CONFLICT');
+   WHERE lower(coalesce(invoice_no,regexp_replace(document_no,'-?PL$','','i'))) IN (lower($1),lower($2)) LIMIT 1
+  `,[invoice,invoiceAlias])).rowCount)DB.fail('LICENSE_REPAIR_HISTORICAL_USAGE_CONFLICT');
   try{await Licenses.assertCapacity(client,source.license_id,null,net);}
   catch(error){if(error.statusCode!==409)throw error;DB.fail('LICENSE_REPAIR_INSUFFICIENT_CAPACITY');}
   const {rows:[allocation]}=await client.query(`
@@ -119,9 +119,18 @@ async function reconcile(client,{apply=false,backupVerified=false,license,reason
  }catch(error){await client.query('ROLLBACK');throw error;}
 }
 
+function invoiceEvidence267({plan,load,license,invoice,net,evidence_key}){
+ if(!plan||!load||!license||!invoice||!net)return null;
+ const matches=value=>createHash('sha256').update([plan,load,license,value,net].join('|')).digest('hex')===evidence_key;
+ // One affected shipment has a legacy sales-plan prefix in its shipment export.
+ const canonical=invoice.replace(/^SP-01-01(?=RMM-)/,'');
+ if(matches(invoice))return invoice;
+ return canonical!==invoice&&matches(canonical)?canonical:null;
+}
+
 async function reconcileMigration267(client){
  const {rows}=await client.query(`
-  SELECT d.id plan,l.id load,d.export_license_no license,d.invoice_no invoice,
+  SELECT t.target_no,d.id plan,l.id load,d.export_license_no license,d.invoice_no invoice,
          round(posted.net,4)::text net,t.evidence_key
   FROM pg_temp.copper_license_repair_267 t
   LEFT JOIN loading_plan_documents d
@@ -135,10 +144,14 @@ async function reconcileMigration267(client){
   ) posted ON l.id IS NOT NULL
   ORDER BY t.target_no`);
  if(rows.every(row=>!row.plan&&!row.load))return;
- for(const {plan,load,license,invoice,net,evidence_key} of rows){
-  if(!plan||!load||!license||!invoice||!net||
-    createHash('sha256').update([plan,load,license,invoice,net].join('|')).digest('hex')!==evidence_key){
-   DB.fail('LICENSE_REPAIR_267_TARGET_EVIDENCE_MISMATCH');
+ for(const row of rows){
+  row.invoiceAlias=invoiceEvidence267(row);
+  if(!row.invoiceAlias){
+   const missing=['plan','load','license','invoice','net'].filter(key=>!row[key]);
+   throw Object.assign(Error('LICENSE_REPAIR_267_TARGET_EVIDENCE_MISMATCH'),{
+    code:'LICENSE_REPAIR_267_TARGET_EVIDENCE_MISMATCH',
+    repair267:{target:row.target_no,reason:missing.length?'missing_evidence':'fingerprint_mismatch',missing}
+   });
   }
  }
  await reconcileInTransaction(client,{
@@ -148,7 +161,7 @@ async function reconcileMigration267(client){
  });
 }
 
-module.exports={argumentsFor,reconcile,reconcileMigration267};
+module.exports={argumentsFor,reconcile,reconcileMigration267,invoiceEvidence267};
 if(require.main===module)(async()=>{
  const cfg=Maintenance.configuration();
  const operation=argumentsFor(process.argv.slice(2),cfg);

@@ -1897,7 +1897,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "84937849d9e9902d1d7dc494c54964c9b90c3ed6dbe694c2b3946110378c538d"
+      "sha256": "665522d1ec75c1b315d516b61460c52feaf5f1af6db127d1c57ba8ccac743386"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -2121,7 +2121,7 @@
     },
     {
       "path": "server/database-connection.cjs",
-      "sha256": "aeaaf9530d8fe0f7417fe86d4a4478a6046648a3f827f0c18e380e4ae38dbae4"
+      "sha256": "8f1fd9e21210568a8ef3c00f5417b82dae14c709e6e54ed97ceb7fe161cb91f5"
     },
     {
       "path": "server/dispatch-reader.cjs",
@@ -2693,7 +2693,7 @@
     },
     {
       "path": "tests/release/reliability-unit.test.cjs",
-      "sha256": "86daea4bb7f1e9ac6c24abbfd66d3193ff0a581ebc08b2eade35ec778cf71731"
+      "sha256": "ce0eb8d4ec3634c9371b0bdd20cae63579fe402744ced807ee44637e5c3a0ae4"
     },
     {
       "path": "tests/release/reliability.test.cjs",
@@ -3253,7 +3253,7 @@
     },
     {
       "path": "scripts/reconcile-copper-license.cjs",
-      "sha256": "397f6e2f389cb8ecdeb59d7fc4bc84633133ea692dbf7eaf07f83822827eb4aa"
+      "sha256": "345b8c853a587a7a131d1df074f2b5109a1ebd3a29fb573a584e16b608015c6c"
     },
     {
       "path": "db/migrations/267_v495_reconcile_copper_license_usage.sql",

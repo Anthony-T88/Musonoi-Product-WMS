@@ -101,6 +101,12 @@ async function verifyStartup(options,verifyDatabase,{timeoutMs=180_000,intervalM
 }
 function safeError(e){
  const code=/^[A-Z0-9_]{2,60}$/.test(e?.code||'')?e.code:'DB_OPERATION_FAILED';
+ const repair=e?.repair267;
+ if(code==='LICENSE_REPAIR_267_TARGET_EVIDENCE_MISMATCH'&&[1,2].includes(repair?.target)&&
+    ['missing_evidence','fingerprint_mismatch'].includes(repair.reason)&&Array.isArray(repair.missing)&&
+    repair.missing.every(field=>['plan','load','license','invoice','net'].includes(field))){
+  return {status:'FAILED',code,target:repair.target,reason:repair.reason,missing:repair.missing};
+ }
  return {status:'FAILED',code,...(code==='DB_STARTUP_TIMEOUT'&&startupRetryCodes.has(e.lastCode)?{lastCode:e.lastCode}:{})};
 }
 module.exports={connection,settings,network,verify,verifyStartup,fail,safeError};

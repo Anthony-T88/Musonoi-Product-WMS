@@ -1,6 +1,16 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const Lease=require('../../server/authorization-lease.cjs');
+test('migration 267 accepts the known legacy invoice prefix without relaxing other evidence',()=>{
+ const {invoiceEvidence267}=require('../../scripts/reconcile-copper-license.cjs');
+ const {createHash}=require('node:crypto');
+ const base={plan:'plan',load:'load',license:'TEST',net:'30.5000',invoice:'RMM-SYNTHETIC-001'};
+ const evidence_key=createHash('sha256').update(['plan','load','TEST',base.invoice,base.net].join('|')).digest('hex');
+ assert.equal(invoiceEvidence267({...base,evidence_key}),base.invoice);
+ assert.equal(invoiceEvidence267({...base,evidence_key,invoice:'SP-01-01'+base.invoice}),base.invoice);
+ for(const change of [{invoice:'SP-01-02'+base.invoice},{net:'30.5001'},{license:'OTHER'},{load:'other'}])
+  assert.equal(invoiceEvidence267({...base,evidence_key,...change}),null);
+});
 test('business-role recommendations do not filter active permissions or their dependencies',()=>{
  const P=require('../../server/workflow-permissions.cjs');
  assert.deepEqual(P.catalog['co:loading-review'].roles,['site_supervisor']);
