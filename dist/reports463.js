@@ -3,6 +3,7 @@ window.Reports463={
  serial:0,
  categories:[
   ['shipping','发运及单证','Shipments & Documents'],
+  ['copper-export-ledger','阴极铜出口总台账','Copper Cathode Export General Table'],
   ['movement','出入库流水','Inventory Movements'],
   ['balance','收发存与对账','Stock Balance & Reconciliation'],
   ['stocktake','盘点与差异','Inventory Count & Variances'],
@@ -20,12 +21,15 @@ window.Reports463={
   this.draft=draft;
   if(!Router.rendering)Router.show();
  },
+ availableCategories(){
+  return this.categories.filter(([key])=>key!=='copper-export-ledger'||ProductContext.code==='CU_CATHODE');
+ },
  query(){
   const url=new URLSearchParams(location.search);
   const legacy={inventory:'movement',outbound:'shipping',counts:'stocktake',balance:'balance',sales:'sales'};
   const kind=url.get('kind')||legacy[url.get('section')]||'shipping';
-  const query={kind:this.categories.some(item=>item[0]===kind)?kind:'shipping'};
-  for(const key of ['from','to','month','group','source','kind_filter','status','finding','document','customer','contract','vehicle','lot','warehouse_id','scope']){
+  const query={kind:this.availableCategories().some(item=>item[0]===kind)?kind:'shipping'};
+  for(const key of ['from','to','month','group','source','kind_filter','status','finding','document','customer','contract','vehicle','lot','warehouse_id','scope','bp','invoice','license']){
    if(url.get(key))query[key]=url.get(key);
   }
   return query;
@@ -42,7 +46,7 @@ window.Reports463={
   const q=this.query(),product=ProductContext.code;
   const query=new URLSearchParams(q);
   const current=new URLSearchParams(location.search);
-  const view=current.get('tab')==='detail'?'detail':'summary';
+  const view=q.kind==='copper-export-ledger'||current.get('tab')==='detail'?'detail':'summary';
   const page=Math.max(1,Number.parseInt(current.get('page'),10)||1);
   let data,error;
   try{data=await API.request('/report-center?'+query);}
@@ -53,7 +57,7 @@ window.Reports463={
    this.navigation(q)+'<section class="r463-card">'+this.filters(q,data,view)+'</section>'+
    (error?'<div class="r463-empty" role="alert">'+esc(I18n.translate(error.message,true))+'</div>':this.metrics(data)+this.results(data,q,view,page))+'</div>';
   ProductContext.dirty=false;
-  Router.page(this.t('统计报表','Business Reports'),content);
+  Router.page(q.kind==='copper-export-ledger'?(data?.title||'阴极铜出口总台账 / Copper Cathode Export General Table'):this.t('统计报表','Business Reports'),content);
   const root=document.querySelector('[data-report-center]');
   if(!root)return;
   root.querySelector('#r481-filter').onsubmit=event=>{
@@ -76,7 +80,7 @@ window.Reports463={
   }
  },
  navigation(q){
-  return '<nav class="r463-categories" aria-label="'+this.t('报表类别','Report Categories')+'">'+this.categories.map(([key,zh,en])=>
+  return '<nav class="r463-categories" aria-label="'+this.t('报表类别','Report Categories')+'">'+this.availableCategories().map(([key,zh,en])=>
    '<a href="'+esc(this.url({kind:key},true))+'"'+(q.kind===key?' aria-current="page"':'')+'><strong>'+esc(this.t(zh,en))+'</strong></a>').join('')+'</nav>';
  },
  field(name,zh,en,type,value,list){
@@ -104,6 +108,10 @@ window.Reports463={
    fields+=terms;
    extra=make('vehicle','车辆','Vehicle')+lot()+
     fieldEnum('status','单证状态','Document Status',['DOCUMENT_COMPLETE','DOCUMENT_MISSING','INVOICE_PENDING','IMPORTED_PACKING'])+source();
+  }else if(q.kind==='copper-export-ledger'){
+   fields+=make('customer','客户','Customer')+lot();
+   extra=make('bp','BP号','BP No.')+make('invoice','商业发票号','Commercial Invoice No.')+
+    make('license','出口许可证号','Export License No.')+make('vehicle','车牌号','Vehicle Plate No.');
   }else if(q.kind==='movement'){
    fields+=fieldEnum('kind_filter','业务类型','Movement',['INBOUND','OUTBOUND','RETURN','WEIGHT','PREPARATION_TRANSFER','TRANSFER','ADJUSTMENT','BASELINE'])+source();
    extra=make('document','单据号','Document No.')+lot();
@@ -113,7 +121,7 @@ window.Reports463={
    extra=fieldEnum('finding','差异类型','Finding',['MATCH','GAIN','LOSS','WEIGHT_MISMATCH','LOCATION','STATUS','UNCOUNTED','DIFFERENCE'])+
     fieldEnum('status','处理状态','Resolution',['MATCH','OPEN','RESOLVED']);
   }else fields+=terms;
-  const advanced=Object.keys(q).some(key=>['vehicle','lot','status','finding'].includes(key)||key==='source'&&q.kind==='shipping');
+  const advanced=Object.keys(q).some(key=>['vehicle','lot','status','finding','bp','invoice','license'].includes(key)||key==='source'&&q.kind==='shipping');
   return '<form id="r481-filter" class="r463-filter">'+
    '<div class="wms-filter-row">'+fields+'<div class="wms-filter-actions">'+
    '<a class="button secondary" href="'+esc(this.url({},true))+'">'+this.t('重置','Reset')+'</a>'+
@@ -130,6 +138,7 @@ window.Reports463={
   if(type==='number')return CountValues.display(v);
   if(type==='percent')return Number(v).toLocaleString(I18n.locale,{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1});
   if(type==='weight')return Tonnes.format(String(v));
+  if(type==='money'||type==='price')return Number(v).toLocaleString(I18n.locale,{minimumFractionDigits:2,maximumFractionDigits:type==='price'?8:2});
   if(type==='metal')return Tonnes.fixed(Tonnes.scaled(String(v),5),5);
   return v;
  },
@@ -156,24 +165,24 @@ window.Reports463={
   const {columns,rows}=data[view],size=25,total=rows.length,maximum=Math.max(1,Math.ceil(total/size));
   page=Math.min(page,maximum);
   const selected=rows.slice((page-1)*size,page*size);
-  const action=view==='summary'&&q.scope==null;
+  const ledger=q.kind==='copper-export-ledger',action=ledger||view==='summary'&&q.scope==null;
   const group=q.kind!=='shipping'||view!=='summary'?'':'<label>'+this.t('汇总分组','Group By')+
    ' <select id="r481-group">'+this.groups.map(([key,zh,en])=>'<option value="'+key+'"'+((q.group||'date')===key?' selected':'')+'>'+esc(this.t(zh,en))+'</option>').join('')+'</select></label>';
   const viewLink=(key,label)=>'<a href="'+esc(this.url({tab:key,page:null,scope:key==='summary'?null:q.scope}))+'"'+
    (view===key?' aria-current="page"':'')+'>'+label+'</a>';
-  const header='<div class="r481-toolbar"><nav class="r463-views" aria-label="'+this.t('结果视图','Result View')+'">'+
-   viewLink('summary',this.t('汇总','Summary'))+viewLink('detail',this.t('明细','Detail'))+'</nav><div>'+
-   group+(data.canExport?'<button id="r481-export" class="button primary" type="button"'+(!data.detail.rows.length&&!data.summary.rows.length?' disabled':'')+
-   '>'+this.t('导出 Excel','Export Excel')+'</button>':'')+'</div></div>';
+  const header='<div class="r481-toolbar">'+(ledger?'':'<nav class="r463-views" aria-label="'+this.t('结果视图','Result View')+'">'+
+   viewLink('summary',this.t('汇总','Summary'))+viewLink('detail',this.t('明细','Detail'))+'</nav>')+'<div>'+
+   group+(data.canExport?'<button id="r481-export" class="button primary" type="button"'+(!ledger&&!data.detail.rows.length&&!data.summary.rows.length?' disabled':'')+
+   '>'+(ledger?this.t('导出五张表','Export Five Worksheets'):this.t('导出 Excel','Export Excel'))+'</button>':'')+'</div></div>';
   const scope=data.scopeLabel==null?'':'<div class="r481-scope">'+esc(data.scopeLabel)+' <button id="r481-clear-scope" class="button compact secondary" type="button">'+
    this.t('清除明细范围','Clear Detail Scope')+'</button></div>';
-  const cellClass=col=>['number','weight','metal','percent'].includes(col.type)?' class="r481-number"':'';
+  const cellClass=col=>['number','weight','metal','percent','money','price'].includes(col.type)?' class="r481-number"':'';
   const table=!total?'<p class="r463-empty">'+this.t('当前筛选条件下暂无记录','No records under the current filters')+'</p>':
    '<div class="r463-table-wrap" tabindex="0" role="region" aria-label="'+esc(this.reportLabel(data.title))+'"><table class="r463-table"><thead><tr>'+
-   columns.map(col=>'<th scope="col"'+cellClass(col)+'>'+esc(this.reportLabel(col.label))+'</th>').join('')+
-   (action?'<th scope="col">'+this.t('操作','Actions')+'</th>':'')+'</tr></thead><tbody>'+
+   columns.map(col=>'<th scope="col"'+cellClass(col)+'>'+(ledger?esc(col.zh)+'<br><span lang="en">'+esc(col.en)+'</span>':esc(this.reportLabel(col.label)))+'</th>').join('')+
+   (action?'<th scope="col">'+(ledger?'操作<br><span lang="en">Actions</span>':this.t('操作','Actions'))+'</th>':'')+'</tr></thead><tbody>'+
    selected.map(row=>'<tr>'+columns.map(col=>'<td'+cellClass(col)+'>'+this.cell(row,col,data)+'</td>').join('')+
-   (action?'<td><a href="'+esc(this.url({tab:'detail',scope:row.scope||null,page:null}))+'">'+this.t('查看明细','View Detail')+'</a></td>':'')+'</tr>').join('')+
+   (ledger?'<td><a href="'+esc(row.href)+'">'+this.t('单据详情','Document Details')+'</a></td>':action?'<td><a href="'+esc(this.url({tab:'detail',scope:row.scope||null,page:null}))+'">'+this.t('查看明细','View Detail')+'</a></td>':'')+'</tr>').join('')+
    '</tbody></table></div>';
   const pager='<div class="r463-pager"><span role="status">'+this.t('共 ','Total ')+total+this.t(' 条',' records')+'</span>'+
    (maximum>1?'<div>'+[[page-1,this.t('上一页','Previous')],[page+1,this.t('下一页','Next')]].filter(([p])=>p>=1&&p<=maximum)

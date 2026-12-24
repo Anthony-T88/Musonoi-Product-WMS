@@ -1073,6 +1073,14 @@
     {
       "version": "268_v495_report_mail_ip_relay.sql",
       "checksum": "f71a49df23449c8d2f5078c52a6943ace7560310b9b68a153ff4ffd51d18a9ef"
+    },
+    {
+      "version": "269_v495_copper_export_ready_dates.sql",
+      "checksum": "4cc868cfe34b18e7e2e9bc91ca21b18ec1c5a535e921aa3dc46887523db9a219"
+    },
+    {
+      "version": "270_v495_copper_export_ledger_sources.sql",
+      "checksum": "b2789fcb357ab17503f38b51cccb1bc0ea76ffe4236a6c54c9ffd7222f80f96f"
     }
   ]
 }

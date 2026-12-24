@@ -1,8 +1,8 @@
 'use strict';
 const D=require('./report-center-data.cjs'),M=require('./management.cjs'),C=require('./control-common.cjs');
-const W=require('./professional-workbook.cjs');
+const W=require('./professional-workbook.cjs'),Ledger=require('./copper-export-ledger.cjs');
 const {englishBase}=require('./languages.cjs');
-const kindNames={shipping:['发运及单证','Shipments & Documents'],movement:['出入库流水','Inventory Movements'],
+const kindNames={[Ledger.kind]:Ledger.title,shipping:['发运及单证','Shipments & Documents'],movement:['出入库流水','Inventory Movements'],
  balance:['收发存与对账','Stock Balance & Reconciliation'],stocktake:['盘点与差异','Inventory Count & Variances'],sales:['销售与履约','Sales & Fulfilment']};
 const names={
  date:['日期','Date','date'],document:['单据号','Document No.'],customer:['客户','Customer'],contract:['合同号','Contract No.'],
@@ -121,11 +121,11 @@ async function parameters(c,input){
  const monthly=kind==='balance'||kind==='sales';
  const from=monthly?month+'-01':C.date(input.from||today.slice(0,8)+'01');
  const to=monthly?(kind==='balance'? [clippedMonth(month),today].sort()[0]:clippedMonth(month)):C.date(input.to||today);
- if(from>to||!['sales','shipping'].includes(kind)&&to>today||(+new Date(to)-+new Date(from))/86400000>366)throw C.error(400,'日期范围无效');
+ if(from>to||!['sales','shipping',Ledger.kind].includes(kind)&&to>today||(+new Date(to)-+new Date(from))/86400000>(kind===Ledger.kind?1096:366))throw C.error(400,'日期范围无效');
  const group=input.group||'date';
  if(!groupKeys.includes(group))throw C.error(400,'发运分组无效');
  const q={kind,from,to,group,month,today};
- for(const key of ['source','kind_filter','status','finding','document','customer','contract','vehicle','lot','scope']){
+ for(const key of ['source','kind_filter','status','finding','document','customer','contract','vehicle','lot','scope','bp','invoice','license']){
   const value=input[key];
   if(value!=null&&value!==''){
    if(typeof value!=='string'||value.length>(key==='scope'?600:160))throw C.error(400,'筛选值无效');
@@ -135,9 +135,10 @@ async function parameters(c,input){
  if(input.warehouse_id)q.warehouse_id=C.uuid(input.warehouse_id);
  return q;
 }
-async function report(c,req,input){
+async function report(c,req,input,{forExport=false}={}){
  const q=await parameters(c,input),kind=q.kind,en=englishBase(req.user.language_code);
  if(required[kind]&&!req.user.permissions.includes(required[kind]))throw C.error(403,'当前账号没有此报表的查询权限');
+ if(kind===Ledger.kind)return Ledger.report(c,req,q,en,{forExport});
  let detail,summary,metric,warehouses=[],traceableFrom=null;
  if(kind==='shipping'){
   detail=dataSourceFilter(await D.shipping(c,req,{...q,contract_no:q.contract}),{...q,kind:null});
@@ -197,6 +198,7 @@ async function report(c,req,input){
   scopeLabel,warehouses,customers:customerOptions,canExport:req.user.permissions.includes('inventory:export')};
 }
 async function workbook(data,req,{summaryOnly=false}={}){
+ if(data.kind===Ledger.kind)return Ledger.workbook(data);
  const ctx=W.make(req),t=ctx.t;
  const product=data.product==='CO_HYDROXIDE'?t('氢氧化钴','Cobalt Hydroxide'):t('阴极铜','Copper Cathodes');
  const subtitle=[product,data.from+' – '+data.to,'MT',data.scopeLabel].filter(Boolean).join('  /  ');
@@ -239,10 +241,10 @@ function register({app,pool,permitted,csrf}){
  const read=permitted('report:read'),exportAllowed=permitted('inventory:export');
  app.get(route,{preHandler:read},req=>M.read(pool,c=>report(c,req,req.query||{})));
  app.post(route+'/export',{preHandler:[read,exportAllowed,csrf]},async(req,reply)=>{
-  const data=await M.read(pool,c=>report(c,req,req.body||{}));
+  const data=await M.read(pool,c=>report(c,req,req.body||{},{forExport:true}));
   const file=await workbook(data,req);
   await C.audit(pool,req,'management_report_export','reports',null,null,{report:data.kind,product:data.product,from:data.from,to:data.to,rows:data.detail.rows.length});
-  return reply.header('Content-Disposition','attachment; filename="'+data.kind+'.xlsx"')
+  return reply.header('Content-Disposition',data.kind===Ledger.kind?Ledger.download():'attachment; filename="'+data.kind+'.xlsx"')
    .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(file);
  });
 }

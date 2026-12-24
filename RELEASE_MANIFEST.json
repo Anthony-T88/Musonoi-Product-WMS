@@ -39,8 +39,8 @@
     },
     {
       "path": "db/migration-baseline.json",
-      "sha256": "1323454653bd0b7d3afa0d65f2b407a7b2f009e6e08ec26c1dcd1e4b533f5f34",
-      "bytes": 40547
+      "sha256": "4fc5b75abb1d4dd8ee8dd45ce41801786e82433e89fae7ef11d3e3a57ef4dfb6",
+      "bytes": 40864
     },
     {
       "path": "db/migration-guards/172-admin-permissions.json",
@@ -1629,7 +1629,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "a8a2ef916c57f4f2a0d9d5d7d0a7b20f81df055681f95a018a807e50620b8c09",
+      "sha256": "93e05a4cf336b9615d5305139f84187b696df65aad1e83f4678964be8bb060a9",
       "bytes": 15481
     },
     {
@@ -1914,13 +1914,13 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "9225be99dfb91ae407e8489eb45cdbf142add53822357e22e99cb9704e50ba59",
+      "sha256": "cff788f5fc143c721cd4df05ffc2a02931c381b87c7fefe9c213d895c166f6cc",
       "bytes": 572
     },
     {
       "path": "dist/reports463.js",
-      "sha256": "b459a3e180522cda3e7ea411fdcf71ff5fff0176f2554221f04e725708d66a5f",
-      "bytes": 13810
+      "sha256": "5e1a9b8751459297cecd5b0dc17c7b3b77ce2500f2bd1d1b5b76ced918fa8a13",
+      "bytes": 15077
     },
     {
       "path": "dist/route-permissions.js",
@@ -1974,7 +1974,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "0d259488fa220e35adaad831e32304e57534e7139df837c92f8157907b15b90e",
+      "sha256": "66e397f4c77bcccd8e3eb2cb105cd407de56f9eb8f94df31bd7efd984178a9d6",
       "bytes": 3080
     },
     {
@@ -2049,8 +2049,8 @@
     },
     {
       "path": "dist/ui463.css",
-      "sha256": "fdcfdc6476d7f4a644a2c1ef8171165301150b660b6896b9f4d6d7eb57b5cd2f",
-      "bytes": 11565
+      "sha256": "6694be7e79d43fc9449d8022e81bd11edd8eb45245e5c92768bd672359d8e5a9",
+      "bytes": 11687
     },
     {
       "path": "dist/ui463.js",
@@ -2579,8 +2579,8 @@
     },
     {
       "path": "docs/uiux/COVERAGE.md",
-      "sha256": "46c2516a3c2f9bbd8814c8d5e46e62204a475ddbd759006591707ee4673d35ef",
-      "bytes": 51510
+      "sha256": "42d15792d553554c60fbf8c628cbc5c3f5f6a8a788de5f57f9ece981d10ff94b",
+      "bytes": 51856
     },
     {
       "path": "docs/uiux/DESIGN.md",
@@ -3179,8 +3179,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "b09585b6e32e92ab9b0537a28602d88eaed827a9d680d2ff5c3c20a1f7bf8eca",
-      "bytes": 36212
+      "sha256": "92fc76633d937ec796449c9976d808ef8fe318bc0026e049041050c714eae556",
+      "bytes": 36895
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -3499,8 +3499,8 @@
     },
     {
       "path": "server/export-licenses.cjs",
-      "sha256": "9fcf21f395b4ef06777a89c2c2d6bc57b743f0db39fdfa22cb8d45f8c58ebb61",
-      "bytes": 28275
+      "sha256": "0d2451a18f55f5c355e58d130ab056a2e86eab5f16b903cc70da54b7b42f6555",
+      "bytes": 29318
     },
     {
       "path": "server/customs-bp-print.cjs",
@@ -3769,18 +3769,18 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "f029f14daa8d0dd14dca5c2d41bd432d8caa35a7db5e7191af828c428710abe4",
-      "bytes": 211
+      "sha256": "ec4252e251dcf333ffdd9c7ebcda8839ef7a0178615ca28c6c28a5eff1bfbcae",
+      "bytes": 219
     },
     {
       "path": "server/report-center-data.cjs",
-      "sha256": "8a485c538a19dd27ece991606374ae36e6dc0d527e62645846406782e007d42c",
-      "bytes": 21302
+      "sha256": "2213542b3afa5fc08378bf7e655c5bac24232fedf4f1fb7d8786a21c12933a8a",
+      "bytes": 21571
     },
     {
       "path": "server/report-center.cjs",
-      "sha256": "9ab4073867f1cd8e112a1be9976a0a9645d95ef7828ba86414ed8d37f06927e0",
-      "bytes": 18524
+      "sha256": "900ab4f94033611fb3641b3bf90505291d8936e7919aafd942b8358c5faf48f1",
+      "bytes": 18866
     },
     {
       "path": "server/report-periods.cjs",
@@ -3994,8 +3994,8 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "f3190b91ec1a42aa3f9fdd9dfe21e56bba8e6e99de1157f7e1b45cea85e1cec0",
-      "bytes": 119716
+      "sha256": "3274e571fbf6876a4e162ffac449c6145f6975e822c03058be4986931a5be52c",
+      "bytes": 120503
     },
     {
       "path": "templates/cobalt-packing-list/FIELD_MAPPING.json",
@@ -4099,8 +4099,8 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "61965326bede80614ba5294e8ebb0097d412c2b0b68f807698dfb4109427e0f7",
-      "bytes": 162855
+      "sha256": "2fc3bb22aafe03aa865bd54f9c360876bbd276de5be0c6475701700196205bd7",
+      "bytes": 165519
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -4169,8 +4169,8 @@
     },
     {
       "path": "tests/release/migrations.test.cjs",
-      "sha256": "8465b2c18000441210f773a1959b7cb89e8c4bcb5208b1665db3afaadf41f348",
-      "bytes": 3357
+      "sha256": "915457aceba993aab379b21c7eb554251c6da47b8f661ccc58e3d6bf6eb08b2a",
+      "bytes": 3365
     },
     {
       "path": "tests/release/pool-reliability.cjs",
@@ -4294,8 +4294,8 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "5f2a6b50720980fc607120c204a5cefa2555d3189ef1b6e274c1bdfc72779eec",
-      "bytes": 41048
+      "sha256": "c934d380d91bd6cf4785a7c59b8f4c24e574b50904042bf56da8183795c59503",
+      "bytes": 41279
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -4309,8 +4309,8 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "4139a4d21121849d946d18062c7815a4966e1fc8b4cfa31ac16bfd6177107073",
-      "bytes": 28088
+      "sha256": "a691538a166515737e81e15886321d658d289c17a74780aaacdbe92eb72e7a36",
+      "bytes": 28263
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -4966,6 +4966,36 @@
       "path": "tests/release/fixtures/report-mail-loopback-tls.cjs",
       "sha256": "e2ca38df10dfcd6ed4b2d362e5751c6d09fdd8c07c315276552cf0e4bd70c4b0",
       "bytes": 4072
+    },
+    {
+      "path": "db/migrations/269_v495_copper_export_ready_dates.sql",
+      "sha256": "4cc868cfe34b18e7e2e9bc91ca21b18ec1c5a535e921aa3dc46887523db9a219",
+      "bytes": 662
+    },
+    {
+      "path": "docs/copper-export-ledger-test.md",
+      "sha256": "785447d7515a657b81f0164a9be067005c641168879a8a6f8560ab9eee125025",
+      "bytes": 2534
+    },
+    {
+      "path": "server/copper-export-ledger.cjs",
+      "sha256": "da052f9210e764ece5b73f0a437c368154fa06f41c7569733945b5f6dda4eeba",
+      "bytes": 23601
+    },
+    {
+      "path": "server/import-copper-ready-dates.cjs",
+      "sha256": "008cfb2a8b682095be8a1c981d4bea3f9c6c13bdb5f4c92e27edafdd479f98f2",
+      "bytes": 8290
+    },
+    {
+      "path": "tests/release/copper-export-ledger.test.cjs",
+      "sha256": "53b685f03e2e27be1e03f983b229c70fa49956e8fae17b8358fe6ed5937189e0",
+      "bytes": 3208
+    },
+    {
+      "path": "db/migrations/270_v495_copper_export_ledger_sources.sql",
+      "sha256": "b2789fcb357ab17503f38b51cccb1bc0ea76ffe4236a6c54c9ffd7222f80f96f",
+      "bytes": 614
     }
   ],
   "sourceFiles": 809,

@@ -1436,6 +1436,14 @@
       "template": "/reports"
     },
     {
+      "key": "report-center-copper-export-ledger",
+      "products": [
+        "CU_CATHODE"
+      ],
+      "state": "copper export ledger filters, bilingual columns and five-sheet export",
+      "template": "/reports"
+    },
+    {
       "key": "report-center-preparation-transfer",
       "products": [
         "CU_CATHODE"

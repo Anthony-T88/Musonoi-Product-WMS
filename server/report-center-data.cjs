@@ -29,8 +29,10 @@ async function historical(c,req,q,transport=false){
 }
 
 async function copperLoads(c,req,q){
- const x=await M.context(c,req,{...q,type:'outbound'},true);
- return M.outbound(c,x);
+ // Stock issue reports use the current posting snapshot; the ledger can select several reporting years.
+ const window=q.kind==='copper-export-ledger'?{from:q.to,to:q.to}:{};
+ const x=await M.context(c,req,{...q,...window,type:'outbound'},true);
+ return q.kind==='copper-export-ledger'?M.outbound(c,{...x,w:{...x.w,from:q.from,to:q.to}}):M.outbound(c,x);
 }
 
 async function shipping(c,req,q){

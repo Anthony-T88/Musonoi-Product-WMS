@@ -61,6 +61,7 @@ html[data-release-ui="46"] .p46-root .r463-page form.r463-filter{padding:0!impor
 
 /* Reports share the list page, filter and table tokens. */
 .r481-report .r463-categories{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(min-width:701px){.r481-report .r463-categories:has(a:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}}
 .r481-report .r463-categories a{display:grid;place-items:center;text-align:center;min-height:var(--uix-control);padding:var(--uix-gap-xs) var(--uix-gap-sm)}
 .r481-report .r463-categories a strong{white-space:normal;text-wrap:balance}
 .r481-report .r463-filter{display:block}

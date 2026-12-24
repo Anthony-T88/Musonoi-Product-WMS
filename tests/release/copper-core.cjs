@@ -929,6 +929,44 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.equal((await c.query(`SELECT count(*)::int n FROM audit_logs
   WHERE entity_id=$1 AND action='export_license_gate_usage_reconciled'
     AND after_data->>'migration'='267_v495_reconcile_copper_license_usage'`,[document.id])).rows[0].n,1);
+
+ const ledgerFilters={kind:'copper-export-ledger',from:today,to:today,vehicle:plate};
+ const ledger=await api('/report-center?'+new URLSearchParams(ledgerFilters));
+ assert.equal(ledger.detail.rows.length,1);
+ assert.equal(ledger.detail.columns.find(col=>col.key==='arrival').label,'到厂日期 / Arrive Date');
+ assert(ledger.detail.columns.every(col=>col.zh&&col.en));
+ assert.equal(Number(ledger.detail.rows[0].net),2.0325);
+ assert.equal(ledger.detail.rows[0].exit,today);
+ assert.equal(ledger.detail.rows[0].pending_fields.ready,'PENDING_ENTRY');
+ assert.equal(ledger.detail.rows[0].capacity!=null,true);
+ assert.equal(ledger.detail.rows[0].arrival,today);
+ assert.equal(ledger.detail.rows[0].agency,agency.name);
+ assert.equal(Number(ledger.detail.rows[0].unitPrice),1234.56);
+ const ledgerFile=await request('/report-center/export','admin',ledgerFilters);
+ assert.equal(ledgerFile.statusCode,200,ledgerFile.body.slice(0,170));
+ const ledgerBook=new(require('exceljs').Workbook)();await ledgerBook.xlsx.load(ledgerFile.rawPayload);
+ assert.deepEqual(ledgerBook.worksheets.map(s=>s.name),['Export License','Lot Preparation','Allocation','Copper General table','BP Tracking']);
+ const ledgerMain=ledgerBook.getWorksheet('Copper General table');
+ assert.equal(ledgerMain.getCell('A1').value,'阴极铜出口总台账 / Copper Cathode Export General Table');
+ assert(!ledgerMain.getRow(3).values.includes('Sampling Bundle No.'));
+ assert.equal(ledgerMain.getCell('X4').value,2.0325);
+ assert.equal(ledgerMain.getCell('Z4').value,Number(ledger.detail.rows[0].capacity));
+ assert.equal(ledgerMain.getCell('S4').result,101.75);
+ assert.equal(ledgerMain.getCell('T4').result,2509.2432);
+ assert.equal(ledgerMain.getCell('U4').result,2610.9932);
+ assert.match(ledgerMain.getCell('T4').formula,/X4\*R4/);
+ assert.equal(ledgerBook.getWorksheet('Export License').getCell('R3').value,2.0325);
+ assert.equal(ledgerBook.getWorksheet('Export License').getCell('X3').value,7497.9675);
+ const importedDate='2026-10-02';
+ await c.query(`INSERT INTO copper_export_ready_dates(project_id,lot_no,invoice_no,arrived_on,weekly_price,weight_limit,agency,source_sha256,source_row)
+  VALUES($1,upper($2),upper($3),$4,12000.75,42,'Original workbook agency',repeat('a',64),12)`,
+  [f.project,ledger.detail.rows[0].lot,ledger.detail.rows[0].invoice,importedDate]);
+ const supplemented=(await api('/report-center?'+new URLSearchParams(ledgerFilters))).detail.rows[0];
+ assert.equal(supplemented.arrival,importedDate);
+ assert.equal(Number(supplemented.unitPrice),12000.75);
+ assert.equal(Number(supplemented.capacity),42);
+ assert.equal(supplemented.agency,'Original workbook agency');
+
  const closed=await licenseAction('CLOSE',{closed_on:today,reference:'Synthetic closure'});
  assert.equal(closed.status,'CLOSED');
  await api(reuse,'admin',{...arrivalBody,version:arrivals[1].version});

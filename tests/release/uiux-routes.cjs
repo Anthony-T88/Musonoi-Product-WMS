@@ -226,6 +226,7 @@ function pages(ids){
  }
  for(const kind of ['shipping','movement','balance','stocktake','sales'])
   add('report-center-'+kind,'/reports',BOTH,{query:'?kind='+kind,state:kind});
+ add('report-center-copper-export-ledger','/reports',[CU],{query:'?kind=copper-export-ledger',state:'copper export ledger filters, bilingual columns and five-sheet export'});
  add('report-center-preparation-transfer','/reports',[CU],{query:'?kind=movement&kind_filter=PREPARATION_TRANSFER',state:'preparation transfer filter'});
  add('report-center-historical-shipping','/reports',BOTH,{query:'?kind=shipping&tab=detail&source=HISTORICAL',state:'historical documents in shipping detail'});
  add('report-center-historical-movement','/reports',BOTH,{query:'?kind=movement&tab=detail&source=HISTORICAL',state:'historical document numbers in movement detail'});

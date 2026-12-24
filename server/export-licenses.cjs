@@ -329,4 +329,17 @@ async function pending(c,req){
  return rows;
 }
 
-module.exports={register,allowed,record,assertCapacity,decimal,detail,pending};
+async function forCopperLedger(c,req,numbers){
+ if(!numbers.length||!req.user.permissions.includes(read))return [];
+ const {rows:records}=await c.query('SELECT to_jsonb(license) data FROM ('+projection+` WHERE l.product_code='CU_CATHODE'
+  AND upper(btrim(l.license_no))=ANY($2::text[]) AND ${scope()} ORDER BY l.license_no,l.id) license`,[req.user.id,numbers]);
+ const rows=records.map(record=>record.data);
+ if(!rows.length)return rows;
+ const extensions=(await c.query(`SELECT license_id,array_agg(result->>'extension_on' ORDER BY
+  (result->>'extension_on')::date,reviewed_at) extension_dates FROM export_license_actions
+  WHERE license_id=ANY($1::uuid[]) AND action='EXTEND' AND decision='APPROVED'
+    AND coalesce(result->>'extension_on','') ~ '^\\d{4}-\\d{2}-\\d{2}$' GROUP BY license_id`,[rows.map(row=>row.id)])).rows;
+ const byId=new Map(extensions.map(row=>[row.license_id,row.extension_dates]));
+ return rows.map(row=>({...row,extension_dates:byId.get(row.id)||[row.extension_on].filter(Boolean)}));
+}
+module.exports={register,allowed,record,assertCapacity,decimal,detail,pending,forCopperLedger};
