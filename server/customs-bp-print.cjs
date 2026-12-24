@@ -17,11 +17,28 @@ const declarationFields=[
 ];
 const sheetTitle=snapshot=>(snapshot.template_title||'BULLETIN DE PESAGE / WEIGHTING SHEET')+' : N°'+snapshot.number;
 const line=value=>'<span class="bp-line">'+escape(value)+'</span>';
+function outputWeights(snapshot){
+ const fields=['net_mt','gross_mt'];
+ const rows=snapshot.rows.map(row=>{
+  const rounded={...row};
+  for(const key of fields){
+   const value=row[key];
+   rounded[key]=value==null||value===''?null:T.fixed(T.scaled(value,3),3);
+  }
+  return rounded;
+ });
+ const total={...snapshot.total};
+ for(const key of fields){
+  total[key]=rows.some(row=>row[key]===null)?null:
+   T.fixed(rows.reduce((sum,row)=>sum+T.scaled(row[key],3),0n),3);
+ }
+ return {rows,total};
+}
 const value=(row,key)=>{
  const field=row[key];
  if(field==null||field==='')return '';
  if(!key.endsWith('_mt'))return field;
- return T.fixed(T.scaled(field,3),3).replace(/\B(?=(\d{3})+\.)/g,',');
+ return field.replace(/\B(?=(\d{3})+\.)/g,',');
 };
 function table(rows,total,signatureDate){
  const head=columns.map(([label])=>'<th scope="col">'+line(label)+'</th>').join('');
@@ -37,7 +54,8 @@ function table(rows,total,signatureDate){
   '<tbody class="bp-closing">'+(vehicles.at(-1)||'')+totals+signature+'</tbody></table>';
 }
 function content(snapshot){
- const {header:h,rows,total}=snapshot;
+ const {header:h}=snapshot;
+ const {rows,total}=outputWeights(snapshot);
  const identification=companyFields.map(([label,key])=>[label,h[key]])
   .filter(([,field])=>field).map(([label,field])=>'<p>'+line((label?label+': ':'')+field)+'</p>').join('');
  const details=pairs=>'<dl>'+pairs.map(([label,key])=>'<div><dt>'+line(label+':')+'</dt><dd>'+
@@ -56,4 +74,4 @@ function html(snapshot,auto=false){
   '<script src="/customs-bp-print.js?rev='+rev+'"></script></body></html>';
 }
 
-module.exports={html,content,columns,companyFields,declarationFields,sheetTitle};
+module.exports={html,content,columns,companyFields,declarationFields,sheetTitle,outputWeights};

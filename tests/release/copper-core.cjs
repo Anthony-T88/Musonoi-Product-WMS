@@ -1240,11 +1240,14 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   const bpExcel=new(require('exceljs').Workbook)();
   await bpExcel.xlsx.load((await request(returnedBP+'/excel')).rawPayload);
   const bpExcelValues=bpExcel.worksheets[0].getSheetValues().flat();
-  assert(bpExcelValues.includes(2.0375));
+  assert(bpExcelValues.includes(2.038));
+  assert(!bpExcelValues.includes(2.0375));
   assert(bpExcelValues.includes(2.04));
   const priorExcel=new(require('exceljs').Workbook)();
   await priorExcel.xlsx.load((await request(returnedBP+'/excel?revision=1')).rawPayload);
-  assert(priorExcel.worksheets[0].getSheetValues().flat().includes(Number(bpRows[0].net_mt)));
+  const tonnes=require('../../dist/tonnes.js');
+  const priorNet=Number(tonnes.fixed(tonnes.scaled(bpRows[0].net_mt,3),3));
+  assert(priorExcel.worksheets[0].getSheetValues().flat().includes(priorNet));
   assert.match((await request(returnedBP+'/print?revision=2')).body,/Mokambo/);
   const keepRequest=await api(correctionBase,'admin',{...returnRequest,loading_id:nextLoad.id,version:postedAgain.version,
    details:{return_target:'PREPARED',physical_return_verified:true,physical_evidence:'Synthetic physical return to the original preparation slot'}});

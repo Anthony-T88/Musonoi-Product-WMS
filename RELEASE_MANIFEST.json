@@ -3179,8 +3179,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "665522d1ec75c1b315d516b61460c52feaf5f1af6db127d1c57ba8ccac743386",
-      "bytes": 35884
+      "sha256": "b09585b6e32e92ab9b0537a28602d88eaed827a9d680d2ff5c3c20a1f7bf8eca",
+      "bytes": 36212
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -3504,13 +3504,13 @@
     },
     {
       "path": "server/customs-bp-print.cjs",
-      "sha256": "c6b2c830147bc79fa0fab4583f8c933c352093d75c85fd4117feebde6e40500a",
-      "bytes": 4120
+      "sha256": "2855ab9aa4eda6f22ed1e985c48cd0fdc6e26933779a7a6c143b655313a68bad",
+      "bytes": 4640
     },
     {
       "path": "server/customs-bp-excel.cjs",
-      "sha256": "3bd8a2f4caae0baa2419306a9d60f6b3d1e7085b3de51cfd4ae0abb268987ddb",
-      "bytes": 10190
+      "sha256": "00308e72326b05413340aa5435dcc467b393fa4dfae39c1ffc732d562964fe37",
+      "bytes": 10256
     },
     {
       "path": "server/customs-bp.cjs",
@@ -3994,7 +3994,7 @@
     },
     {
       "path": "SOURCE_MANIFEST.json",
-      "sha256": "724f7024ef38d521a3a81629ba6121ce2ab9592df70895ba12417dc6ce91886a",
+      "sha256": "f3190b91ec1a42aa3f9fdd9dfe21e56bba8e6e99de1157f7e1b45cea85e1cec0",
       "bytes": 119716
     },
     {
@@ -4099,13 +4099,13 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "f89710871c35bc707ef11ab8de22274d02fe46bdfc69a165cd9b9f040d68e14f",
-      "bytes": 162705
+      "sha256": "61965326bede80614ba5294e8ebb0097d412c2b0b68f807698dfb4109427e0f7",
+      "bytes": 162855
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
-      "sha256": "dacbf9c86755422f4e6d3d5d6787fe6c271c706317489a78b64504681fc46192",
-      "bytes": 2478
+      "sha256": "a4121068aeecad2344a926b789dae3ca9d13a0f119f9184871f8affebba9a3a8",
+      "bytes": 4019
     },
     {
       "path": "tests/release/bp-lot-revision.cjs",

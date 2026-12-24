@@ -2,7 +2,7 @@
 
 const fs=require('node:fs'),path=require('node:path'),Excel=require('exceljs');
 const {longDate,DownloadNames}=require('../dist/business-time.js');
-const {columns,companyFields,declarationFields,sheetTitle}=require('./customs-bp-print.cjs');
+const {columns,companyFields,declarationFields,sheetTitle,outputWeights}=require('./customs-bp-print.cjs');
 
 const mm=value=>value*72/25.4;
 const pixels=value=>Math.floor(value*96/25.4);
@@ -181,7 +181,8 @@ function pageBreaks(sheet,last,rows){
  }
 }
 
-async function workbook(snapshot){
+async function workbook(source){
+ const snapshot={...source,...outputWeights(source)};
  const short=snapshot.rows.length<=10;
  const height=sheet=>sheet.getRows(1,sheet.rowCount).reduce((sum,row)=>sum+row.height,0);
  let document=draw(snapshot,short);
