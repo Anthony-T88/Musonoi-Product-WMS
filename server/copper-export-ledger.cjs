@@ -5,6 +5,7 @@ const C=require('./control-common.cjs');
 const T=require('../dist/tonnes.js');
 const {DownloadNames}=require('../dist/business-time.js');
 const licenses=require('./export-licenses.cjs');
+const {steps:clearanceSteps}=require('./copper-clearance-operations.cjs');
 const Excel=require('exceljs');
 
 const product='CU_CATHODE',kind='copper-export-ledger';
@@ -34,13 +35,7 @@ const main=[
  column('sheets','片数','Sheets Qty','number'),column('net','净重（MT）','Net Weight (MT)','weight'),
  column('gross','毛重（MT）','Gross Weight (MT)','weight'),column('capacity','车辆载重（MT）','Weight Limits(MT)','weight'),
  column('road','道路货运清单','Road Manifest'),column('cvee','CVEE 单证','CVEE'),column('agency','清关代理','Agency'),
- column('exportLab','出口实验室','Lab'),column('monthlyPrice','资源税月价','Monthly Price($)','money'),
- column('taxBase','计税基础','Tax Base($)','money'),column('tax','资源税','Total Tax($)','money'),
- column('central','中央政府','Central Government','money'),column('centralPct','中央政府分配比例','Central Government Share (%)'),
- column('lualaba','卢阿拉巴省政府','Lualaba Government','money'),column('lualabaPct','卢阿拉巴省政府分配比例','Lualaba Government Share (%)'),
- column('local','地方部门','Local Department','money'),column('localPct','地方部门分配比例','Local Department Share (%)'),
- column('future','未来基金','Future Funds','money'),column('futurePct','未来基金分配比例','Future Funds Share (%)'),
- column('compensation','补偿基金','Compensation Fund','money'),column('compensationPct','补偿基金分配比例','Compensation Fund Share (%)'),
+ column('exportLab','出口实验室','Lab'),
  column('settlementLab','结算实验室','Lab'),column('certificate','证书号','Certificate No.'),
  column('provisional','暂定发票号','Provisional Invoice number'),column('provisionalPrice','暂定单价','Unit Price (M-1)','money'),
  column('provisionalAmount','暂定金额','Total Amount of Provisional Invoice','money'),column('payment','付款日期','Payment Date','date'),
@@ -48,7 +43,7 @@ const main=[
  column('finalPrice','最终单价','Unit Price (M+1)','money'),column('finalAmount','最终金额','Amount of Final Invoice/Credit Note','money'),
  column('finalPayment','最终付款日期','Payment Date','date'),column('settlement','结算总额','Total Amount','money')
 ];
-const screenKeys=['date','arrival','loadDate','ready','bp','lot','month','customer','invoice','license','vehicle','qty','net','gross','unitPrice','freight','goods','amount','capacity','agency','exit'];
+const screenKeys=['date','arrival','loadDate','ready','bp','lot','month','customer','invoice','license','vehicle','qty','net','gross','unitPrice','freight','goods','amount','capacity','container','agency','exit'];
 const screen=[...main,column('date','正式出库日期','Stock Issue Date','date'),column('exit','实际出厂日期','Actual Gate Exit','date')];
 const licenseCols=[
  ['serial','序号','No.','number'],['submission','提交编号','Sub. No.'],['applied_on','申请日期','Apply Date','date'],
@@ -69,11 +64,12 @@ const allocationCols=[
 ].map(args=>column(...args));
 const bpCols=[
  ['bp','BP号','BP No.'],['agency','清关代理','Agency'],['customer','买方','Buyer'],['trips','车次','Truck Qty','number'],
- ['lots','批次号','Lot No.'],['loadDate','装车日期','Loaded Date','date'],['declared','申报发送日期','Declaration Sent Date','date'],
+ ['loadDate','装车日期','Loaded Date','date'],['declared','申报发送日期','Declaration Sent Date','date'],
+ ['labDate','实验室证书接收日期','Lab Certificate Date','date'],
  ['loaded','装车情况','Loaded'],['printed','BP 申报','BP Declaration'],['cgw','CGW 证书','CGW Certificate'],
  ['royalty','资源税申报','Royalty Tax Declaration'],['gu','GU 单证','GU'],['ex1','EX1 单证','EX1'],
  ['lg','LG/BAE/BS 单证','LG/BAE/BS'],['eSeal','电子铅封','E-Seal'],
- ['released','单证放行日期','Document Release Date','date'],['exit','车辆出厂日期','Truck Departure Date','date'],
+ ['ready','清关文件备妥日期','Clearance Documents Ready Date','date'],['exit','车辆出厂日期','Truck Departure Date','date'],
  ['received','电子铅封签收','E-Seal Receipt'],['buyerPeriod','买方清关时长（天）',"Buyer's Clearance Period (Day)",'number'],
  ['agencyPeriod','代理清关时长（工作日）',"Agency's Clearance Period (Working Day)",'number'],
  ['demurrage','滞期费','Demurrage Fee','money'],['agencyDemurrage','代理滞期费','Agency Demurrage Fee','money']
@@ -82,7 +78,7 @@ const bpCols=[
 async function online(c,ids){
  if(!ids.length)return new Map();
  const {rows}=await c.query(`SELECT l.id,l.customer_id,a_customer.project_id,a.arrived_at,dispatch.capacity_tonnes::text capacity,
-  wms_outbound_transport(l.id,false)->>'container_no' container,
+  nullif(btrim(a.container_no),'') container,
   bp.documents,gate.actual_exit_at,rev.snapshot,details.sheets,details.lots
  FROM loading_orders l
  JOIN copper_customers a_customer ON a_customer.id=l.customer_id
@@ -112,7 +108,8 @@ async function online(c,ids){
 
 async function history(c,ids){
  if(!ids.length)return new Map();
- const {rows}=await c.query(`SELECT d.id,b.project_id,d.source_facts,weights.sheets,dispatch.capacity_tonnes::text capacity,arrival.arrived_at
+ const {rows}=await c.query(`SELECT d.id,b.project_id,d.source_facts,weights.sheets,dispatch.capacity_tonnes::text capacity,arrival.arrived_at,
+  nullif(btrim(arrival.container_no),'') container
  FROM historical_movement_documents d JOIN historical_backfills b ON b.source_id=d.id
  LEFT JOIN historical_sales_dispatch_links link ON link.source_id=d.id
  LEFT JOIN sales_dispatch_vehicles dispatch ON dispatch.id=link.cu_dispatch_id AND dispatch.cancelled_at IS NULL
@@ -153,16 +150,22 @@ async function shipmentRows(c,req,q){
  const selected=source.filter(row=>['customer','lot','vehicle','invoice','license'].every(field=>matches(row[field],q[field])));
  const live=await online(c,unique(selected.filter(row=>row.source==='ONLINE').map(row=>row.trip)));
  const archived=await history(c,unique(selected.map(row=>row.sourceId)));
+ const {rows:progress}=live.size?await c.query('SELECT loading_id,lot_key,dates,steps FROM copper_clearance_progress WHERE loading_id=ANY($1::uuid[])',
+  [[...live.keys()]]):{rows:[]};
+ const byLot=new Map(progress.map(row=>[JSON.stringify([row.loading_id,row.lot_key]),row]));
  const supplement=await sourceInputs(c,unique([...live.values(),...archived.values()].map(row=>row.project_id)),unique(selected.map(row=>key(row.lot))));
  return selected.map(row=>{
   const current=row.source==='ONLINE',info=(current?live.get(row.trip):archived.get(row.sourceId))||{};
   const proof=info.source_facts||{},project=info.project_id;
   const imported=supplement.get(JSON.stringify([project,key(row.lot),key(row.invoice)]))||{};
+  const clearance=current?byLot.get(JSON.stringify([row.trip,key(row.lot)])):null;
+  const dates=clearance?.dates||{};
   const bpDocuments=info.documents||[];
   const bp=unique(bpDocuments.map(item=>item.number)).join(' / ')||proof.bp_number||null;
   const agency=imported.agency||unique(bpDocuments.map(item=>item.agency)).join(' / ')||null;
-  return {...row,project,bp,bpDocuments,agency,importedAgency:imported.agency,ready:imported.ready_on,
-   arrival:imported.arrived_on||date(info.arrived_at),container:info.container||proof.container_no||null,
+  return {...row,project,bp,bpDocuments,agency,importedAgency:imported.agency,ready:Object.hasOwn(dates,'ready')?dates.ready:imported.ready_on,
+   declared:dates.declared,labDate:dates.labDate,clearanceSteps:clearance?.steps||{},
+   arrival:imported.arrived_on||date(info.arrived_at),container:info.container,
    capacity:imported.weight_limit??info.capacity,exit:date(info.actual_exit_at),
    sheets:!current||info.lots===1?info.sheets:null,...amounts(row,imported.weekly_price??invoicePrice(row,info))};
  }).filter(row=>matches(row.bp,q.bp));
@@ -203,8 +206,12 @@ function tracking(rows){
  const dates=(items,name,pick)=>items.every(row=>row[name])?items.map(row=>row[name]).sort().at(pick):null;
  return [...groups.values()].map(({bp,rows})=>({bp,agency:unique(rows.map(row=>row.importedAgency||row.bpDocuments.find(doc=>doc.number===bp)?.agency)).join(' / '),
   customer:unique(rows.map(row=>row.customer)).join(' / '),trips:rows.every(row=>row.trip)?unique(rows.map(row=>row.trip)).length:null,
-  lots:unique(rows.map(row=>row.lot)).join(', '),loadDate:dates(rows,'loadDate',0),exit:dates(rows,'exit',-1),
-  loaded:rows.every(row=>row.loadDate)?'Yes':null}));
+  loadDate:dates(rows,'loadDate',0),declared:dates(rows,'declared',-1),labDate:dates(rows,'labDate',-1),
+  ready:dates(rows,'ready',-1),exit:dates(rows,'exit',-1),
+  ...Object.fromEntries(clearanceSteps.map(step=>{
+   const completed=rows.filter(row=>step==='loaded'&&!Object.hasOwn(row.clearanceSteps,step)?!!row.loadDate:row.clearanceSteps[step]===true).length;
+   return [step,completed===rows.length?'Yes':completed?completed+'/'+rows.length:null];
+  }))}));
 }
 
 async function report(c,req,q,en,{forExport=false}={}){
@@ -226,7 +233,7 @@ async function report(c,req,q,en,{forExport=false}={}){
    {label:en?'Gross (MT)':'毛重（MT）',value:allWeight(rows,'gross'),type:'weight'}],
   labels:{},pendingLabels:{PENDING_ENTRY:missing[+en]},canExport:req.user.permissions.includes('inventory:export')};
  if(forExport)result.ledger={shipments:rows,allocations,plans,licenseBook:book.filter(row=>rows.some(s=>s.project===row.project_id&&key(s.license)===key(row.license_no))),
-  bpTracking:tracking(rows),en};
+  bpTracking:tracking(rows),today:q.today,en};
  return result;
 }
 
@@ -298,7 +305,7 @@ function lotSummary(allocations,plans,months){
 }
 
 async function workbook(data){
- const {shipments,allocations,plans,licenseBook,bpTracking,en}=data.ledger,pending=missing[+en];
+ const {shipments,allocations,plans,licenseBook,bpTracking,today,en}=data.ledger,pending=missing[+en];
  const book=new Excel.Workbook();
  const licenses=licenseBook.map((row,i)=>({...row,serial:i+1,extension1:row.extension_dates[0],extension2:row.extension_dates[1],
   extraExtensions:row.extension_dates.slice(2).join(', ')||null}));
@@ -314,11 +321,11 @@ async function workbook(data){
  sheet(book,'Allocation',allocationCols,allocations.map(row=>({...row,sampled:yesNo(row.sampled),stored:yesNo(row.stored)})),pending);
  const ws=sheet(book,'Copper General table',[...main, ...screen.slice(main.length),
   column('packing','装箱单号','Packing List No.'),column('source','来源','Source')],shipments,pending,
-  {headerRow:3,blank:['centralPct','lualabaPct','localPct','futurePct','compensationPct']});
+  {headerRow:3});
  const position=key=>main.findIndex(col=>col.key===key)+1;
  const sections=[['serial','capacity','装车 / Loading'],['road','cvee','CVEE 与道路货运清单 / CVEE & Road Manifest'],
   ['agency','exportLab','清关代理与出口实验室 / Agency & Export Lab'],
-  ['monthlyPrice','compensationPct','资源税 / Resource Tax Stage'],['settlementLab','certificate','结算实验室 / Settlement Lab Stage'],
+  ['settlementLab','certificate','结算实验室 / Settlement Lab Stage'],
   ['provisional','settlement','收款 / Receiving Payments']];
  for(const [from,to,label] of sections){
   ws.mergeCells(2,position(from),2,position(to));
@@ -340,7 +347,8 @@ async function workbook(data){
   formula('goods',['net','unitPrice'],(net,price)=>net+'*'+price);
   formula('amount',['goods','freight'],(goods,freight)=>goods+'+'+freight);
  }
- sheet(book,'BP Tracking',bpCols,bpTracking,pending);
+ const bpSheet=sheet(book,'BP Tracking',bpCols,bpTracking,pending);
+ require('./copper-export-bp-periods.cjs').write(bpSheet,bpCols,bpTracking,today||data.to,pending);
  return Buffer.from(await book.xlsx.writeBuffer());
 }
 

@@ -1,0 +1,29 @@
+.clearance-workspace,.clearance-workspace .wms-section,.clearance-workspace .clearance-group{min-width:0;max-width:100%}
+.clearance-workspace .table-scroll{display:block;max-width:100%;width:100%;overflow-x:auto}
+.clearance-workspace .business-toolbar{display:flex;flex-wrap:wrap;gap:var(--uix-gap-xs);min-width:0}
+.clearance-workspace [data-clearance-filter] label{min-width:0}
+.clearance-workspace .clearance-group{border:var(--uix-border-width) solid var(--uix-border);border-radius:var(--uix-radius);padding:var(--uix-gap-sm);margin-block:var(--uix-gap-sm)}
+.clearance-workspace .clearance-group h2{overflow-wrap:anywhere}
+.clearance-workspace .clearance-steps,.clearance-workspace .clearance-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));gap:var(--uix-gap-xs);margin-block:var(--uix-gap-sm)}
+.clearance-workspace .clearance-step{padding:var(--uix-gap-xs);border:var(--uix-border-width) solid var(--uix-border);border-radius:var(--uix-radius);text-align:center;background:var(--uix-soft)}
+.clearance-workspace .clearance-step.done{background:var(--uix-success-soft);color:var(--uix-success)}
+.clearance-workspace .clearance-step.partial{background:var(--uix-warning-soft);color:var(--uix-warning)}
+.clearance-workspace .clearance-step small{display:block}
+.clearance-workspace progress{max-width:6rem;accent-color:var(--uix-brand)}
+.clearance-workspace dialog{width:min(43rem,calc(100vw - 1.5rem));max-height:90vh;padding:var(--uix-gap);border:var(--uix-border-width) solid var(--uix-border);border-radius:var(--uix-radius);color:var(--uix-text);background:var(--uix-surface)}
+.clearance-workspace dialog::backdrop{background:#23382d66}
+.clearance-workspace dialog p{overflow-wrap:anywhere}
+.clearance-workspace dialog .clearance-fields{grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr))}
+.clearance-workspace dialog .clearance-fields select,.clearance-workspace dialog .clearance-fields input[type=date]{width:100%}
+.clearance-print{font:14px/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#23382d;margin:0;padding:20px}
+.clearance-print main{max-width:980px;margin:auto}
+.clearance-print header{text-align:center;border-bottom:2px solid #256447;padding:10px}
+.clearance-print h1{margin:8px 0;font-size:24px}
+.clearance-print table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center}
+.clearance-print th,.clearance-print td,.clearance-signatures section{border:1px solid #77857a;padding:8px;overflow-wrap:anywhere}
+.clearance-print thead{display:table-header-group}
+.clearance-print tr,.clearance-signatures{break-inside:avoid}
+.clearance-signatures{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+@page clearance-release{size:A4;margin:12mm}
+.clearance-print{page:clearance-release}
+@media print{.clearance-print{padding:0}.clearance-print button{display:none}}

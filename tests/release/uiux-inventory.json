@@ -11,7 +11,7 @@
       "^\\/customers\\/contracts\\/(new|[0-9a-f-]{36}\\/edit)$",
       "^\\/customers\\/master-data$",
       "^\\/customers\\/master-data\\/(customers|batches|warehouses|yards|locations)\\/([^/]+)$",
-      "^\\/customs(?:\\/(?:bp|templates|packing-list(?:\\/[0-9a-f-]{36})?))?$",
+      "^\\/customs(?:\\/(?:bp|clearance-files|release-files|templates|packing-list(?:\\/[0-9a-f-]{36})?))?$",
       "^\\/export-licenses(?:\\/(?:new|[0-9a-f-]{36}(?:\\/edit)?))?$",
       "^\\/export-shipments$",
       "^\\/export-shipments\\/([0-9a-f-]{36})$",
@@ -92,7 +92,7 @@
       "^\\/customers\\/contracts\\/(new|[0-9a-f-]{36}\\/edit)$",
       "^\\/customers\\/master-data$",
       "^\\/customers\\/master-data\\/(customers|batches|warehouses|yards|locations)\\/([^/]+)$",
-      "^\\/customs(?:\\/(?:bp|templates|packing-list(?:\\/[0-9a-f-]{36})?))?$",
+      "^\\/customs(?:\\/(?:bp|clearance-files|release-files|templates|packing-list(?:\\/[0-9a-f-]{36})?))?$",
       "^\\/export-licenses(?:\\/(?:new|[0-9a-f-]{36}(?:\\/edit)?))?$",
       "^\\/export-shipments$",
       "^\\/export-shipments\\/([0-9a-f-]{36})$",
@@ -977,6 +977,22 @@
       ],
       "state": "pending lots, default BP template with issuer details and scoped template controls",
       "template": "/customs/bp"
+    },
+    {
+      "key": "customs-clearance-files",
+      "products": [
+        "CU_CATHODE"
+      ],
+      "state": "BP date and progress entry with group totals",
+      "template": "/customs/clearance-files"
+    },
+    {
+      "key": "customs-release-files",
+      "products": [
+        "CU_CATHODE"
+      ],
+      "state": "select ready lots and view release handover archive",
+      "template": "/customs/release-files"
     },
     {
       "key": "customs-bp-archive",

@@ -5,9 +5,12 @@ window.CustomsWorkspace={
  can:p=>CurrentUser.permissions.includes(p),
  bpPermission(){return ['customs:bp','customs:bp-template'].find(p=>this.can(p));},
  permission(){return ['load:read',this.bpPermission(),'packing-template:write'].find(p=>p&&this.can(p));},
- pagePermission(path){return path==='/customs'?this.permission():{bp:this.bpPermission(),packing:'load:read',templates:'packing-template:write'}[this.tab(path)];},
+ pagePermission(path){return path==='/customs'?this.permission():{bp:this.bpPermission(),packing:'load:read',templates:'packing-template:write',
+  clearance:ProductContext.isCopper()?'customs:bp':null,release:ProductContext.isCopper()?'customs:bp':null}[this.tab(path)];},
  base(){return (ProductContext.isCopper()?'':'/cobalt')+'/customs';},
  tab(path){
+  if(path==='/customs/clearance-files')return 'clearance';
+  if(path==='/customs/release-files')return 'release';
   if(path.startsWith('/customs/templates'))return 'templates';
   if(path.startsWith('/customs/packing-list'))return 'packing';
   return 'bp';
@@ -15,7 +18,9 @@ window.CustomsWorkspace={
  nav(tab){
   const t=this.t,options=[
    ['packing',this.can('load:read')?'/customs/packing-list':'/customs/templates','商业发票与装箱单','Commercial Invoice & Packing List',this.can('load:read')||this.can('packing-template:write')],
-   ['bp','/customs/bp','BP表','BP Sheet',!!this.bpPermission()]
+   ['bp','/customs/bp','BP表','BP Sheet',!!this.bpPermission()],
+   ['clearance','/customs/clearance-files','清关文件管理','Clearance Document Management',ProductContext.isCopper()&&this.can('customs:bp')],
+   ['release','/customs/release-files','放车文件管理','Vehicle Release Document Management',ProductContext.isCopper()&&this.can('customs:bp')]
   ];
   return '<nav class="business-toolbar" aria-label="'+t('清关单据导航','Customs Documents Navigation')+'" data-customs-nav data-no-i18n>'+
    options.filter(x=>x[4]).map(([key,url,zh,en])=>'<a class="button secondary" href="'+url+'"'+
@@ -211,6 +216,7 @@ window.CustomsWorkspace={
   const tab=this.tab(path),required=this.pagePermission(path),t=this.t;
   if(!this.can(required))throw Object.assign(Error(t('当前账号没有此页面权限','This account does not have permission for this page')),{statusCode:403});
   if(path==='/customs/bp')return CustomsBP.open();
+  if(tab==='clearance'||tab==='release')return CustomsClearance.render(tab);
   if(path==='/customs/templates'){
    await UnifiedOutbound.templates();
   }else if(path==='/customs/packing-list')return this.packing();
@@ -226,7 +232,7 @@ window.CustomsWorkspace={
   this.decorate(tab);
  },
  install(){
-  Router.add(/^\/customs(?:\/(?:bp|templates|packing-list(?:\/[0-9a-f-]{36})?))?$/,()=>this.render(location.pathname));
+  Router.add(/^\/customs(?:\/(?:bp|clearance-files|release-files|templates|packing-list(?:\/[0-9a-f-]{36})?))?$/,()=>this.render(location.pathname));
   RoutePermissions.register('customs',path=>/^\/customs(?:\/|$)/.test(path),path=>this.pagePermission(path)||'customs:bp');
   const previous=Router.performShow.bind(Router);
   Router.performShow=async(...args)=>{

@@ -53,3 +53,30 @@ test('Every export ledger worksheet has bilingual column headers',async()=>{
  assert.equal(book.getWorksheet('Copper General table').getCell('B3').value,'到厂日期'+String.fromCharCode(10)+'Arrive Date');
  assert.equal(book.getWorksheet('Lot Preparation').getCell('D2').value,'2025年12月'+String.fromCharCode(10)+'2025-12');
 });
+
+test('BP Tracking uses shared readiness and starts agency working days at the lab certificate',async()=>{
+ const {workbook}=require('../../server/copper-export-ledger.cjs');
+ const {calculate}=require('../../server/copper-export-bp-periods.cjs');
+ const finished={bp:'BP-TEST',loadDate:'2026-12-01',declared:'2026-12-02',labDate:'2026-12-04',ready:'2026-12-22',trips:2};
+ const open={bp:'BP-OPEN',loadDate:'2026-12-20',labDate:null,ready:null,trips:1};
+ assert.deepEqual(calculate(finished,'2026-12-25'),{buyerPeriod:22,agencyPeriod:13,demurrage:5000,agencyDemurrage:3500});
+ assert.deepEqual(calculate(open,'2026-12-25'),{buyerPeriod:6,agencyPeriod:null,demurrage:0,agencyDemurrage:null});
+ assert.equal(calculate({labDate:'2026-12-24',ready:'2026-12-28'},'2026-12-31').agencyPeriod,2);
+ assert.equal(calculate({labDate:'2027-01-04',ready:'2027-01-08'},'2027-01-08').agencyPeriod,null);
+ const bytes=await workbook({from:'2026-12-01',to:'2026-12-31',
+  ledger:{shipments:[],allocations:[],plans:[],licenseBook:[],bpTracking:[finished,open],today:'2026-12-25',en:false}});
+ const excel=new Excel.Workbook();
+ await excel.xlsx.load(bytes);
+ const main=excel.getWorksheet('Copper General table');
+ assert(!main.getRow(3).values.some(v=>/Tax Stage|Tax Base|Monthly Price|Compensation Fund/.test(v)));
+ const sheet=excel.getWorksheet('BP Tracking'),head=sheet.getRow(2).values;
+ assert(!head.includes('批次号\nLot No.'));
+ const declared=head.indexOf('申报发送日期\nDeclaration Sent Date');
+ assert.equal(head[declared+1],'实验室证书接收日期\nLab Certificate Date');
+ assert(head.includes('清关文件备妥日期\nClearance Documents Ready Date'));
+ const byTitle=(keyword,row)=>sheet.getRow(row).getCell(head.findIndex(label=>label?.includes(keyword)));
+ assert.match(byTitle("Agency's Clearance Period",3).formula,/NETWORKDAYS\(G3,P3,/);
+ assert.equal(byTitle("Agency's Clearance Period",3).result,13);
+ assert.equal(byTitle('Agency Demurrage Fee',3).result,3500);
+ assert.equal(byTitle('Agency Demurrage Fee',4).result,'待补录');
+});

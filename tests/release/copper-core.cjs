@@ -132,7 +132,7 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    assert(conflict.error.includes(plate));
    assert(conflict.error.includes('Synthetic CU-AUDIT'));
   }
-  const body=i?{...arrivalBody,trailer_one:'RC3-ALT-'+seq,driver_name:'Alternate Driver '+seq,passport_no:'Alternate Passport '+seq}:arrivalBody;
+  const body=i?{...arrivalBody,trailer_one:'RC3-ALT-'+seq,driver_name:'Alternate Driver '+seq,passport_no:'Alternate Passport '+seq}:{...arrivalBody,container_no:'DEMO-CONTAINER-'+seq};
   arrivals.push(await api(url,'admin',body));
  }
  const books='/export-permits/record-books',newBook=(kind,value,fields={})=>api(books,'sales_operator',{contract_id:contract.id,kind,value,...fields});
@@ -886,6 +886,38 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert.match(gatePrintCopy.headers['content-disposition'],/-print\.xlsx/);
  assert.equal(crypto.createHash('sha256').update(gateOriginal.rawPayload).digest('hex'),issued.revisions[0].file_sha256);
  assert.deepEqual(gatePrintCopy.rawPayload,gateOriginal.rawPayload,'New Excel permits are already set to print on one page');
+
+ const clearanceBase='/customs/clearance-files',releaseBase='/customs/release-files',clearancePath=clearanceBase+'/'+bpDoc.id;
+ const clearanceQuery=clearanceBase+'?'+new URLSearchParams({bp:bpDoc.document_no});
+ const clearanceGroup=async()=>(await api(clearanceQuery)).groups.find(group=>group.id===bpDoc.id);
+ const pendingClearance=await clearanceGroup();
+ assert.equal(pendingClearance.items[0].lot,bpRows[0].batch);
+ assert.equal(pendingClearance.items[0].dates.ready,null);
+ assert.equal((await request(clearanceQuery,'limited_viewer')).statusCode,403);
+ const clearanceSelection=group=>group.items.map(row=>({id:row.id,version:row.version}));
+ const clearanceInput={revision:pendingClearance.revision,all:true,items:clearanceSelection(pendingClearance),
+  dates:{declared:today,labDate:today,ready:today},steps:{printed:true,cgw:true}};
+ await api(clearancePath,'admin',{...clearanceInput,revision:pendingClearance.revision+1},409);
+ await api(releaseBase,'admin',{groups:[{id:bpDoc.id,revision:pendingClearance.revision,items:clearanceSelection(pendingClearance)}]},409);
+ assert.equal((await api(clearancePath,'admin',clearanceInput)).updated,1);
+ await api(clearancePath,'admin',clearanceInput,409);
+ const readyClearance=await clearanceGroup();
+ assert.equal(readyClearance.items[0].dates.ready,today);
+ assert.equal(readyClearance.items[0].steps.cgw,true);
+ const releaseInput={groups:[{id:bpDoc.id,revision:readyClearance.revision,items:clearanceSelection(readyClearance)}]};
+ const releaseKey=crypto.randomUUID();
+ const generated=await request(releaseBase,'admin',releaseInput,releaseKey);
+ assert.equal(generated.statusCode,200,generated.body.slice(0,250));
+ const handover=generated.json();
+ assert.deepEqual((await request(releaseBase,'admin',releaseInput,releaseKey)).json(),handover);
+ await api(releaseBase,'admin',releaseInput,409);
+ assert.equal((await api(releaseBase)).items[0].document_no,handover.document_no);
+ assert.deepEqual(await api(releaseBase+'?page=2'),{page:2,page_size:25,total:1,items:[]});
+ const signed=(await request(releaseBase+'/'+handover.id+'/print'));
+ assert.equal(signed.statusCode,200);
+ assert.match(signed.body,/Buyer’s Escort/);
+ assert.match(signed.body,/Clearance Document Handover/);
+ assert.equal((await api(gatePath)).permit.state,'READY');
  await api(gatePath+'/exit','sales_manager',{version:printed.permit.version,actual_exit_at:new Date().toISOString(),actual_exit:true,printed_permit_checked:true});
  quota=await api(permitPath);assert.equal(Number(quota.reserved),0);assert.equal(Number(quota.used),2.0325);
  assert.equal(Number(quota.remaining),7497.9675);
@@ -937,9 +969,10 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  assert(ledger.detail.columns.every(col=>col.zh&&col.en));
  assert.equal(Number(ledger.detail.rows[0].net),2.0325);
  assert.equal(ledger.detail.rows[0].exit,today);
- assert.equal(ledger.detail.rows[0].pending_fields.ready,'PENDING_ENTRY');
+ assert.equal(ledger.detail.rows[0].ready,today);
  assert.equal(ledger.detail.rows[0].capacity!=null,true);
  assert.equal(ledger.detail.rows[0].arrival,today);
+ assert.equal(ledger.detail.rows[0].container,'DEMO-CONTAINER-'+seq);
  assert.equal(ledger.detail.rows[0].agency,agency.name);
  assert.equal(Number(ledger.detail.rows[0].unitPrice),1234.56);
  const ledgerFile=await request('/report-center/export','admin',ledgerFilters);
@@ -1713,6 +1746,54 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const unloadedBP=await api(bpPath,'admin',{...bpBody,number:'SYNTHETIC-BP-UNLOAD-'+seq,
   ids:unloadBPSources,token:beforeUnloadSource.token,agency_id:activeAgency.id,agency_version:activeAgency.version});
  const unloadedBPPath=bpPath+'/'+unloadedBP.id;
+ const groupedQuery=clearanceBase+'?'+new URLSearchParams({bp:unloadedBP.document_no});
+ const groupState=async()=>(await api(groupedQuery)).groups.find(group=>group.id===unloadedBP.id);
+ const twoLots=await groupState();
+ assert.equal(twoLots.items.length,2);
+ const groupPath=clearanceBase+'/'+unloadedBP.id;
+ await api(groupPath,'admin',{revision:twoLots.revision,all:true,items:clearanceSelection(twoLots).slice(0,1),dates:{ready:today}},409);
+ const {updated:groupUpdated}=await api(groupPath,'admin',{revision:twoLots.revision,all:true,items:clearanceSelection(twoLots),
+  dates:{declared:today,labDate:today},steps:{printed:true,cgw:true,ex1:false}});
+ assert.equal(groupUpdated,2);
+ const completedGroup=await groupState();
+ assert(completedGroup.items.every(row=>row.dates.labDate===today&&row.dates.declared===today&&row.steps.cgw===true&&row.steps.ex1===false));
+ assert(completedGroup.items.every(row=>row.dates.ready===null));
+ steps.push('clearance dates and progress update atomically across one BP with multiple lots');
+ if(process.env.WMS_CLEARANCE_BROWSER==='1'){
+  const {chromium}=require('playwright'),origin=f.appCfg.origin;
+  await app.listen({host:'127.0.0.1',port:f.appCfg.port});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE});
+  try{
+   const page=await browser.newPage({viewport:{width:1440,height:900}});
+   const admin=f.accounts.find(row=>row.role==='admin');
+   const login=await page.request.post(origin+'/api/v1/auth/login',{headers:{origin},data:{username:admin.username,password:admin.password}});
+   assert.equal(login.status(),200);
+   await page.addLocatorHandler(page.locator('#task-notice[open] [data-task-dismiss]'),button=>button.click());
+   await page.goto(origin+'/customs/clearance-files?'+new URLSearchParams({bp:unloadedBP.document_no}));
+   await page.locator('[data-customs-nav] [aria-current=page]').waitFor();
+   assert.equal(await page.locator('.clearance-step').count(),8);
+   await page.locator('[data-clearance-all]').click();
+   assert.equal(await page.locator('#clearance-editor input[type=date]').count(),3);
+   assert.equal(await page.locator('#clearance-editor select').count(),8);
+   await page.locator('#clearance-editor input[name=labDate]').fill(today);
+   await page.locator('#clearance-editor select[name=step-gu]').selectOption('true');
+   await page.locator('#clearance-editor button[type=submit]').click();
+   await page.locator('.clearance-step').filter({hasText:'GU'}).filter({hasText:'2/2'}).waitFor();
+   await page.setViewportSize({width:390,height:850});
+   const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,
+    overflowing:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest('.table-scroll')).slice(0,10).map(e=>[e.tagName,e.id,e.className])}));
+   assert(layout.width<=layout.viewport+1,JSON.stringify(layout));
+   await page.locator('[data-customs-nav] a[href="/customs/release-files"]').click();
+   const download=page.locator('a[href*="'+handover.id+'/print"]');
+   await download.waitFor();
+   const response=await page.request.get(new URL(await download.getAttribute('href'),origin).href);
+   assert.equal(response.status(),200);
+   assert.match(await response.text(),/Buyer’s Escort/);
+  }finally{await browser.close();}
+  await signIn(f.accounts.find(row=>row.role==='admin'));
+  steps.push('clearance browser bulk modal and release archive print link');
+ }
+
  const unaffectedBPRow=(await api(unloadedBPPath)).rows.find(row=>row.id===revisionOrders[0]);
  const unloadRequest=await api(correctionBase,'admin',{loading_id:departureLoad.id,version:departureLoad.version,
   kind:'CANCEL_LOAD',reason:'Synthetic unloading after vehicle correction',

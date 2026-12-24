@@ -178,6 +178,8 @@ function pages(ids){
  add('outbound-vehicles','/outbounds',BOTH,{query:'?view=departures',screenshot:true,roles:['sales_operator','sales_manager'],state:'BP number above each lot, BP search and single-row desktop filters, dated tractor permit and archived Excel'});
  add('customs-entry','/customs',BOTH,{state:'default to commercial invoice and packing list'});
  add('customs','/customs/bp',BOTH,{screenshot:true,roles:['production_operator'],state:'pending lots, default BP template with issuer details and scoped template controls'});
+ add('customs-clearance-files','/customs/clearance-files',[CU],{state:'BP date and progress entry with group totals'});
+ add('customs-release-files','/customs/release-files',[CU],{state:'select ready lots and view release handover archive'});
  add('customs-bp-archive','/customs/bp',BOTH,{query:'?view=documents',state:'issued BP numbers, archived output, stock issue and approved transport synchronization'});
  add('customs-bp-filtered','/customs/bp',BOTH,{query:'?document_no=UIUX-NO-MATCH',state:'archive number filter with no match'});
  add('customs-packing','/customs/packing-list',BOTH,{screenshot:true,state:'customs document preview, authorized generation and original copper packing number following verified reload'});

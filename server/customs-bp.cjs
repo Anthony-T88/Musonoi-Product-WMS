@@ -193,6 +193,10 @@ function selection(body){
  if(new Set(ids).size!==ids.length)throw B.error(400,'BP_SELECTION_REQUIRED');
  return ids;
 }
+async function clearanceEligible(c,req,ids){
+ const {rows}=await c.query(`SELECT id FROM (${cuSql()}) eligible WHERE id=ANY($2::uuid[])`,[req.user.id,ids]);
+ return rows.length===ids.length;
+}
 async function chosen(c,req,ids,doc=null){
  const co=req.productCode===CO;
  const {rows}=await c.query(`SELECT eligible.*,${claimed('eligible','$3','$4')} claimed FROM (${coords(co)}) eligible WHERE id=ANY($2::uuid[]) ORDER BY id`,
@@ -660,4 +664,4 @@ function numberForLoading(order,product,condition='true'){
    ) revision ON true CROSS JOIN LATERAL (SELECT coalesce(nullif(revision.number,''),d.document_no) number) bp
    WHERE ${condition} AND d.product_code=${product} AND coalesce(d.current_source_ids,d.source_ids) @> ARRAY[${order}])`;
 }
-module.exports={register,allowed,totals,syncAfterCopperIssue,syncAfterTransportApproval,numberForLoading};
+module.exports={register,allowed,totals,syncAfterCopperIssue,syncAfterTransportApproval,numberForLoading,archived,list,sourcePending,clearanceScope,clearanceEligible,lockSources};

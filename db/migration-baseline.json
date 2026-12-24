@@ -1081,6 +1081,10 @@
     {
       "version": "270_v495_copper_export_ledger_sources.sql",
       "checksum": "b2789fcb357ab17503f38b51cccb1bc0ea76ffe4236a6c54c9ffd7222f80f96f"
+    },
+    {
+      "version": "271_v495_copper_clearance_workspaces.sql",
+      "checksum": "66015c2f2129030751f19cd65bf50d273a0f1ac33f20d531b1d65f77d334b89e"
     }
   ]
 }

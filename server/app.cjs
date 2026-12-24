@@ -218,6 +218,7 @@ async function build(options={}){
  await require('./sales-dispatch.cjs').register({app,pool,permitted,csrf});
  require('./dispatch-transport.cjs').register({app,pool,permitted,csrf});
  require('./customs-bp.cjs').register({app,pool,permitted,csrf});
+ require('./copper-clearance-operations.cjs').register({app,pool,permitted,csrf});
  await require('./packing-templates.cjs').register({app,pool,permitted,csrf});
  await require('./inventory-control.cjs').register({app,pool,permitted,csrf});
  await require('./inventory-depth.cjs').register({app,pool,permitted,csrf});

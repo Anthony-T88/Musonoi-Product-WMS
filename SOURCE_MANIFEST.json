@@ -1,7 +1,7 @@
 {
   "version": "4.9.5",
   "auditRevision": "v488",
-  "revision": "4.9.5-ui8",
+  "revision": "4.9.5-ui9",
   "files": [
     {
       "path": ".dockerignore",
@@ -17,7 +17,7 @@
     },
     {
       "path": "db/migration-baseline.json",
-      "sha256": "4fc5b75abb1d4dd8ee8dd45ce41801786e82433e89fae7ef11d3e3a57ef4dfb6"
+      "sha256": "fe0afeaf916aded8ff70489ba037f14f0341a389bf1bb650715479cf42255ea2"
     },
     {
       "path": "db/migration-guards/172-admin-permissions.json",
@@ -1005,7 +1005,7 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "9b14aade577638809cea51c28b32d73f634b2fa737c022f6002d09660d6e6f61"
+      "sha256": "fd26338f729ad2c9173d98d32e71640462cd2ee4d2236d76404f9467f551725e"
     },
     {
       "path": "dist/app.js",
@@ -1045,7 +1045,7 @@
     },
     {
       "path": "dist/boot.js",
-      "sha256": "2ff7d777ac8439778c4ce4f7be2f6836a371f0e2a994e49f0718a522bc58084f"
+      "sha256": "55db848a3b1f30732947b4cda5f15cd748c5a3bf402b96f67175a5c34f746263"
     },
     {
       "path": "dist/bundle-number.js",
@@ -1285,7 +1285,7 @@
     },
     {
       "path": "dist/index.html",
-      "sha256": "93e05a4cf336b9615d5305139f84187b696df65aad1e83f4678964be8bb060a9"
+      "sha256": "1b3c490838181509f18a9edc895a582f5498ba53d5c05c7ce2b9b59bad29a28d"
     },
     {
       "path": "dist/interaction-completion.css",
@@ -1357,7 +1357,7 @@
     },
     {
       "path": "dist/customs-workspace.js",
-      "sha256": "6577c4bf393fca32e2ceefae2dc7998109434c719634d3dfd4b9027e71f05732"
+      "sha256": "3b2782d9e48a0a783a25d49e69aa8f1085fc4da0d0adee55d7214f601b4a37fd"
     },
     {
       "path": "dist/navigation.js",
@@ -1513,7 +1513,7 @@
     },
     {
       "path": "dist/release.js",
-      "sha256": "cff788f5fc143c721cd4df05ffc2a02931c381b87c7fefe9c213d895c166f6cc"
+      "sha256": "dfa8d981cbf3dd516045df1b3fafa259cd463274ed9ffdeb8fa9df54b3a4c10b"
     },
     {
       "path": "dist/reports463.js",
@@ -1561,7 +1561,7 @@
     },
     {
       "path": "dist/sw.js",
-      "sha256": "66e397f4c77bcccd8e3eb2cb105cd407de56f9eb8f94df31bd7efd984178a9d6"
+      "sha256": "b4b11f68feab7920e648389a0fd9fa6aebd93ee570c872dc4b10d1035fa8156f"
     },
     {
       "path": "dist/system46-pages.js",
@@ -1897,7 +1897,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "92fc76633d937ec796449c9976d808ef8fe318bc0026e049041050c714eae556"
+      "sha256": "f06b0e7393dda7518e7bf0858d335b41ab9d843c722a55c3b816b4c500db7d7d"
     },
     {
       "path": "scripts/database-backup.cjs",
@@ -1969,7 +1969,7 @@
     },
     {
       "path": "server/app.cjs",
-      "sha256": "e6d895bf98be739c4267619ebdcdf9ec4ee5fd4c56a3cea87e2f06e64fe2a4cd"
+      "sha256": "54d94d867506b0f28fd8397ff710b67e7383a0269851c22bd71acfcb11d12e7a"
     },
     {
       "path": "server/approval-presentation.cjs",
@@ -2161,7 +2161,7 @@
     },
     {
       "path": "server/customs-bp.cjs",
-      "sha256": "35cb3e7ad4a9a5525a66284e9e9731a6b310dab74100a50acf88ef67223c074b"
+      "sha256": "a317d514822d59540b56d4fd644cabb17994111c455532cd6a7439fb8e27c8ce"
     },
     {
       "path": "server/customs-bp-agencies.cjs",
@@ -2365,7 +2365,7 @@
     },
     {
       "path": "server/release.cjs",
-      "sha256": "ec4252e251dcf333ffdd9c7ebcda8839ef7a0178615ca28c6c28a5eff1bfbcae"
+      "sha256": "b8a02299a25bdca992209d1228fdf1246b879ce09616d7cf66f6f884f7d7aa6c"
     },
     {
       "path": "server/report-center-data.cjs",
@@ -2625,7 +2625,7 @@
     },
     {
       "path": "tests/release/copper-core.cjs",
-      "sha256": "2fc3bb22aafe03aa865bd54f9c360876bbd276de5be0c6475701700196205bd7"
+      "sha256": "15c2db211909cbaf7abfe993e2bfaafc7c89e5577099fe4e3464dcd43581ba38"
     },
     {
       "path": "tests/release/bp-customer.test.cjs",
@@ -2681,7 +2681,7 @@
     },
     {
       "path": "tests/release/migrations.test.cjs",
-      "sha256": "915457aceba993aab379b21c7eb554251c6da47b8f661ccc58e3d6bf6eb08b2a"
+      "sha256": "c3e1600e8c955c9712da0830db43ba03ad0ed5fcf9148218a2e912ea816caf2a"
     },
     {
       "path": "tests/release/pool-reliability.cjs",
@@ -2781,7 +2781,7 @@
     },
     {
       "path": "tests/release/uiux-inventory.json",
-      "sha256": "c934d380d91bd6cf4785a7c59b8f4c24e574b50904042bf56da8183795c59503"
+      "sha256": "f4bee127ae7387279dfe8b97c6bc4f86bb203d60eaf187b943414cddf0d0a4c6"
     },
     {
       "path": "tests/release/uiux-matrix.cjs",
@@ -2793,7 +2793,7 @@
     },
     {
       "path": "tests/release/uiux-routes.cjs",
-      "sha256": "a691538a166515737e81e15886321d658d289c17a74780aaacdbe92eb72e7a36"
+      "sha256": "ed2d430d80b7137a5417a14788546c7041d0deb7427e4ca5e4b1523e6a5deb0d"
     },
     {
       "path": "tests/release/uiux-verify.cjs",
@@ -3277,7 +3277,7 @@
     },
     {
       "path": "server/copper-export-ledger.cjs",
-      "sha256": "da052f9210e764ece5b73f0a437c368154fa06f41c7569733945b5f6dda4eeba"
+      "sha256": "3c7246e96cd7e0243b4551527eb0627a9afd7e2f685e0c020613361678659455"
     },
     {
       "path": "server/import-copper-ready-dates.cjs",
@@ -3285,11 +3285,31 @@
     },
     {
       "path": "tests/release/copper-export-ledger.test.cjs",
-      "sha256": "53b685f03e2e27be1e03f983b229c70fa49956e8fae17b8358fe6ed5937189e0"
+      "sha256": "eeb66d2c6713152acef3f0b47e8c3970cbc0758723a7e47a8f0175e21807220a"
     },
     {
       "path": "db/migrations/270_v495_copper_export_ledger_sources.sql",
       "sha256": "b2789fcb357ab17503f38b51cccb1bc0ea76ffe4236a6c54c9ffd7222f80f96f"
+    },
+    {
+      "path": "server/copper-export-bp-periods.cjs",
+      "sha256": "56fd1e5ccf8ed44ec4c1b18afd6d723745ce24d8d00b75e8fcf82fa2c1718e4d"
+    },
+    {
+      "path": "db/migrations/271_v495_copper_clearance_workspaces.sql",
+      "sha256": "66015c2f2129030751f19cd65bf50d273a0f1ac33f20d531b1d65f77d334b89e"
+    },
+    {
+      "path": "dist/customs-clearance.css",
+      "sha256": "fb2063a4db9adc038d6c8da089e13492ad6e8504f142bc0528f53144382180b8"
+    },
+    {
+      "path": "dist/customs-clearance.js",
+      "sha256": "ca90c124aec1998f702ae259e7d22aaadd88c6c9441664124ed19d7c9d7ea5b1"
+    },
+    {
+      "path": "server/copper-clearance-operations.cjs",
+      "sha256": "1dcebcf0eca30e2bb37b2ceb167fb2a76de4f0325cf40a6dc20f77aa33709b55"
     }
   ]
 }
