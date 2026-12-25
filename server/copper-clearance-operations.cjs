@@ -4,6 +4,7 @@ const B=require('./business-common.cjs');
 const C=require('./cobalt.cjs');
 const BP=require('./customs-bp.cjs');
 const path='/api/v1/customs';
+const {frontendRevision}=require('./release.cjs');
 const dateKeys=['declared','labDate','ready'];
 const steps=['loaded','printed','cgw','royalty','gu','ex1','lg','eSeal'];
 const key=value=>String(value??'').trim().toUpperCase();
@@ -175,42 +176,45 @@ function print(doc){
  const signature=(zh,en)=>'<section><strong>'+zh+' / '+en+'</strong><p>姓名 / Name ____________________</p>'+
   '<p>签字 / Signature ____________________</p><p>日期时间 / Date &amp; Time ____________________</p></section>';
  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
-  '<title>'+esc(doc.document_no)+' · 放车单</title><link rel="stylesheet" href="/customs-clearance.css"></head><body class="clearance-print">'+
-  '<button type="button" id="clearance-print">打印 / Print</button><main><header>穆松尼项目 / Musonoi Project'+
-  '<h1>放车单 · 清关文件交接确认</h1><strong>Vehicle Release &amp; Clearance Document Handover</strong></header>'+
+  '<title>'+esc(doc.document_no)+' · 放车单</title><link rel="stylesheet" href="/customs-clearance.css?rev='+frontendRevision+'"></head><body class="clearance-print">'+
+  '<button type="button" id="clearance-print">打印 / Print</button><main><header><img src="/assets/metorex-ruashi-logo.png" alt="Metorex · Ruashi Mining" width="265" height="244"><div>穆松尼项目 / Musonoi Project'+
+  '<h1>放车单 · 清关文件交接确认</h1><strong>Vehicle Release &amp; Clearance Document Handover</strong></div></header>'+
   '<p><strong>放车单号 / Reference</strong> '+esc(doc.document_no)+'　 <strong>买方 / Buyer</strong> '+esc(doc.snapshot.customer)+'</p>'+
-  '<table><thead><tr>'+header+'</tr></thead><tbody>'+rows+'</tbody></table>'+
-  '<p>本人确认已接收上述批次的清关文件，供所列车辆押运使用。</p>'+
+  '<table><colgroup>'+columns.map(()=>'<col>').join('')+'</colgroup><thead><tr>'+header+'</tr></thead><tbody>'+rows+'</tbody></table>'+
+  '<div class="clearance-handover-confirmation"><p>本人确认已接收上述批次的清关文件，供所列车辆押运使用。</p>'+
   '<p lang="en">I acknowledge receipt of the clearance documents for the lots and vehicles listed above.</p>'+
   '<div class="clearance-signatures">'+signature('文件移交人','Handed over by')+signature('买方押车人','Buyer’s Escort')+'</div>'+
-  '</main><script src="/customs-clearance.js" defer></script></body></html>';
+  '</div></main><script src="/customs-clearance.js?rev='+frontendRevision+'" defer></script></body></html>';
 }
 
 function register({app,pool,permitted,csrf}){
- const permission=permitted('customs:bp');
- const write=[permission,csrf];
+ const clearance=permitted('customs:clearance-files');
+ const releaseFiles=permitted('customs:release-files');
  const read=(req,work)=>C.readTransaction(pool,work);
- app.get(path+'/clearance-files',{preHandler:permission},req=>read(req,c=>workspace(c,req)));
- app.post(path+'/clearance-files/:id',{preHandler:write},req=>B.mutate(pool,req,c=>update(c,req)));
- app.get(path+'/release-files',{preHandler:permission},req=>read(req,async c=>{
+ app.get(path+'/clearance-files',{preHandler:clearance},req=>read(req,c=>workspace(c,req)));
+ app.get(path+'/release-files/candidates',{preHandler:releaseFiles},req=>read(req,c=>workspace(c,req)));
+ app.post(path+'/clearance-files/:id',{preHandler:[clearance,csrf]},req=>B.mutate(pool,req,c=>update(c,req)));
+ app.get(path+'/release-files',{preHandler:releaseFiles},req=>read(req,async c=>{
   const {rows,...paging}=await archive(c,req);
   return {...paging,items:rows.map(row=>({
-   id:row.id,document_no:row.document_no,customer:row.snapshot.customer,count:row.snapshot.rows.length,created_at:row.created_at
+   id:row.id,document_no:row.document_no,customer:row.snapshot.customer,
+   bp_numbers:[...new Set(row.snapshot.rows.map(item=>present(item.bp)).filter(Boolean))],count:row.snapshot.rows.length,created_at:row.created_at
   }))};
  }));
- app.post(path+'/release-files',{preHandler:write},req=>B.mutate(pool,req,c=>release(c,req)));
- app.get(path+'/release-files/:id/print',{preHandler:permission},async(req,reply)=>{
+ app.post(path+'/release-files',{preHandler:[releaseFiles,csrf]},req=>B.mutate(pool,req,c=>release(c,req)));
+ app.get(path+'/release-files/:id/print',{preHandler:releaseFiles},async(req,reply)=>{
   const document=await read(req,c=>archive(c,req,B.uuid(req.params.id)));
   return reply.type('text/html; charset=utf-8').send(print(document));
  });
- app.get(path+'/clearance-files/operations/status',{preHandler:permission},req=>read(req,async c=>{
+ app.get(path+'/clearance-files/operations/status',async req=>{
   const {key,method,path:route}=req.query;
   if(method!=='POST'||typeof route!=='string'||!/^\/customs\/(?:clearance-files\/[0-9a-f-]{36}|release-files)$/i.test(route)||
    typeof key!=='string'||!/^[-a-zA-Z0-9_]{8,128}$/.test(key))throw B.error(400,'操作查询参数无效');
-  const result=await c.query('SELECT 1 FROM idempotency_requests WHERE actor_id=$1 AND route=$2 AND key=$3',
-   [req.user.id,method+' /api/v1'+route,key]);
+  await (route==='/customs/release-files'?releaseFiles:clearance)(req);
+  const result=await read(req,c=>c.query('SELECT 1 FROM idempotency_requests WHERE actor_id=$1 AND route=$2 AND key=$3',
+   [req.user.id,method+' /api/v1'+route,key]));
   return {committed:!!result.rowCount};
- }));
+ });
 }
 
 module.exports={register,steps};

@@ -15,15 +15,28 @@
 .clearance-workspace dialog p{overflow-wrap:anywhere}
 .clearance-workspace dialog .clearance-fields{grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr))}
 .clearance-workspace dialog .clearance-fields select,.clearance-workspace dialog .clearance-fields input[type=date]{width:100%}
+.clearance-workspace .clearance-pager{align-items:center;margin-block-start:var(--uix-gap-sm)}
+.clearance-pager [aria-current=page]{background:var(--uix-brand);color:var(--uix-on-brand);cursor:default}
+.clearance-page-jump{display:flex;align-items:center;gap:var(--uix-gap-xs);flex-wrap:wrap}
+.clearance-page-jump input{width:5rem}
 .clearance-print{font:14px/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#23382d;margin:0;padding:20px}
 .clearance-print main{max-width:980px;margin:auto}
-.clearance-print header{text-align:center;border-bottom:2px solid #256447;padding:10px}
+.clearance-print header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;text-align:center;border-bottom:2px solid #256447;padding:10px}
+.clearance-print header img{grid-column:1;grid-row:1;width:68px;height:auto;max-width:100%}
+.clearance-print header div{grid-column:2;grid-row:1}
+@media screen and (max-width:560px){.clearance-print header{display:flex;flex-direction:column}}
 .clearance-print h1{margin:8px 0;font-size:24px}
 .clearance-print table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center}
 .clearance-print th,.clearance-print td,.clearance-signatures section{border:1px solid #77857a;padding:8px;overflow-wrap:anywhere}
+.clearance-print col:nth-child(4),.clearance-print col:nth-child(5){width:21%}
 .clearance-print thead{display:table-header-group}
 .clearance-print tr,.clearance-signatures{break-inside:avoid}
 .clearance-signatures{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
-@page clearance-release{size:A4;margin:12mm}
+@page clearance-release{size:A4 landscape;margin:12mm}
 .clearance-print{page:clearance-release}
-@media print{.clearance-print{padding:0}.clearance-print button{display:none}}
+@media print{
+ .clearance-print{padding:0;font-size:10pt}
+ .clearance-print main{max-width:none}
+ .clearance-print header,.clearance-handover-confirmation{break-inside:avoid}
+ .clearance-print button{display:none}
+}

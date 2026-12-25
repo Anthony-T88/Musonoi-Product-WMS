@@ -983,7 +983,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "BP date and progress entry with group totals",
+      "state": "BP date and progress entry with group totals and direct page navigation",
       "template": "/customs/clearance-files"
     },
     {
@@ -991,7 +991,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "select ready lots and view release handover archive",
+      "state": "direct pagination for ready lots and archive with BP numbers and landscape print",
       "template": "/customs/release-files"
     },
     {

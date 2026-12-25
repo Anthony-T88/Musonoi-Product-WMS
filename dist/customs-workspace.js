@@ -4,9 +4,10 @@ window.CustomsWorkspace={
  t:(zh,en)=>I18n.label(zh,en),
  can:p=>CurrentUser.permissions.includes(p),
  bpPermission(){return ['customs:bp','customs:bp-template'].find(p=>this.can(p));},
- permission(){return ['load:read',this.bpPermission(),'packing-template:write'].find(p=>p&&this.can(p));},
+ operationsPermission(tab){return ProductContext.isCopper()?{clearance:'customs:clearance-files',release:'customs:release-files'}[tab]:null;},
+ permission(){return ['load:read',this.bpPermission(),this.operationsPermission('clearance'),this.operationsPermission('release'),'packing-template:write'].find(p=>p&&this.can(p));},
  pagePermission(path){return path==='/customs'?this.permission():{bp:this.bpPermission(),packing:'load:read',templates:'packing-template:write',
-  clearance:ProductContext.isCopper()?'customs:bp':null,release:ProductContext.isCopper()?'customs:bp':null}[this.tab(path)];},
+  clearance:this.operationsPermission('clearance'),release:this.operationsPermission('release')}[this.tab(path)];},
  base(){return (ProductContext.isCopper()?'':'/cobalt')+'/customs';},
  tab(path){
   if(path==='/customs/clearance-files')return 'clearance';
@@ -19,8 +20,8 @@ window.CustomsWorkspace={
   const t=this.t,options=[
    ['packing',this.can('load:read')?'/customs/packing-list':'/customs/templates','商业发票与装箱单','Commercial Invoice & Packing List',this.can('load:read')||this.can('packing-template:write')],
    ['bp','/customs/bp','BP表','BP Sheet',!!this.bpPermission()],
-   ['clearance','/customs/clearance-files','清关文件管理','Clearance Document Management',ProductContext.isCopper()&&this.can('customs:bp')],
-   ['release','/customs/release-files','放车文件管理','Vehicle Release Document Management',ProductContext.isCopper()&&this.can('customs:bp')]
+   ['clearance','/customs/clearance-files','清关文件管理','Clearance Document Management',this.can(this.operationsPermission('clearance'))],
+   ['release','/customs/release-files','放车文件管理','Vehicle Release Document Management',this.can(this.operationsPermission('release'))]
   ];
   return '<nav class="business-toolbar" aria-label="'+t('清关单据导航','Customs Documents Navigation')+'" data-customs-nav data-no-i18n>'+
    options.filter(x=>x[4]).map(([key,url,zh,en])=>'<a class="button secondary" href="'+url+'"'+
@@ -209,7 +210,13 @@ window.CustomsWorkspace={
   const old=/^\/outbounds\/(?:(?:packing-list\/([0-9a-f-]{36}))|(?:([0-9a-f-]{36})\/packing-list))$/i.exec(path);
   if(old)return '/customs/packing-list/'+(old[1]||old[2]);
   if(/^\/export-shipments\/[0-9a-f-]{36}$/i.test(path))return '/customs/packing-list/'+path.split('/').pop();
-  if(path==='/customs')return this.can('load:read')?'/customs/packing-list':this.bpPermission()?'/customs/bp':'/customs/templates';
+  if(path==='/customs'){
+   if(this.can('load:read'))return '/customs/packing-list';
+   if(this.bpPermission())return '/customs/bp';
+   if(this.can(this.operationsPermission('clearance')))return '/customs/clearance-files';
+   if(this.can(this.operationsPermission('release')))return '/customs/release-files';
+   return '/customs/templates';
+  }
   return path.startsWith('/customs/')?path:null;
  },
  async render(path){

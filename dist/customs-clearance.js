@@ -16,7 +16,7 @@ window.CustomsClearance={
  t:(zh,en)=>I18n.label(zh,en),
  path(tab){return '/customs/'+(tab==='clearance'?'clearance-files':'release-files');},
  async render(tab){
-  const view=location.href,q=new URLSearchParams(location.search),endpoint='/customs/clearance-files?'+q;
+  const view=location.href,q=new URLSearchParams(location.search),endpoint=(tab==='release'?'/customs/release-files/candidates':'/customs/clearance-files')+'?'+q;
   const [data,archive]=await Promise.all([API.request(endpoint),tab==='release'?API.request('/customs/release-files?'+new URLSearchParams({page:q.get('release_page')||1})):null]);
   if(location.href!==view||!ProductContext.isCopper())return;
   const t=this.t,path=this.path(tab),title=tab==='release'?t('放车文件管理','Vehicle Release Documents'):t('清关文件管理','Clearance Document Management');
@@ -29,11 +29,7 @@ window.CustomsClearance={
   const action=tab==='release'?t('预览放车单','Preview Release Document'):t('批量录入日期与进度','Enter Dates and Progress');
   const marks='<div class="business-toolbar"><span data-clearance-selection aria-live="polite"></span>'+
    '<button type="button" class="button primary" data-clearance-action disabled>'+action+'</button></div>';
-  const link=page=>{const params=new URLSearchParams(q);params.set('page',page);return path+'?'+params;};
-  const pager=data.total>data.page_size?'<div class="business-toolbar">'+
-   (data.page>1?'<a class="button secondary" href="'+esc(link(data.page-1))+'">'+t('上一页','Previous')+'</a>':'')+
-   '<span>'+data.page+' / '+Math.ceil(data.total/data.page_size)+'</span>'+
-   (data.page*data.page_size<data.total?'<a class="button secondary" href="'+esc(link(data.page+1))+'">'+t('下一页','Next')+'</a>':'')+'</div>':'';
+  const pager=this.pager(data,q,path,'page',t('BP 批次分页','BP Lots Pagination'));
   const archiveSection=archive?this.archive(archive,q):'';
   Router.page(title,'<div class="wms-page clearance-workspace" data-no-i18n>'+CustomsWorkspace.nav(tab)+
    '<section class="wms-section">'+controls+'</section><section class="wms-section">'+marks+
@@ -58,6 +54,12 @@ window.CustomsClearance={
    const params=new URLSearchParams([...new FormData(event.target)].filter(([,value])=>value.trim()));
    Router.go(path+(params.size?'?'+params:''));
   };
+  for(const form of root.querySelectorAll('[data-clearance-page-jump]')){
+   form.onsubmit=event=>{
+    event.preventDefault();
+    Router.go(path+'?'+new URLSearchParams(new FormData(form)));
+   };
+  }
   root.querySelector('[data-clearance-groups]').addEventListener('change',event=>{
    const id=event.target.dataset.clearanceLot;
    if(!id)return;
@@ -109,22 +111,36 @@ window.CustomsClearance={
     columns.map(label=>'<th scope="col">'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }).join('');
  },
- archive({items,page,page_size,total},q){
-  const t=this.t;
-  const link=(number,label)=>{
-   const params=new URLSearchParams(q);
-   params.set('release_page',number);
-   return '<a class="button secondary" href="'+esc(this.path('release')+'?'+params)+'">'+esc(label)+'</a>';
-  };
-  const pages=total>page_size||page>1?'<div class="business-toolbar">'+
-   (page>1?link(page-1,t('上一页档案','Previous Archive Page')):'')+
-   '<span>'+page+' / '+Math.max(1,Math.ceil(total/page_size))+'</span>'+
-   (page*page_size<total?link(page+1,t('下一页档案','Next Archive Page')):'')+'</div>':'';
-  const rows=items.map(row=>'<tr><td>'+esc(row.document_no)+'</td><td>'+esc(row.customer)+'</td><td>'+row.count+'</td><td>'+
+ pager({page,page_size,total},q,path,param,label){
+  const t=this.t,last=Math.max(1,Math.ceil(total/page_size));
+  if(last===1&&page===1)return '';
+  const params=new URLSearchParams(q);
+  params.delete(param);
+  const url=number=>{const query=new URLSearchParams(params);query.set(param,number);return path+'?'+query;};
+  const link=(number,caption,name)=>'<a class="button secondary compact" href="'+esc(url(number))+'"'+
+   (name?' aria-label="'+esc(name)+'"':'')+'>'+esc(caption)+'</a>';
+  const current=Math.min(page,last),first=Math.max(1,Math.min(current-2,last-4));
+  const numbers=last<=7?Array.from({length:last},(_,i)=>i+1):
+   [...new Set([1,...Array.from({length:5},(_,i)=>first+i),last])];
+  const links=numbers.map((number,i)=>(i&&number-numbers[i-1]>1?'<span aria-hidden="true">…</span>':'')+
+   (number===page?'<span class="button secondary compact" aria-current="page">'+number+'</span>':
+    link(number,number,t('第 '+number+' 页','Page '+number))));
+  const jump=last>7?'<form class="clearance-page-jump" action="'+esc(path)+'" data-clearance-page-jump>'+
+   [...params].map(([name,value])=>'<input type="hidden" name="'+esc(name)+'" value="'+esc(value)+'">').join('')+
+   '<label>'+t('页码','Page')+' <input type="number" name="'+param+'" min="1" max="'+last+'" required></label>'+
+   '<button class="button secondary compact" type="submit">'+t('跳转','Go')+'</button></form>':'';
+  return '<nav class="business-toolbar clearance-pager" aria-label="'+esc(label)+'">'+
+   (page>1?link(Math.min(page-1,last),t('上一页','Previous')):'')+links.join('')+
+   (page<last?link(page+1,t('下一页','Next')):'')+jump+'</nav>';
+ },
+ archive(archive,q){
+  const t=this.t,{items}=archive;
+  const pages=this.pager(archive,q,this.path('release'),'release_page',t('放车单档案分页','Release Archive Pagination'));
+  const rows=items.map(row=>'<tr><td>'+esc(row.document_no)+'</td><td>'+esc(row.bp_numbers.join(' / ')||'—')+'</td><td>'+esc(row.customer)+'</td><td>'+row.count+'</td><td>'+
    esc(BusinessTime.display(row.created_at))+'</td><td><a class="button secondary" target="_blank" rel="noopener" href="'+
    esc(API.link('/api/v1/customs/release-files/'+row.id+'/print'))+'">'+t('预览 / 打印','Preview / Print')+'</a></td></tr>').join('');
   return '<section class="wms-section"><h2>'+t('放车单档案','Release Document Archive')+'</h2>'+
-   (items.length?'<div class="table-scroll"><table><thead><tr>'+[t('放车单号','Release No.'),t('买方','Buyer'),t('批次数','Lots'),
+   (items.length?'<div class="table-scroll"><table><thead><tr>'+[t('放车单号','Release No.'),t('BP 号','BP No.'),t('买方','Buyer'),t('批次数','Lots'),
     t('生成时间','Issued At'),t('操作','Actions')].map(label=>'<th scope="col">'+esc(label)+'</th>').join('')+
     '</tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>'+t('暂无放车单','No release documents')+'</p>')+pages+'</section>';
  },

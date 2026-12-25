@@ -135,13 +135,17 @@ async function build(options={}){
  app.get('/api/v1/config',async()=>({...frontendConfig,
   productionReceiptSelfReviewEnabled:cfg.environment==='test'&&(await AccountPolicy.policy(pool)).production_receipt_self_review}));
  app.get('/api/v1/health',async()=>{await dbEnvironment();await pool.query('SELECT 1');return {database:'ok',environment:cfg.environment};});
- for(const path of ['/customs','/customs/bp','/customs/templates','/customs/packing-list','/customs/packing-list/:id']){
+ for(const path of ['/customs','/customs/bp','/customs/templates','/customs/packing-list','/customs/packing-list/:id','/customs/clearance-files','/customs/release-files']){
   const bpPermissions=['customs:bp','customs:bp-template'];
-  const entryPermissions=path==='/customs'?[...bpPermissions,'load:read','packing-template:write']:bpPermissions;
+  const entryPermissions=path==='/customs'?[...bpPermissions,'load:read','packing-template:write','customs:clearance-files','customs:release-files']:bpPermissions;
   const permission=['/customs','/customs/bp'].includes(path)?async req=>{
    await auth(req);
    if(!entryPermissions.some(code=>req.user.permissions.includes(code)))throw Object.assign(Error('当前账号没有此页面权限'),{statusCode:403});
-  }:path==='/customs/templates'?'packing-template:write':'load:read';
+  }:({
+   '/customs/templates':'packing-template:write',
+   '/customs/clearance-files':'customs:clearance-files',
+   '/customs/release-files':'customs:release-files'
+  }[path]||'load:read');
   app.get(path,(req,reply)=>require('./ui-page-response.cjs').serve(req,reply,{auth,permitted,permission}));
  }
  app.post('/api/v1/auth/login',{config:{rateLimit:{max:10,timeWindow:'1 minute'}},schema:{body:{type:'object',additionalProperties:false,required:['username','password'],properties:{username:{type:'string',maxLength:80},password:{type:'string',maxLength:128},language:{type:'string',enum:languageCodes},continue_to:{type:'string',maxLength:1800}}}}},async(req,reply)=>{

@@ -1085,6 +1085,10 @@
     {
       "version": "271_v495_copper_clearance_workspaces.sql",
       "checksum": "66015c2f2129030751f19cd65bf50d273a0f1ac33f20d531b1d65f77d334b89e"
+    },
+    {
+      "version": "272_v495_clearance_workspace_permissions.sql",
+      "checksum": "9bcd4b537e31f168e5b6cf03856d0bf867ad6380b8d6a58a5c0c557624c29dc7"
     }
   ]
 }

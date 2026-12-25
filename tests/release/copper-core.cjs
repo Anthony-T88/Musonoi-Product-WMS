@@ -911,7 +911,35 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const handover=generated.json();
  assert.deepEqual((await request(releaseBase,'admin',releaseInput,releaseKey)).json(),handover);
  await api(releaseBase,'admin',releaseInput,409);
- assert.equal((await api(releaseBase)).items[0].document_no,handover.document_no);
+ const workflow=(await api('/security/roles')).catalog.workflow;
+ for(const permission of ['customs:clearance-files','customs:release-files']){
+  assert.equal(workflow[permission].module,'customs');
+  assert.deepEqual(workflow[permission].products,['CU_CATHODE']);
+ }
+ const archivedRelease=(await api(releaseBase)).items[0];
+ assert.equal(archivedRelease.document_no,handover.document_no);
+ assert.deepEqual(archivedRelease.bp_numbers,[bpDoc.document_no]);
+ const viewer=f.accounts.find(account=>account.role==='limited_viewer');
+ const {rows:[{role_code:viewerRole}]}=await c.query('SELECT role_code FROM users WHERE id=$1',
+  [viewer.id]);
+ for(const permission of ['customs:clearance-files','customs:release-files']){
+  await c.query('INSERT INTO role_permissions VALUES($1,$2)',[viewerRole,permission]);
+  try{
+   await signIn(viewer);
+   const releaseOnly=permission==='customs:release-files',expected=releaseOnly?200:403;
+   assert.equal((await request(clearanceQuery,'limited_viewer')).statusCode,releaseOnly?403:200);
+   assert.equal((await app.inject({url:'/customs/clearance-files',headers:sessions.limited_viewer})).statusCode,releaseOnly?403:200);
+   assert.equal((await app.inject({url:'/customs/release-files',headers:sessions.limited_viewer})).statusCode,expected);
+   if(releaseOnly)await api(clearancePath,'limited_viewer',clearanceInput,403);
+   else await api(releaseBase,'limited_viewer',releaseInput,403);
+   for(const url of [releaseBase,releaseBase+'/candidates',releaseBase+'/'+handover.id+'/print'])
+    assert.equal((await request(url,'limited_viewer')).statusCode,expected,url);
+   const recovery=route=>clearanceBase+'/operations/status?'+new URLSearchParams({path:route,method:'POST',key:releaseKey});
+   assert.equal((await request(recovery(releaseBase),'limited_viewer')).statusCode,expected);
+   assert.equal((await request(recovery(clearancePath),'limited_viewer')).statusCode,releaseOnly?403:200);
+  }finally{await c.query('DELETE FROM role_permissions WHERE role_code=$1 AND permission_code=$2',[viewerRole,permission]);}
+ }
+ await signIn(viewer);
  assert.deepEqual(await api(releaseBase+'?page=2'),{page:2,page_size:25,total:1,items:[]});
  const signed=(await request(releaseBase+'/'+handover.id+'/print'));
  assert.equal(signed.statusCode,200);
@@ -1764,7 +1792,8 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
   await app.listen({host:'127.0.0.1',port:f.appCfg.port});
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE});
   try{
-   const page=await browser.newPage({viewport:{width:1440,height:900}});
+   const context=await browser.newContext({viewport:{width:1440,height:900}});
+   const page=await context.newPage();
    const admin=f.accounts.find(row=>row.role==='admin');
    const login=await page.request.post(origin+'/api/v1/auth/login',{headers:{origin},data:{username:admin.username,password:admin.password}});
    assert.equal(login.status(),200);
@@ -1789,6 +1818,50 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    const response=await page.request.get(new URL(await download.getAttribute('href'),origin).href);
    assert.equal(response.status(),200);
    assert.match(await response.text(),/Buyer’s Escort/);
+   assert.equal(await download.locator('xpath=ancestor::tr/td[2]').innerText(),bpDoc.document_no);
+   const printedPage=await page.context().newPage();
+   await printedPage.goto(new URL(await download.getAttribute('href'),origin).href);
+   await printedPage.locator('header img').evaluate(img=>img.decode());
+   assert.equal(await printedPage.locator('thead th:last-child').innerText(),'清关文件备妥日期\nReady Date');
+   const pdf=await printedPage.pdf({preferCSSPageSize:true,printBackground:true});
+   const [,width,height]=pdf.toString('latin1').match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/)||[];
+   assert(Math.abs(Number(width)-842)<2&&Math.abs(Number(height)-595)<2,'Expected A4 landscape');
+   await printedPage.locator('tbody').evaluate(body=>{
+    const source=body.rows[0];
+    for(let i=2;i<=60;i++){
+     const row=source.cloneNode(true);
+     row.cells[0].textContent='SYNTHETIC-RELEASE-LOT-'+i;
+     body.append(row);
+    }
+   });
+   const multiPage=await printedPage.pdf({preferCSSPageSize:true,printBackground:true});
+   const pageBoxes=multiPage.toString('latin1').match(/\/MediaBox\s*\[0 0 [\d.]+ [\d.]+\]/g)||[];
+   assert(pageBoxes.length>1);
+   assert(pageBoxes.every(box=>box===pageBoxes[0])&&pageBoxes[0]===pdf.toString('latin1').match(/\/MediaBox[^\]]+\]/)[0]);
+   await printedPage.close();
+
+   // Keep business data from the real API and simulate list sizes for direct navigation.
+   await page.route(/\/api\/v1\/customs\/(?:clearance-files|release-files(?:\/candidates)?)(?:\?|$)/,async route=>{
+    const original=await route.fetch(),data=await original.json();
+    await route.fulfill({response:original,json:{...data,total:data.page_size*12}});
+   });
+   for(const url of ['/customs/clearance-files','/customs/release-files']){
+    await page.goto(origin+url+'?bp='+encodeURIComponent(unloadedBP.document_no));
+    const lots=page.locator('.clearance-pager').first();
+    await lots.locator('a').filter({hasText:/^4$/}).click();
+    await lots.locator('[aria-current=page]').filter({hasText:/^4$/}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('bp'),unloadedBP.document_no);
+    await lots.locator('input[name=page]').fill('10');
+    await lots.locator('button[type=submit]').click();
+    await lots.locator('[aria-current=page]').filter({hasText:/^10$/}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('page'),'10');
+   }
+   const archivePager=page.locator('.clearance-pager').last();
+   await archivePager.locator('a').filter({hasText:/^4$/}).click();
+   await archivePager.locator('[aria-current=page]').filter({hasText:/^4$/}).waitFor();
+   const params=new URL(page.url()).searchParams;
+   assert.equal(params.get('page'),'10');
+   assert.equal(params.get('release_page'),'4');
   }finally{await browser.close();}
   await signIn(f.accounts.find(row=>row.role==='admin'));
   steps.push('clearance browser bulk modal and release archive print link');
