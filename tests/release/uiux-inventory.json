@@ -983,7 +983,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "BP date and progress entry with group totals and direct page navigation",
+      "state": "BP date and progress entry with group totals and compact page navigation",
       "template": "/customs/clearance-files"
     },
     {
@@ -991,7 +991,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "direct pagination for ready lots and archive with BP numbers and landscape print",
+      "state": "compact pagination and release document printing in both A4 orientations",
       "template": "/customs/release-files"
     },
     {

@@ -941,7 +941,29 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  }
  await signIn(viewer);
  assert.deepEqual(await api(releaseBase+'?page=2'),{page:2,page_size:25,total:1,items:[]});
- const signed=(await request(releaseBase+'/'+handover.id+'/print'));
+ const printPathForHandover=releaseBase+'/'+handover.id+'/print';
+ const signed=await request(printPathForHandover);
+ const releaseCandidate=(await api(releaseBase+'/candidates?'+new URLSearchParams({bp:bpDoc.document_no})))
+  .groups.find(group=>group.id===bpDoc.id).items[0];
+ assert.equal(releaseCandidate.net_mt,'2.0325');
+ assert.equal(releaseCandidate.gross_mt,'2.0350');
+ assert.match(releaseCandidate.driver,/Driver/);
+ assert.match(releaseCandidate.passport,/Passport/);
+ assert.equal(Object.hasOwn((await clearanceGroup()).items[0],'passport'),false);
+ const {rows:[{snapshot:releaseSnapshot}]}=await c.query('SELECT snapshot FROM copper_release_documents WHERE id=$1',[handover.id]);
+ for(const field of ['driver','passport','net_mt','gross_mt']){
+  assert.equal(releaseSnapshot.rows[0][field],releaseCandidate[field]);
+  assert(signed.body.includes(releaseCandidate[field]));
+ }
+ const legacyReleaseSnapshot={...releaseSnapshot,rows:releaseSnapshot.rows.map(({driver,passport,net_mt,gross_mt,...row})=>row)};
+ await c.query('UPDATE copper_release_documents SET snapshot=$2 WHERE id=$1',[handover.id,legacyReleaseSnapshot]);
+ try{
+  const reprint=await request(printPathForHandover);
+  assert.equal(reprint.statusCode,200,reprint.body.slice(0,250));
+  assert.equal(reprint.body,signed.body);
+  const {rows:[{snapshot}]}=await c.query('SELECT snapshot FROM copper_release_documents WHERE id=$1',[handover.id]);
+  assert.deepEqual(snapshot,legacyReleaseSnapshot);
+ }finally{await c.query('UPDATE copper_release_documents SET snapshot=$2 WHERE id=$1',[handover.id,releaseSnapshot]);}
  assert.equal(signed.statusCode,200);
  assert.match(signed.body,/Buyer’s Escort/);
  assert.match(signed.body,/Clearance Document Handover/);
@@ -1822,10 +1844,25 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    const printedPage=await page.context().newPage();
    await printedPage.goto(new URL(await download.getAttribute('href'),origin).href);
    await printedPage.locator('header img').evaluate(img=>img.decode());
-   assert.equal(await printedPage.locator('thead th:last-child').innerText(),'清关文件备妥日期\nReady Date');
-   const pdf=await printedPage.pdf({preferCSSPageSize:true,printBackground:true});
-   const [,width,height]=pdf.toString('latin1').match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/)||[];
-   assert(Math.abs(Number(width)-842)<2&&Math.abs(Number(height)-595)<2,'Expected A4 landscape');
+   assert.equal(await printedPage.locator('thead th').count(),8);
+   assert.equal(await printedPage.locator('thead th:last-child').innerText(),'商业发票号\nCommercial Invoice No.');
+   for(const removed of ['清关文件备妥日期','装箱单号'])assert.equal(await printedPage.getByText(removed).count(),0);
+   const dimensions=pdf=>[...(pdf.toString('latin1').matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g))]
+    .map(([,width,height])=>[Math.round(Number(width)),Math.round(Number(height))]);
+   const checkOrientation=async(expected)=>{
+    const pdf=await printedPage.pdf({preferCSSPageSize:true,printBackground:true}),sizes=dimensions(pdf);
+    assert(sizes.length>0);
+    assert(sizes.every((size)=>size.every((value,i)=>Math.abs(value-expected[i])<2)),JSON.stringify(sizes));
+    return sizes.length;
+   };
+   const direction=printedPage.locator('#clearance-print-direction');
+   assert.equal(await direction.inputValue(),'landscape');
+   assert.equal(await checkOrientation([842,595]),1);
+   await direction.selectOption('portrait');
+   assert.equal(await checkOrientation([595,842]),1);
+   await printedPage.emulateMedia({media:'print'});
+   assert.equal(await printedPage.locator('.clearance-print-controls').isVisible(),false);
+   await printedPage.emulateMedia({media:null});
    await printedPage.locator('tbody').evaluate(body=>{
     const source=body.rows[0];
     for(let i=2;i<=60;i++){
@@ -1834,17 +1871,44 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
      body.append(row);
     }
    });
-   const multiPage=await printedPage.pdf({preferCSSPageSize:true,printBackground:true});
-   const pageBoxes=multiPage.toString('latin1').match(/\/MediaBox\s*\[0 0 [\d.]+ [\d.]+\]/g)||[];
-   assert(pageBoxes.length>1);
-   assert(pageBoxes.every(box=>box===pageBoxes[0])&&pageBoxes[0]===pdf.toString('latin1').match(/\/MediaBox[^\]]+\]/)[0]);
+   assert(await checkOrientation([595,842])>1);
+   await direction.selectOption('landscape');
+   assert(await checkOrientation([842,595])>1);
    await printedPage.close();
 
    // Keep business data from the real API and simulate list sizes for direct navigation.
+   let pageCount=7;
    await page.route(/\/api\/v1\/customs\/(?:clearance-files|release-files(?:\/candidates)?)(?:\?|$)/,async route=>{
     const original=await route.fetch(),data=await original.json();
-    await route.fulfill({response:original,json:{...data,total:data.page_size*12}});
+    await route.fulfill({response:original,json:{...data,total:data.page_size*pageCount}});
    });
+   for(const url of ['/customs/clearance-files','/customs/release-files']){
+    await page.goto(origin+url+'?'+new URLSearchParams({page:2,release_page:2,bp:unloadedBP.document_no}));
+    await page.locator('.clearance-page-links [aria-current=page]').first().waitFor();
+    const strips=page.locator('.clearance-page-links');
+    for(const width of [1440,1280,390]){
+     await page.setViewportSize({width,height:900});
+     const layout=await strips.evaluateAll(nodes=>nodes.map(node=>{
+      const items=[...node.children],current=node.querySelector('[aria-current=page]');
+      const rects=items.map(item=>item.getBoundingClientRect());
+      return {labels:items.map(item=>item.textContent),oneRow:rects.every(rect=>rect.y===rects[0].y),
+       compact:rects.every(rect=>rect.width<=44),fits:node.scrollWidth<=node.clientWidth+1,
+       highlight:getComputedStyle(current).backgroundColor,plain:getComputedStyle(items[1]).backgroundColor};
+     }));
+     assert.equal(layout.length,url.endsWith('release-files')?2:1);
+     for(const strip of layout){
+      assert.deepEqual(strip.labels,['«','1','2','3','4','5','6','7','»']);
+      assert(strip.oneRow&&strip.compact&&strip.fits,JSON.stringify({width,strip}));
+      assert.notEqual(strip.highlight,strip.plain);
+     }
+     if(width===1440&&url.endsWith('clearance-files')&&process.env.WMS_PAGER_SCREENSHOT)
+      await strips.first().screenshot({path:process.env.WMS_PAGER_SCREENSHOT});
+    }
+    await strips.first().getByRole('link',{name:/上一页|Previous/}).click();
+    await strips.first().locator('[aria-current=page]').filter({hasText:/^1$/}).waitFor();
+    assert.equal(await strips.first().locator('span[aria-hidden=true]').first().innerText(),'«');
+   }
+   pageCount=12;
    for(const url of ['/customs/clearance-files','/customs/release-files']){
     await page.goto(origin+url+'?bp='+encodeURIComponent(unloadedBP.document_no));
     const lots=page.locator('.clearance-pager').first();

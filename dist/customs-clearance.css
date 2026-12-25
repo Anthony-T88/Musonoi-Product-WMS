@@ -15,12 +15,52 @@
 .clearance-workspace dialog p{overflow-wrap:anywhere}
 .clearance-workspace dialog .clearance-fields{grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr))}
 .clearance-workspace dialog .clearance-fields select,.clearance-workspace dialog .clearance-fields input[type=date]{width:100%}
-.clearance-workspace .clearance-pager{align-items:center;margin-block-start:var(--uix-gap-sm)}
-.clearance-pager [aria-current=page]{background:var(--uix-brand);color:var(--uix-on-brand);cursor:default}
-.clearance-page-jump{display:flex;align-items:center;gap:var(--uix-gap-xs);flex-wrap:wrap}
+.clearance-pager{
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:var(--uix-gap-xs) var(--uix-gap);
+ margin-block-start:var(--uix-gap-sm);
+ min-width:0;
+}
+.clearance-page-links{
+ display:flex;
+ align-items:center;
+ max-width:100%;
+ overflow-x:auto;
+ padding:var(--uix-focus-ring);
+}
+.clearance-page-links .clearance-page-item{
+ display:inline-grid;
+ place-items:center;
+ box-sizing:border-box;
+ flex:0 0 auto;
+ width:auto;
+ min-width:var(--uix-control);
+ height:var(--uix-control);
+ padding:0 .25rem;
+ border:0;
+ border-radius:0;
+ background:transparent;
+ color:var(--uix-text);
+ font-size:var(--uix-body);
+ font-variant-numeric:tabular-nums;
+ text-decoration:none;
+}
+.clearance-page-links a.clearance-page-item:hover{background:var(--uix-soft)}
+.clearance-page-links a.clearance-page-item:focus-visible{outline:var(--uix-focus-ring) solid var(--uix-focus);outline-offset:-3px}
+.clearance-page-links .clearance-page-item[aria-current=page]{background:var(--uix-brand);color:var(--uix-on-brand)}
+.clearance-page-links .clearance-page-item[aria-hidden=true]{color:var(--uix-muted)}
+.clearance-page-gap{flex:0 0 auto;color:var(--uix-muted)}
+.clearance-page-jump{display:flex;align-items:center;gap:var(--uix-gap-xs);flex-wrap:wrap;margin:0}
 .clearance-page-jump input{width:5rem}
+.clearance-page-jump button{width:auto}
+@media(max-width:480px){.clearance-page-links .clearance-page-item{min-width:var(--uix-compact)}}
 .clearance-print{font:14px/1.45 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#23382d;margin:0;padding:20px}
 .clearance-print main{max-width:980px;margin:auto}
+.clearance-print-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 auto 12px;max-width:980px}
+.clearance-print-controls :is(button,select){font:inherit;min-height:32px;padding:4px 8px}
+@media screen{.clearance-print[data-print-direction=portrait] main{max-width:186mm}}
 .clearance-print header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;text-align:center;border-bottom:2px solid #256447;padding:10px}
 .clearance-print header img{grid-column:1;grid-row:1;width:68px;height:auto;max-width:100%}
 .clearance-print header div{grid-column:2;grid-row:1}
@@ -28,15 +68,19 @@
 .clearance-print h1{margin:8px 0;font-size:24px}
 .clearance-print table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:center}
 .clearance-print th,.clearance-print td,.clearance-signatures section{border:1px solid #77857a;padding:8px;overflow-wrap:anywhere}
-.clearance-print col:nth-child(4),.clearance-print col:nth-child(5){width:21%}
+.clearance-print col:nth-child(4){width:18%}
+.clearance-print col:nth-child(6),.clearance-print col:nth-child(7){width:10%}
+.clearance-print col:nth-child(8){width:17%}
 .clearance-print thead{display:table-header-group}
 .clearance-print tr,.clearance-signatures{break-inside:avoid}
 .clearance-signatures{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
-@page clearance-release{size:A4 landscape;margin:12mm}
-.clearance-print{page:clearance-release}
+@page clearance-release-landscape{size:A4 landscape;margin:12mm}
+@page clearance-release-portrait{size:A4 portrait;margin:12mm}
 @media print{
- .clearance-print{padding:0;font-size:10pt}
+ .clearance-print{page:clearance-release-landscape;padding:0;font-size:10pt}
+ .clearance-print[data-print-direction=portrait]{page:clearance-release-portrait}
+ .clearance-print[data-print-direction=portrait] :is(th,td){padding:5px}
  .clearance-print main{max-width:none}
  .clearance-print header,.clearance-handover-confirmation{break-inside:avoid}
- .clearance-print button{display:none}
+ .clearance-print-controls{display:none}
 }

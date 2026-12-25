@@ -1,7 +1,13 @@
 'use strict';
 
 const clearancePrint=document.getElementById('clearance-print');
-if(clearancePrint)clearancePrint.addEventListener('click',()=>window.print());
+if(clearancePrint){
+ const direction=document.getElementById('clearance-print-direction');
+ const update=()=>{document.body.dataset.printDirection=direction.value;};
+ direction.addEventListener('change',update);
+ clearancePrint.addEventListener('click',()=>{update();window.print();});
+ update();
+}
 
 window.CustomsClearance={
  steps:[
@@ -117,21 +123,22 @@ window.CustomsClearance={
   const params=new URLSearchParams(q);
   params.delete(param);
   const url=number=>{const query=new URLSearchParams(params);query.set(param,number);return path+'?'+query;};
-  const link=(number,caption,name)=>'<a class="button secondary compact" href="'+esc(url(number))+'"'+
-   (name?' aria-label="'+esc(name)+'"':'')+'>'+esc(caption)+'</a>';
+  const link=(number,caption,name)=>'<a class="clearance-page-item" href="'+esc(url(number))+'" aria-label="'+esc(name)+'">'+esc(caption)+'</a>';
+  const arrow=(number,caption,name,enabled)=>enabled?link(number,caption,name):
+   '<span class="clearance-page-item" aria-hidden="true">'+caption+'</span>';
   const current=Math.min(page,last),first=Math.max(1,Math.min(current-2,last-4));
   const numbers=last<=7?Array.from({length:last},(_,i)=>i+1):
    [...new Set([1,...Array.from({length:5},(_,i)=>first+i),last])];
-  const links=numbers.map((number,i)=>(i&&number-numbers[i-1]>1?'<span aria-hidden="true">…</span>':'')+
-   (number===page?'<span class="button secondary compact" aria-current="page">'+number+'</span>':
+  const links=numbers.map((number,i)=>(i&&number-numbers[i-1]>1?'<span class="clearance-page-gap" aria-hidden="true">…</span>':'')+
+   (number===page?'<span class="clearance-page-item" aria-current="page">'+number+'</span>':
     link(number,number,t('第 '+number+' 页','Page '+number))));
   const jump=last>7?'<form class="clearance-page-jump" action="'+esc(path)+'" data-clearance-page-jump>'+
    [...params].map(([name,value])=>'<input type="hidden" name="'+esc(name)+'" value="'+esc(value)+'">').join('')+
    '<label>'+t('页码','Page')+' <input type="number" name="'+param+'" min="1" max="'+last+'" required></label>'+
    '<button class="button secondary compact" type="submit">'+t('跳转','Go')+'</button></form>':'';
-  return '<nav class="business-toolbar clearance-pager" aria-label="'+esc(label)+'">'+
-   (page>1?link(Math.min(page-1,last),t('上一页','Previous')):'')+links.join('')+
-   (page<last?link(page+1,t('下一页','Next')):'')+jump+'</nav>';
+  return '<nav class="clearance-pager" aria-label="'+esc(label)+'"><div class="clearance-page-links">'+
+   arrow(Math.min(page-1,last),'«',t('上一页','Previous'),page>1)+links.join('')+
+   arrow(page+1,'»',t('下一页','Next'),page<last)+'</div>'+jump+'</nav>';
  },
  archive(archive,q){
   const t=this.t,{items}=archive;
@@ -190,8 +197,9 @@ window.CustomsClearance={
    if(!byBP.has(group.id))byBP.set(group.id,{id:group.id,revision:group.revision,items:[]});
    byBP.get(group.id).items.push({id:row.id,version:row.version});
   }
-  const rows=entries.map(({row})=>'<tr>'+[row.lot,row.bp,row.truck,row.dates.ready].map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>').join('');
-  const headings=[t('批次号','Lot No.'),t('BP 号','BP No.'),t('车牌号','Truck Plate'),t('清关文件备妥日期','Ready Date')];
+  const rows=entries.map(({row})=>'<tr>'+[row.lot,row.bp,row.truck,row.driver,row.passport,row.net_mt,row.gross_mt].map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>').join('');
+  const headings=[t('批次号','Lot No.'),t('BP 号','BP No.'),t('车牌号','Truck Plate'),
+   t('司机姓名','Driver Name'),t('司机护照号','Driver Passport No.'),t('净重（吨）','Net Weight (MT)'),t('毛重（吨）','Gross Weight (MT)')];
   const table='<div class="table-scroll"><table><thead><tr>'+headings.map(value=>'<th scope="col">'+esc(value)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
   this.dialog(root,t('放车单预览','Release Document Preview'),'<p>'+esc(entries[0].group.customer)+'</p>'+table+
    '<p>'+t('放车单用于文件交接签字，由买方押车人确认。','The buyer’s escort signs the clearance document handover.')+'</p>',

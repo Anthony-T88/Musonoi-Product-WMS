@@ -3,6 +3,7 @@
 const B=require('./business-common.cjs');
 const C=require('./cobalt.cjs');
 const BP=require('./customs-bp.cjs');
+const T=require('../dist/tonnes.js');
 const path='/api/v1/customs';
 const {frontendRevision}=require('./release.cjs');
 const dateKeys=['declared','labDate','ready'];
@@ -11,6 +12,12 @@ const key=value=>String(value??'').trim().toUpperCase();
 const has=(object,name)=>Object.hasOwn(object,name);
 const present=(value)=>typeof value==='string'&&value.trim();
 const identity=(order,lot)=>order+'/'+key(lot);
+const bpLots=row=>String(row.batch).split(' / ').map(key);
+const weight=value=>present(value)?T.fixed(T.scaled(value,4),4):null;
+function releaseFields(vehicle,lotWeights){
+ return {driver:present(vehicle.driver)||null,passport:present(vehicle.passport)||null,
+  net_mt:weight(lotWeights.net_mt),gross_mt:weight(lotWeights.gross_mt)};
+}
 const changed=()=>B.error(409,'备货批次、BP 版本或清关记录已变化，请重新查询');
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -22,9 +29,13 @@ function object(value,allowed,label){
 async function details(c,req,doc){
  const {rows}=await c.query(`SELECT l.id loading_id,upper(btrim(a.lot_no)) lot_key,a.lot_no lot,
   coalesce(max(si.invoice_no),max(si.source_invoice_no),max(plan.invoice_no)) invoice,
-  gate.state gate_state,claim.document_id claimed_bp
+  gate.state gate_state,claim.document_id claimed_bp,
+  CASE WHEN bool_and(i.original_weight IS NOT NULL) THEN sum(i.original_weight)::text END net_mt,
+  CASE WHEN bool_and(coalesce(ai.gross_weight,b.gross_weight) IS NOT NULL)
+   THEN sum(coalesce(ai.gross_weight,b.gross_weight))::text END gross_mt
  FROM loading_orders l JOIN loading_items i ON i.loading_id=l.id AND NOT i.plan_removed
  JOIN reservations res ON res.id=i.reservation_id JOIN allocations a ON a.id=res.allocation_id
+ JOIN bundles b ON b.id=i.bundle_id LEFT JOIN allocation_items ai ON ai.allocation_id=a.id AND ai.bundle_id=b.id
  LEFT JOIN sales_invoice_shipments si ON si.product_code='CU_CATHODE' AND si.loading_id=l.id AND si.batch_id=a.id
  LEFT JOIN loading_plan_matches m ON m.loading_id=l.id LEFT JOIN loading_plan_documents plan ON plan.id=m.document_id
  LEFT JOIN gate_permits gate ON gate.cu_loading_id=l.id
@@ -43,12 +54,13 @@ async function details(c,req,doc){
  const result=[];
  for(const source of rows){
   const old=snapshot.get(source.loading_id);
-  if(!old||!String(old.batch).split(' / ').map(key).includes(source.lot_key))continue;
+  if(!old||!bpLots(old).includes(source.lot_key))continue;
   const id=identity(source.loading_id,source.lot_key),record=byId.get(id);
   const fields=record?.dates||{};
   const defaultReady=originals.get(JSON.stringify([source.lot_key,key(source.invoice)]))||null;
   result.push({id,loading_id:source.loading_id,lot_key:source.lot_key,lot:source.lot,invoice:source.invoice,
    truck:old.truck,packing:old.packing_list_no,bp:doc.document_no,version:record?.version||0,
+   release_fields:releaseFields(old,bpLots(old).length===1?old:source),
    dates:{declared:fields.declared||null,labDate:fields.labDate||null,ready:has(fields,'ready')?fields.ready:defaultReady},
    steps:{loaded:true,...record?.steps},release_id:releases.get(id)||null,exited:source.gate_state==='EXITED',
    canonical:source.claimed_bp===doc.id,
@@ -57,7 +69,7 @@ async function details(c,req,doc){
  return result.sort((a,b)=>a.lot.localeCompare(b.lot,undefined,{numeric:true})||a.id.localeCompare(b.id));
 }
 
-async function workspace(c,req){
+async function workspace(c,req,includeReleaseFields=false){
  const data=await BP.list(c,{...req,query:{batch_no:req.query.lot,document_no:req.query.bp,
   customer_id:req.query.customer_id,document_page:req.query.page}});
  const groups=[];
@@ -65,7 +77,7 @@ async function workspace(c,req){
   const doc=await BP.archived(c,req,null,entry.id);
   const items=await details(c,req,doc);
   groups.push({id:doc.id,bp:doc.document_no,customer:entry.customer,customer_id:doc.customer_id,project_id:doc.project_id,
-   revision:doc.revision,source_pending:entry.source_pending||items.some(item=>!item.canonical),items:items.map(({stored_dates,...item})=>item)});
+   revision:doc.revision,source_pending:entry.source_pending||items.some(item=>!item.canonical),items:items.map(({stored_dates,release_fields,...item})=>includeReleaseFields?{...item,...release_fields}:item)});
  }
  return {groups,customers:data.customer_options,total:data.document_total,page:data.document_page,page_size:data.document_page_size};
 }
@@ -143,7 +155,7 @@ async function release(c,req){
  if((await c.query("SELECT 1 FROM gate_permits WHERE cu_loading_id=ANY($1::uuid[]) AND state='EXITED'",[ids])).rowCount)throw changed();
  const source_context=[...new Map(batches.flatMap(({doc})=>doc.source_context.map(value=>[JSON.stringify(value),value]))).values()];
  const snapshot={customer:bp.header.customer,rows:selected.map(row=>({
-  lot:row.lot,bp:row.bp,truck:row.truck,packing:row.packing,invoice:row.invoice,ready:row.dates.ready
+  lot:row.lot,bp:row.bp,truck:row.truck,packing:row.packing,invoice:row.invoice,ready:row.dates.ready,...row.release_fields
  }))};
  const {rows:[document]}=await c.query(`INSERT INTO copper_release_documents(project_id,customer_id,source_context,snapshot,created_by)
   VALUES($1,$2,$3,$4,$5) RETURNING id,document_no,created_at`,[project_id,customer_id,JSON.stringify(source_context),snapshot,req.user.id]);
@@ -168,16 +180,55 @@ async function archive(c,req,id){
  return {rows,page,page_size:size,total};
 }
 
+async function releasePrintDocument(c,req,id){
+ const doc=await archive(c,req,id);
+ const missing=doc.snapshot.rows.filter(row=>!has(row,'driver'));
+ if(!missing.length)return doc;
+
+ // Old releases contain the exact load/lot association and the printed BP reference.
+ // Use the newest BP snapshot that existed when the release was issued, within the reader's scope.
+ const {rows}=await c.query(`SELECT d.document_no,as_of.snapshot
+  FROM copper_release_documents issued
+  JOIN customs_bp_documents d ON d.product_code='CU_CATHODE' AND d.created_at<=issued.created_at
+   AND d.source_context->0->>'project_id'=issued.project_id::text
+   AND d.source_context->0->>'customer_id'=issued.customer_id::text
+  LEFT JOIN LATERAL (
+   SELECT v.snapshot FROM customs_bp_revisions v
+   WHERE v.document_id=d.id AND v.created_at<=issued.created_at
+   ORDER BY v.revision DESC LIMIT 1
+  ) revision ON true
+  CROSS JOIN LATERAL (SELECT coalesce(revision.snapshot,d.snapshot) snapshot) as_of
+  WHERE issued.id=$2 AND coalesce(nullif(as_of.snapshot->>'number',''),d.document_no)=ANY($3::text[])
+   AND ${BP.clearanceScope("coalesce(as_of.snapshot->'source_context',d.source_context)")}`,
+ [req.user.id,id,missing.map(row=>row.bp)]);
+ const {rows:issuedLots}=await c.query('SELECT loading_id,lot_key FROM copper_release_document_lots WHERE document_id=$1',[id]);
+ const identities=new Set(issuedLots.map(row=>identity(row.loading_id,row.lot_key)));
+ const archivedRows=rows.flatMap(({snapshot,document_no})=>snapshot.rows.map(row=>({bp:snapshot.number||document_no,row})));
+ return {...doc,snapshot:{...doc.snapshot,rows:doc.snapshot.rows.map(item=>{
+  if(has(item,'driver'))return item;
+  const lot=key(item.lot);
+  const matches=archivedRows.filter(({bp,row})=>bp===item.bp&&key(row.truck)===key(item.truck)&&
+   key(row.packing_list_no)===key(item.packing)&&identities.has(identity(row.order_id,lot))&&bpLots(row).includes(lot));
+  if(matches.length!==1)return item;
+  const vehicle=matches[0].row;
+  return {...item,...releaseFields(vehicle,bpLots(vehicle).length===1?vehicle:{})};
+ })}};
+}
+
 function print(doc){
  const columns=[['lot','批次号','Lot No.'],['bp','BP 号','BP No.'],['truck','车牌号','Truck Plate'],
-  ['invoice','商业发票号','Commercial Invoice No.'],['packing','装箱单号','Packing List No.'],['ready','清关文件备妥日期','Ready Date']];
+  ['driver','司机姓名','Driver Name'],['passport','司机护照号','Driver Passport No.'],
+  ['net_mt','净重（吨）','Net Weight (MT)'],['gross_mt','毛重（吨）','Gross Weight (MT)'],['invoice','商业发票号','Commercial Invoice No.']];
  const header=columns.map(([,zh,en])=>'<th scope="col">'+zh+'<br>'+en+'</th>').join('');
  const rows=doc.snapshot.rows.map(item=>'<tr>'+columns.map(([name])=>'<td>'+esc(present(item[name])||'—')+'</td>').join('')+'</tr>').join('');
  const signature=(zh,en)=>'<section><strong>'+zh+' / '+en+'</strong><p>姓名 / Name ____________________</p>'+
   '<p>签字 / Signature ____________________</p><p>日期时间 / Date &amp; Time ____________________</p></section>';
  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
   '<title>'+esc(doc.document_no)+' · 放车单</title><link rel="stylesheet" href="/customs-clearance.css?rev='+frontendRevision+'"></head><body class="clearance-print">'+
-  '<button type="button" id="clearance-print">打印 / Print</button><main><header><img src="/assets/metorex-ruashi-logo.png" alt="Metorex · Ruashi Mining" width="265" height="244"><div>穆松尼项目 / Musonoi Project'+
+  '<div class="clearance-print-controls"><label for="clearance-print-direction">打印方向 / Orientation</label>'+
+  '<select id="clearance-print-direction"><option value="landscape">横向 / Landscape</option>'+
+  '<option value="portrait">纵向 / Portrait</option></select><button type="button" id="clearance-print">打印 / Print</button></div>'+
+  '<main><header><img src="/assets/metorex-ruashi-logo.png" alt="Metorex · Ruashi Mining" width="265" height="244"><div>穆松尼项目 / Musonoi Project'+
   '<h1>放车单 · 清关文件交接确认</h1><strong>Vehicle Release &amp; Clearance Document Handover</strong></div></header>'+
   '<p><strong>放车单号 / Reference</strong> '+esc(doc.document_no)+'　 <strong>买方 / Buyer</strong> '+esc(doc.snapshot.customer)+'</p>'+
   '<table><colgroup>'+columns.map(()=>'<col>').join('')+'</colgroup><thead><tr>'+header+'</tr></thead><tbody>'+rows+'</tbody></table>'+
@@ -192,7 +243,7 @@ function register({app,pool,permitted,csrf}){
  const releaseFiles=permitted('customs:release-files');
  const read=(req,work)=>C.readTransaction(pool,work);
  app.get(path+'/clearance-files',{preHandler:clearance},req=>read(req,c=>workspace(c,req)));
- app.get(path+'/release-files/candidates',{preHandler:releaseFiles},req=>read(req,c=>workspace(c,req)));
+ app.get(path+'/release-files/candidates',{preHandler:releaseFiles},req=>read(req,c=>workspace(c,req,true)));
  app.post(path+'/clearance-files/:id',{preHandler:[clearance,csrf]},req=>B.mutate(pool,req,c=>update(c,req)));
  app.get(path+'/release-files',{preHandler:releaseFiles},req=>read(req,async c=>{
   const {rows,...paging}=await archive(c,req);
@@ -203,7 +254,7 @@ function register({app,pool,permitted,csrf}){
  }));
  app.post(path+'/release-files',{preHandler:[releaseFiles,csrf]},req=>B.mutate(pool,req,c=>release(c,req)));
  app.get(path+'/release-files/:id/print',{preHandler:releaseFiles},async(req,reply)=>{
-  const document=await read(req,c=>archive(c,req,B.uuid(req.params.id)));
+  const document=await read(req,c=>releasePrintDocument(c,req,B.uuid(req.params.id)));
   return reply.type('text/html; charset=utf-8').send(print(document));
  });
  app.get(path+'/clearance-files/operations/status',async req=>{
