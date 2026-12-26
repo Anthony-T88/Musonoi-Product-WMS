@@ -85,6 +85,42 @@ window.CustomsClearance={
    if(entries.length){if(tab==='release')this.preview(root,entries);else this.edit(root,entries,true,false);}
   };
   refresh();
+  if(tab==='clearance'&&data.groups.length)this.refreshTimingAtDayChange(root,view,endpoint);
+ },
+ refreshTimingAtDayChange(root,view,endpoint){
+  let date=BusinessTime.today();
+  const tick=async()=>{
+   if(!root.isConnected||location.href!==view)return;
+   const now=BusinessTime.today();
+   if(now!==date){
+    try{
+     const {groups}=await API.request(endpoint);
+     if(!root.isConnected||location.href!==view)return;
+     const timings=new Map(groups.map(group=>[group.id,group.timing]));
+     for(const slot of root.querySelectorAll('[data-clearance-timing]')){
+      if(timings.has(slot.dataset.clearanceTiming))slot.innerHTML=this.timing(timings.get(slot.dataset.clearanceTiming));
+     }
+     date=now;
+    }catch{
+     // Keep the values visible and retry on the next tick if the connection drops.
+    }
+   }
+   setTimeout(tick,60000);
+  };
+  setTimeout(tick,60000);
+ },
+ timing(timing){
+  const t=this.t;
+  const metric=(label,value,unit)=>'<div class="clearance-duration-metric"><div>'+esc(label)+'</div>'+
+   '<div class="clearance-duration-value"><strong>'+esc(value??'—')+'</strong> '+esc(unit)+'</div></div>';
+  const metrics=metric(t('客户清关时间','Customer Clearance Time'),timing?.calendar_days,t('自然日','calendar days'))+
+   metric(t('清关代理清关时间','Agency Clearance Time'),timing?.working_days,t('工作日','working days'));
+  const caption=timing?esc(t('装车 ','Loaded ')+timing.start+' → '+
+   (timing.finished?t('备妥 ','Ready '):t('截至今日 ','Through Today '))+timing.end)+
+   ' <span class="clearance-duration-status '+(timing.finished?'finished':'running')+'">'+
+   esc(timing.finished?t('已结算','Final') :t('计时中','Counting'))+'</span>':
+   esc(t('装车记录不完整','Loading Records Incomplete'));
+  return '<div class="clearance-duration-metrics">'+metrics+'</div><div class="clearance-duration-caption">'+caption+'</div>';
  },
  groups(tab,groups){
   const t=this.t,clearance=tab==='clearance',names=clearance?this.dates.map(([,zh,en])=>t(zh,en)):[t('清关文件备妥日期','Clearance Documents Ready Date')];
@@ -112,7 +148,9 @@ window.CustomsClearance={
      (group.source_pending?' disabled':'')+'>'+t('录入 / 跟踪','Enter / Track')+'</button>']:[];
     return '<tr>'+[selection,esc(row.lot),esc(row.truck),...dates,progress+esc(status),...actions].map(value=>'<td>'+value+'</td>').join('')+'</tr>';
    }).join('');
-   return '<section class="clearance-group"><div class="business-toolbar"><h2>'+esc(group.bp)+' · '+esc(group.customer)+'</h2>'+button+'</div>'+card+
+   const title='<div class="business-toolbar"><h2>'+esc(group.bp)+' · '+esc(group.customer)+'</h2>'+button+'</div>';
+   const duration=clearance?'<div class="clearance-duration" data-clearance-timing="'+esc(group.id)+'">'+this.timing(group.timing)+'</div>':'';
+   return '<section class="clearance-group"><header class="clearance-group-header">'+title+duration+'</header>'+card+
     '<div class="table-scroll" tabindex="0" role="region" aria-label="'+esc(group.bp)+'"><table><thead><tr>'+
     columns.map(label=>'<th scope="col">'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
   }).join('');

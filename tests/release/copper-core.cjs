@@ -1808,6 +1808,9 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
  const completedGroup=await groupState();
  assert(completedGroup.items.every(row=>row.dates.labDate===today&&row.dates.declared===today&&row.steps.cgw===true&&row.steps.ex1===false));
  assert(completedGroup.items.every(row=>row.dates.ready===null));
+ assert.equal(completedGroup.timing.finished,false);
+ assert.equal(completedGroup.timing.end,today);
+ assert(completedGroup.timing.calendar_days>=1);
  steps.push('clearance dates and progress update atomically across one BP with multiple lots');
  if(process.env.WMS_CLEARANCE_BROWSER==='1'){
   const {chromium}=require('playwright'),origin=f.appCfg.origin;
@@ -1820,6 +1823,8 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    const login=await page.request.post(origin+'/api/v1/auth/login',{headers:{origin},data:{username:admin.username,password:admin.password}});
    assert.equal(login.status(),200);
    await page.addLocatorHandler(page.locator('#task-notice[open] [data-task-dismiss]'),button=>button.click());
+   const browserTime=new Date();
+   await page.clock.install({time:browserTime});
    await page.goto(origin+'/customs/clearance-files?'+new URLSearchParams({bp:unloadedBP.document_no}));
    await page.locator('[data-customs-nav] [aria-current=page]').waitFor();
    assert.equal(await page.locator('.clearance-step').count(),8);
@@ -1828,9 +1833,42 @@ test('native copper receipt, preparation, sampling, weighing and formal outbound
    assert.equal(await page.locator('#clearance-editor select').count(),8);
    await page.locator('#clearance-editor input[name=labDate]').fill(today);
    await page.locator('#clearance-editor select[name=step-gu]').selectOption('true');
+   const durationRequest='**/api/v1/customs/clearance-files?*';
+   const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+   await page.route(durationRequest,async route=>{
+    const response=await route.fetch(),data=await response.json();
+    for(const group of data.groups)if(group.timing)group.timing={...group.timing,end:tomorrow,calendar_days:group.timing.calendar_days+1};
+    await route.fulfill({response,json:data});
+   });
+   await page.clock.setFixedTime(new Date(browserTime.getTime()+86400000));
+   await page.clock.fastForward(61000);
+   await page.locator('.clearance-duration-caption').filter({hasText:tomorrow}).waitFor();
+   assert.equal(await page.locator('#clearance-editor select[name=step-gu]').inputValue(),'true');
+   assert.equal(await page.locator('#clearance-editor input[name=labDate]').inputValue(),today);
+   await page.unroute(durationRequest);
+   await page.clock.setFixedTime(browserTime);
    await page.locator('#clearance-editor button[type=submit]').click();
    await page.locator('.clearance-step').filter({hasText:'GU'}).filter({hasText:'2/2'}).waitFor();
-   await page.setViewportSize({width:390,height:850});
+   const timing=page.locator('[data-clearance-timing]');
+   await timing.locator('.running').waitFor();
+   assert.deepEqual(await timing.locator('strong').allTextContents(),
+    [String(completedGroup.timing.calendar_days),String(completedGroup.timing.working_days)]);
+   for(const width of [1440,1280,390]){
+    await page.setViewportSize({width,height:850});
+    const cards=await timing.locator('.clearance-duration-metric').evaluateAll(nodes=>nodes.map(node=>{
+     const {left,right,y}=node.getBoundingClientRect();
+     return {left,right,y,align:getComputedStyle(node).textAlign};
+    }));
+    assert.equal(cards.length,2);
+    assert(cards.every(card=>card.align==='center'&&card.left>=0&&card.right<=width&&card.y===cards[0].y));
+   }
+   await page.locator('[data-clearance-all]').click();
+   await page.locator('#clearance-editor input[name=ready]').fill(today);
+   await page.locator('#clearance-editor button[type=submit]').click();
+   await timing.locator('.finished').waitFor();
+   const completed=await page.request.get(origin+'/api/v1'+groupedQuery);
+   assert.equal(completed.status(),200);
+   assert.equal((await completed.json()).groups.find(group=>group.id===unloadedBP.id).timing.end,today);
    const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,
     overflowing:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1&&!e.closest('.table-scroll')).slice(0,10).map(e=>[e.tagName,e.id,e.className])}));
    assert(layout.width<=layout.viewport+1,JSON.stringify(layout));

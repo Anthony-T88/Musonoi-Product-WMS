@@ -4,6 +4,8 @@ const B=require('./business-common.cjs');
 const C=require('./cobalt.cjs');
 const BP=require('./customs-bp.cjs');
 const T=require('../dist/tonnes.js');
+const {BusinessTime}=require('../dist/business-time.js');
+const {workspaceTiming}=require('./copper-export-bp-periods.cjs');
 const path='/api/v1/customs';
 const {frontendRevision}=require('./release.cjs');
 const dateKeys=['declared','labDate','ready'];
@@ -28,6 +30,7 @@ function object(value,allowed,label){
 
 async function details(c,req,doc){
  const {rows}=await c.query(`SELECT l.id loading_id,upper(btrim(a.lot_no)) lot_key,a.lot_no lot,
+  (l.loaded_at AT TIME ZONE 'Africa/Lubumbashi')::date::text loaded_on,
   coalesce(max(si.invoice_no),max(si.source_invoice_no),max(plan.invoice_no)) invoice,
   gate.state gate_state,claim.document_id claimed_bp,
   CASE WHEN bool_and(i.original_weight IS NOT NULL) THEN sum(i.original_weight)::text END net_mt,
@@ -58,7 +61,7 @@ async function details(c,req,doc){
   const id=identity(source.loading_id,source.lot_key),record=byId.get(id);
   const fields=record?.dates||{};
   const defaultReady=originals.get(JSON.stringify([source.lot_key,key(source.invoice)]))||null;
-  result.push({id,loading_id:source.loading_id,lot_key:source.lot_key,lot:source.lot,invoice:source.invoice,
+  result.push({id,loading_id:source.loading_id,lot_key:source.lot_key,lot:source.lot,invoice:source.invoice,loaded_on:source.loaded_on,
    truck:old.truck,packing:old.packing_list_no,bp:doc.document_no,version:record?.version||0,
    release_fields:releaseFields(old,bpLots(old).length===1?old:source),
    dates:{declared:fields.declared||null,labDate:fields.labDate||null,ready:has(fields,'ready')?fields.ready:defaultReady},
@@ -72,12 +75,15 @@ async function details(c,req,doc){
 async function workspace(c,req,includeReleaseFields=false){
  const data=await BP.list(c,{...req,query:{batch_no:req.query.lot,document_no:req.query.bp,
   customer_id:req.query.customer_id,document_page:req.query.page}});
- const groups=[];
+ const groups=[],today=BusinessTime.today();
  for(const entry of data.documents){
   const doc=await BP.archived(c,req,null,entry.id);
   const items=await details(c,req,doc);
+  const expectedLots=doc.snapshot.rows.reduce((sum,row)=>sum+bpLots(row).length,0);
   groups.push({id:doc.id,bp:doc.document_no,customer:entry.customer,customer_id:doc.customer_id,project_id:doc.project_id,
-   revision:doc.revision,source_pending:entry.source_pending||items.some(item=>!item.canonical),items:items.map(({stored_dates,release_fields,...item})=>includeReleaseFields?{...item,...release_fields}:item)});
+   revision:doc.revision,source_pending:entry.source_pending||items.some(item=>!item.canonical),
+   ...(!includeReleaseFields?{timing:items.length===expectedLots?workspaceTiming(items,today):null}:{}),
+   items:items.map(({stored_dates,release_fields,loaded_on,...item})=>includeReleaseFields?{...item,...release_fields}:item)});
  }
  return {groups,customers:data.customer_options,total:data.document_total,page:data.document_page,page_size:data.document_page_size};
 }

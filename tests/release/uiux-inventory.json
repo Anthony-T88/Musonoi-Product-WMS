@@ -983,7 +983,7 @@
       "products": [
         "CU_CATHODE"
       ],
-      "state": "BP date and progress entry with group totals and compact page navigation",
+      "state": "BP date and progress entry with live and finalized clearance durations",
       "template": "/customs/clearance-files"
     },
     {

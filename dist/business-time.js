@@ -29,5 +29,5 @@ const DownloadNames={
   return 'attachment; filename="'+clean.replace(/[^\x20-\x7e]/g,'_')+'"; filename*=UTF-8\'\''+encoded;
  }
 };
-if(typeof module!=='undefined'&&module.exports)module.exports={longDate:displayBusinessDate,DownloadNames};
+if(typeof module!=='undefined'&&module.exports)module.exports={longDate:displayBusinessDate,DownloadNames,BusinessTime};
 else for(const key of ['toLocaleString','toLocaleDateString','toLocaleTimeString']){const original=Date.prototype[key];Date.prototype[key]=function(locale,options){return original.call(this,locale,{timeZone:BusinessTime.zone,...options});};}

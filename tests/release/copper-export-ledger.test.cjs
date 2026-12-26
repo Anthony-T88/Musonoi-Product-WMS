@@ -80,3 +80,31 @@ test('BP Tracking uses shared readiness and starts agency working days at the la
  assert.equal(byTitle('Agency Demurrage Fee',3).result,3500);
  assert.equal(byTitle('Agency Demurrage Fee',4).result,'待补录');
 });
+
+test('clearance card accumulates from the earliest actual loading and stops at the last ready date',()=>{
+ const {workspaceTiming}=require('../../server/copper-export-bp-periods.cjs');
+ const lot=(loaded_on,ready=null)=>({loaded_on,dates:{ready}});
+ const active=[lot('2026-12-22','2026-12-28'),lot('2026-12-21')];
+ assert.deepEqual(workspaceTiming(active,'2026-12-25'),
+  {start:'2026-12-21',end:'2026-12-25',finished:false,calendar_days:5,working_days:4});
+ assert.equal(workspaceTiming(active,'2026-12-26').working_days,4);
+ assert.deepEqual(workspaceTiming(active,'2026-12-29'),
+  {start:'2026-12-21',end:'2026-12-29',finished:false,calendar_days:9,working_days:6});
+ const settled=[active[0],lot('2026-12-21','2026-12-24')];
+ const frozen={start:'2026-12-21',end:'2026-12-28',finished:true,calendar_days:8,working_days:5};
+ assert.deepEqual(workspaceTiming(settled,'2026-12-28'),frozen);
+ assert.deepEqual(workspaceTiming(settled,'2027-01-04'),frozen);
+ assert.equal(workspaceTiming([lot(null)],'2026-12-29'),null);
+ assert.equal(workspaceTiming([lot('2026-12-22','2026-12-21')],'2026-12-29').finished,false);
+});
+
+test('clearance workdays use statutory recurring dates and announced observed dates across years',()=>{
+ const {workspaceTiming}=require('../../server/copper-export-bp-periods.cjs');
+ const span=(loaded_on,end)=>workspaceTiming([{loaded_on,dates:{ready:null}}],end);
+ assert.equal(span('2026-01-16','2026-01-19').working_days,0);
+ assert.equal(span('2026-01-05','2026-01-05').working_days,0);
+ assert.equal(span('2026-05-18','2026-05-18').working_days,0);
+ assert.equal(span('2026-08-03','2026-08-03').working_days,0);
+ assert.equal(span('2026-12-31','2027-01-05').working_days,2);
+ assert.equal(span('2027-04-06','2027-04-06').working_days,0);
+});

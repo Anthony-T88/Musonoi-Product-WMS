@@ -4,6 +4,40 @@
 .clearance-workspace [data-clearance-filter] label{min-width:0}
 .clearance-workspace .clearance-group{border:var(--uix-border-width) solid var(--uix-border);border-radius:var(--uix-radius);padding:var(--uix-gap-sm);margin-block:var(--uix-gap-sm)}
 .clearance-workspace .clearance-group h2{overflow-wrap:anywhere}
+.clearance-group-header{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:var(--uix-gap-xs) var(--uix-gap);
+}
+.clearance-group-header .business-toolbar{align-items:center;margin:0}
+.clearance-duration{margin-inline-start:auto;min-width:min(100%,19rem);max-width:100%}
+.clearance-duration-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--uix-gap-xs)}
+.clearance-duration-metric{
+ text-align:center;
+ background:var(--uix-soft);
+ border:var(--uix-border-width) solid var(--uix-border);
+ border-radius:var(--uix-radius);
+ padding:.3rem .65rem;
+ font-size:var(--uix-caption);
+ font-weight:var(--uix-weight-emphasis);
+}
+.clearance-duration-value{color:var(--uix-muted);font-weight:400;font-variant-numeric:tabular-nums}
+.clearance-duration-value strong{color:var(--uix-brand);font-size:1.25rem}
+.clearance-duration-caption{
+ display:flex;
+ justify-content:flex-end;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:var(--uix-gap-xs);
+ margin-top:.25rem;
+ color:var(--uix-muted);
+ font-size:var(--uix-caption);
+}
+.clearance-duration-status{padding:.12rem .4rem;border-radius:4px}
+.clearance-duration-status.running{color:var(--uix-info);background:var(--uix-info-soft)}
+.clearance-duration-status.finished{color:var(--uix-success);background:var(--uix-success-soft)}
 .clearance-workspace .clearance-steps,.clearance-workspace .clearance-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr));gap:var(--uix-gap-xs);margin-block:var(--uix-gap-sm)}
 .clearance-workspace .clearance-step{padding:var(--uix-gap-xs);border:var(--uix-border-width) solid var(--uix-border);border-radius:var(--uix-radius);text-align:center;background:var(--uix-soft)}
 .clearance-workspace .clearance-step.done{background:var(--uix-success-soft);color:var(--uix-success)}

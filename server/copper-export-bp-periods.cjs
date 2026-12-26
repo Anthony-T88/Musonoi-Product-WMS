@@ -19,16 +19,39 @@ const firstYear=days[0].date.slice(0,4),lastYear=days.at(-1).date.slice(0,4);
 const dayMs=86400000,rate=250;
 const instant=date=>Date.parse(date+'T00:00:00Z');
 
+// Ordinance 23/042 lists recurring public holidays. A Sunday observance moves
+// to Saturday under Article 2, already excluded by the Monday–Friday calendar.
+// Add separately announced working-day observances by date as notices are verified.
+const recurringHolidays=new Set(holidays.map(([,date])=>date.slice(5)));
+const observedHolidays=new Set([
+ '2025-01-03','2025-04-04','2025-05-16',
+ '2026-01-05','2026-01-19','2026-05-18','2026-08-03'
+]);
+
+function workingDays(start,end,isHoliday){
+ let count=0;
+ for(let time=instant(start);time<=instant(end);time+=dayMs){
+  const date=new Date(time),weekday=date.getUTCDay();
+  if(weekday>0&&weekday<6&&!isHoliday(date.toISOString().slice(0,10)))count++;
+ }
+ return count;
+}
+
+function workspaceTiming(lots,today){
+ if(!lots.length||lots.some(row=>!row.loaded_on||row.loaded_on>today))return null;
+ const start=lots.map(row=>row.loaded_on).sort()[0];
+ const finished=lots.every(row=>row.dates.ready>=row.loaded_on&&row.dates.ready<=today);
+ const end=finished?lots.map(row=>row.dates.ready).sort().at(-1):today;
+ return {start,end,finished,calendar_days:(instant(end)-instant(start))/dayMs+1,
+  working_days:workingDays(start,end,date=>recurringHolidays.has(date.slice(5))||observedHolidays.has(date))};
+}
+
 function calculate(row,today){
  const end=row.ready||today;
  const buyerPeriod=row.loadDate&&row.loadDate<=end?(instant(end)-instant(row.loadDate))/dayMs+1:null;
  let agencyPeriod=null;
  if(row.labDate&&row.ready&&row.labDate<=row.ready&&row.labDate.slice(0,4)>=firstYear&&row.ready.slice(0,4)<=lastYear){
-  agencyPeriod=0;
-  for(let time=instant(row.labDate);time<=instant(row.ready);time+=dayMs){
-   const d=new Date(time);
-   if(d.getUTCDay()>0&&d.getUTCDay()<6&&!holidayDates.has(d.toISOString().slice(0,10)))agencyPeriod++;
-  }
+  agencyPeriod=workingDays(row.labDate,row.ready,date=>holidayDates.has(date));
  }
  const fee=(period,grace)=>period==null||row.trips==null?null:Math.max(0,period-grace)*rate*row.trips;
  return {buyerPeriod,agencyPeriod,demurrage:fee(buyerPeriod,12),agencyDemurrage:fee(agencyPeriod,6)};
@@ -67,4 +90,4 @@ function write(sheet,columns,rows,today,pending){
  }
 }
 
-module.exports={calculate,write};
+module.exports={calculate,write,workspaceTiming};
